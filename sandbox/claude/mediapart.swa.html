@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>Mediapart</title>
+    <meta name="description" content="The latest headlines from Mediapart, from its public RSS feed." />
+    <meta name="apiVersion" content="1.0" />
+    <meta name="version" content="1.0" />
+    <meta name="category" content="News" />
+    <meta name="keywords" content="mediapart france actualité journal presse" />
+    <meta name="autoRefresh" content="20" />
+    <meta name="feed" content="https://www.mediapart.fr/articles/feed" />
+    <meta name="accentColor" content="#c8102e" />
+    <meta name="looks" content="both" />
+    <style>
+      .mp { line-height: 1.35; }
+      .mp [hidden] { display: none; }
+      .mp-list { list-style: none; margin: 0; padding: 0; }
+      .mp-item { padding: 5px 0; border-bottom: 1px solid light-dark(#e5e7eb, #333a42); }
+      .mp-item:last-child { border-bottom: 0; }
+      .mp-item::before { content: none; } /* the runtime's base sheet gives every li a square bullet */
+      .mp-kicker {
+        display: block;
+        font-size: 0.85em;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        color: light-dark(#b0102a, #ff7a85);
+      }
+      .mp-item a { color: var(--link, light-dark(#1e3a8a, #9cc1ff)); text-decoration: none; font-weight: 600; }
+      .mp-item a:hover, .mp-item a:focus-visible { text-decoration: underline; }
+      .mp-item.uwa-read a { color: var(--muted, light-dark(#6b7280, #9aa3ad)); font-weight: 400; }
+      .mp-meta { font-size: 0.85em; color: var(--muted, light-dark(#6b7280, #9aa3ad)); }
+      .mp-summary { margin: 2px 0 0; color: var(--text, light-dark(#222, #e6e8eb)); }
+      .mp-state { margin: 4px 0; color: var(--muted, light-dark(#6b7280, #9aa3ad)); }
+      .mp-hidden-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <label>Items <input type="range" name="count" min="1" max="20" value="8" /></label>
+      <label>Summaries <input type="checkbox" name="summaries" /></label>
+      <label>Dates <input type="checkbox" name="dates" checked /></label>
+    </form>
+    <div class="mp">
+      <p class="mp-state waiting">Loading…</p>
+      <p class="mp-state empty" hidden>No articles right now.</p>
+      <p class="mp-state failed" hidden>Could not read Mediapart’s feed.</p>
+      <p class="mp-state mp-sample" hidden>Sample headlines: the live feed couldn’t be reached.</p>
+      <ul class="mp-list" hidden></ul>
+      <template>
+        <li class="mp-item">
+          <span class="mp-kicker" hidden></span>
+          <a class="ext-link"></a>
+          <div class="mp-meta" hidden></div>
+          <p class="mp-summary" hidden></p>
+        </li>
+      </template>
+      <p class="mp-hidden-text" role="status"></p>
+    </div>
+    <script>
+      const Mediapart = {
+        site: 'https://www.mediapart.fr/',
+        feed: 'https://www.mediapart.fr/articles/feed',
+        items: [],
+
+        show(state) {
+          for (const el of widget.body.querySelectorAll('.mp-state')) el.hidden = !el.classList.contains(state);
+        },
+        say(text) {
+          widget.body.querySelector('[role="status"]').textContent = text;
+        },
+
+        // Plain text from a feed field that may hold markup: parsed inert, never inserted as HTML.
+        text(html) {
+          if (!html) return '';
+          const doc = new DOMParser().parseFromString(String(html), 'text/html');
+          return (doc.body.textContent || '').replace(/\s+/g, ' ').trim();
+        },
+        clip(s, n) {
+          return s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, '') + '…' : s;
+        },
+
+        locale() {
+          return String(widget.lang || 'en').replace('_', '-');
+        },
+        when(iso) {
+          const t = Date.parse(iso);
+          if (!Number.isFinite(t)) return '';
+          const mins = Math.round((Date.now() - t) / 60000);
+          try {
+            const rtf = new Intl.RelativeTimeFormat(Mediapart.locale(), { numeric: 'auto' });
+            if (mins < 1) return rtf.format(0, 'minute');
+            if (mins < 60) return rtf.format(-mins, 'minute');
+            if (mins < 60 * 24) return rtf.format(-Math.round(mins / 60), 'hour');
+            return new Intl.DateTimeFormat(Mediapart.locale(), { day: 'numeric', month: 'short' }).format(t);
+          } catch {
+            return new Date(t).toLocaleDateString();
+          }
+        },
+
+        draw(feed) {
+          const all = Array.isArray(feed && feed.items) ? feed.items.filter((i) => i && i.url) : [];
+          const count = Number(widget.settings.get('count')) || 8;
+          const withSummary = widget.settings.get('summaries') === true;
+          const withDate = widget.settings.get('dates') !== false;
+          Mediapart.items = all.slice(0, count);
+
+          const list = widget.body.querySelector('.mp-list');
+          const row = widget.body.querySelector('template').content.firstElementChild;
+          list.replaceChildren(
+            ...Mediapart.items.map((item, i) => {
+              const li = row.cloneNode(true);
+              li.dataset.index = String(i);
+              const a = li.querySelector('a');
+              a.href = item.url;
+              a.textContent = Mediapart.text(item.title) || item.url;
+
+              const tag = Array.isArray(item.tags) && typeof item.tags[0] === 'string' ? item.tags[0] : '';
+              const kicker = Mediapart.text((item._myvibes && item._myvibes.kicker) || tag);
+              const k = li.querySelector('.mp-kicker');
+              k.textContent = kicker;
+              k.hidden = !kicker;
+
+              const author = (item.authors || []).map((p) => p && p.name).filter(Boolean).join(', ');
+              const meta = [withDate ? Mediapart.when(item.date_published) : '', author].filter(Boolean).join(' · ');
+              const m = li.querySelector('.mp-meta');
+              m.textContent = meta;
+              m.hidden = !meta;
+
+              const summary = withSummary ? Mediapart.clip(Mediapart.text(item.summary || item.content_html || item.content_text), 220) : '';
+              const s = li.querySelector('.mp-summary');
+              s.textContent = summary;
+              s.hidden = !summary;
+              return li;
+            }),
+          );
+          list.hidden = !Mediapart.items.length;
+          Mediapart.show(Mediapart.items.length ? 'none' : 'empty');
+          if (all.length) widget.setMaxValue('count', Math.min(20, all.length));
+        },
+
+        load(event, fresh) {
+          return widget.fetchFeed(Mediapart.feed, { signal: event.signal, fresh }).then(
+            (feed) => {
+              if (event.signal && event.signal.aborted) return;
+              Mediapart.draw(feed);
+            },
+            (error) => {
+              if (error && error.name === 'AbortError') return;
+              // A failed refresh keeps what's shown; with nothing shown, a bundled sample if the file has one, else it says so.
+              if (!widget.body.querySelector('.mp-item') && Mediapart.mock()) return;
+              if (!widget.body.querySelector('.mp-item')) {
+                Mediapart.show('failed');
+                Mediapart.say('Could not read Mediapart’s feed.');
+              }
+            },
+          );
+        },
+
+        // A sample feed bundled in a preview copy (a data script, not code): drawn only when the live feed can't be read.
+        mock() {
+          const el = widget.body.querySelector('script.mp-mock') || document.querySelector('script.mp-mock');
+          if (!el) return false;
+          try {
+            const feed = JSON.parse(el.textContent);
+            if (!feed || !Array.isArray(feed.items) || !feed.items.length) return false;
+            Mediapart.draw(feed);
+            widget.body.querySelector('.mp-sample').hidden = false;
+            return true;
+          } catch {
+            return false;
+          }
+        },
+
+        open(index) {
+          const items = Mediapart.items.map((item) => ({
+            url: item.url,
+            title: Mediapart.text(item.title),
+            content: item.content_html || '',
+            summary: Mediapart.clip(Mediapart.text(item.summary || item.content_html), 200),
+            date: item.date_published,
+            author: (item.authors || []).map((p) => p && p.name).filter(Boolean).join(', '),
+            image: item.image,
+            read: widget.isRead(item.url),
+          }));
+          widget.setRead([items[index].url], true);
+          widget.openItems(items, index, {
+            prefer: 'feed',
+            onOpen: (i) => items[i] && widget.setRead([items[i].url], true),
+          });
+        },
+      };
+
+      widget.addEventListener('load', (event) => {
+        // The title links to the source site.
+        widget.setTitle('<a href="' + Mediapart.site + '">Mediapart</a>');
+
+        const list = widget.body.querySelector('.mp-list');
+        list.addEventListener('click', (e) => {
+          const a = e.target.closest('a');
+          if (!a) return;
+          e.preventDefault();
+          const li = a.closest('.mp-item');
+          Mediapart.open(Number(li.dataset.index));
+        });
+        widget.readItems(list, '.mp-item');
+        event.waitUntil(Mediapart.load(event, false));
+      });
+      widget.addEventListener('refresh', (event) => event.waitUntil(Mediapart.load(event, true)));
+    </script>
+  </body>
+</html>

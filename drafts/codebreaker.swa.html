@@ -1,0 +1,1100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>Codebreaker</title>
+    <meta name="description" content="Crack a secret colour code: the computer's, or a friend's, sent back and forth." />
+    <meta name="apiVersion" content="1.0" />
+    <meta name="version" content="1.2" />
+    <meta name="category" content="Games" />
+    <meta name="keywords" content="code breaker, codebreaker, bulls and cows, logic, puzzle, colours" />
+    <meta name="looks" content="own" />
+    <meta name="maximize" content="column" />
+    <meta name="maximizeWidth" content="440" />
+    <meta name="background" content="#efe7d8" />
+    <meta name="backgroundDark" content="#1f242b" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23394049'/%3E%3Ccircle cx='4.5' cy='4.5' r='2.6' fill='%23e53935'/%3E%3Ccircle cx='11.5' cy='4.5' r='2.6' fill='%23fbc02d'/%3E%3Ccircle cx='4.5' cy='11.5' r='2.6' fill='%2343a047'/%3E%3Ccircle cx='11.5' cy='11.5' r='2.6' fill='%231e88e5'/%3E%3C/svg%3E"
+    />
+    <style>
+      .mm {
+        --h: 26px;
+        --board: light-dark(#e3d6bf, #2a3038);
+        --hole: light-dark(#c8b797, #161a1f);
+        --ink: light-dark(#2b2722, #eef1f4);
+        --soft: light-dark(#6b5f4e, #a9b2bd);
+        --ring: light-dark(#1f2328, #ffffff);
+        --c0: #e53935; --c1: #fbc02d; --c2: #43a047; --c3: #1e88e5;
+        --c4: #f57c00; --c5: #8e24aa; --c6: #26c6da; --c7: #f5f5f5;
+        padding: 8px 10px 10px;
+        background: light-dark(#efe7d8, #1f242b);
+        color: var(--ink);
+        font: 13px/1.35 system-ui, -apple-system, 'Segoe UI', sans-serif;
+        container-type: inline-size;
+      }
+      @container (min-width: 380px) {
+        .mm .mm-board, .mm .mm-palette { --h: 32px; }
+      }
+      .mm [hidden] { display: none !important; }
+      .mm .mm-bar { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+      .mm .mm-bar .mm-stats { flex: 1; color: var(--soft); font-size: 12px; }
+      .mm .mm-btn {
+        font: inherit;
+        font-weight: 600;
+        padding: 4px 10px;
+        border-radius: 6px;
+        border: 1px solid light-dark(#a8977a, #48515c);
+        background: light-dark(#fbf7ef, #333a43);
+        color: var(--ink);
+        cursor: pointer;
+      }
+      .mm .mm-btn:disabled { opacity: 0.45; cursor: default; }
+      .mm .mm-btn.mm-ask { background: light-dark(#fde2e1, #5a2a2a); border-color: light-dark(#c62828, #e57373); }
+      .mm .mm-btn:focus-visible, .mm .mm-board:focus-visible { outline: 3px solid var(--accent-ink, #1e5bb8); outline-offset: 2px; }
+
+      .mm .mm-board {
+        width: max-content;
+        margin: 0 auto;
+        padding: 6px 8px;
+        border-radius: 10px;
+        background: var(--board);
+        box-shadow: inset 0 0 0 1px light-dark(#b9a684, #3a424c);
+      }
+      .mm .mm-row, .mm .mm-secret { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+      .mm .mm-secret { padding-bottom: 7px; margin-bottom: 4px; border-bottom: 2px solid light-dark(#b9a684, #3a424c); }
+      .mm .mm-num { width: 1.6em; text-align: right; color: var(--soft); font-size: 11px; font-variant-numeric: tabular-nums; }
+      .mm .mm-row.mm-now .mm-num { color: var(--ink); font-weight: 700; }
+      .mm .mm-holes { display: flex; gap: 5px; }
+      .mm .mm-peg {
+        box-sizing: border-box;
+        width: var(--h);
+        height: var(--h);
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        font-size: calc(var(--h) * 0.42);
+        font-weight: 700;
+        background: var(--hole);
+        box-shadow: inset 0 2px 3px rgb(0 0 0 / 0.35);
+        color: #fff;
+        position: relative;
+      }
+      .mm .mm-peg[data-c] { box-shadow: inset 0 -3px 4px rgb(0 0 0 / 0.25), 0 1px 1px rgb(0 0 0 / 0.3); }
+      .mm .mm-peg[data-c="0"] { background: var(--c0); }
+      .mm .mm-peg[data-c="1"] { background: var(--c1); color: #222; }
+      .mm .mm-peg[data-c="2"] { background: var(--c2); }
+      .mm .mm-peg[data-c="3"] { background: var(--c3); }
+      .mm .mm-peg[data-c="4"] { background: var(--c4); color: #222; }
+      .mm .mm-peg[data-c="5"] { background: var(--c5); }
+      .mm .mm-peg[data-c="6"] { background: var(--c6); color: #222; }
+      .mm .mm-peg[data-c="7"] { background: var(--c7); color: #222; }
+      .mm .mm-secret .mm-peg:not([data-c])::after { content: '?'; color: var(--soft); font-size: calc(var(--h) * 0.5); }
+      .mm .mm-row.mm-now .mm-peg { cursor: pointer; }
+      /* The cursor: a ring around the hole, never a peg colour. */
+      .mm .mm-peg.mm-cursor { outline: 2px dashed var(--ring); outline-offset: 2px; }
+      .mm .mm-board:focus .mm-peg.mm-cursor { outline-style: solid; outline-width: 3px; }
+
+      .mm .mm-keys { display: grid; grid-template-columns: repeat(2, 9px); gap: 3px; width: 21px; }
+      .mm .mm-keys.mm-five { grid-template-columns: repeat(3, 8px); width: 30px; }
+      .mm .mm-keys i { box-sizing: border-box; width: 9px; height: 9px; border-radius: 50%; background: var(--hole); }
+      .mm .mm-keys.mm-five i { width: 8px; height: 8px; }
+      /* Right place: filled. Right colour only: a ring. Told apart by shape, not by colour. */
+      .mm .mm-keys i.mm-exact { background: var(--ring); }
+      .mm .mm-keys i.mm-near { background: transparent; border: 2px solid var(--ring); }
+
+      .mm .mm-palette { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 10px 0 4px; }
+      .mm .mm-palette .mm-peg { border: 0; padding: 0; cursor: pointer; font-family: inherit; }
+      .mm .mm-palette .mm-peg:hover { transform: translateY(-1px); }
+      .mm .mm-actions { display: flex; justify-content: center; gap: 8px; margin-top: 6px; }
+      .mm .mm-help { margin: 8px 0 0; font-size: 11.5px; color: var(--soft); text-align: center; }
+      .mm .mm-legend { display: inline-flex; gap: 3px; vertical-align: -1px; }
+      .mm .mm-legend i { display: inline-block; box-sizing: border-box; width: 9px; height: 9px; border-radius: 50%; background: var(--soft); }
+      .mm .mm-legend i.mm-ring { background: transparent; border: 2px solid var(--soft); }
+      .mm .mm-status { min-height: 1.35em; margin: 8px 0 0; text-align: center; font-weight: 600; }
+      .mm .mm-info { margin: 2px 0 0; text-align: center; font-size: 12px; color: var(--soft); }
+      .mm.mm-plain .mm-peg { font-size: 0; }
+      @media (prefers-reduced-motion: no-preference) {
+        .mm .mm-keys i.mm-exact, .mm .mm-keys i.mm-near { animation: mm-pop 0.25s ease-out both; }
+        .mm .mm-keys i:nth-child(2) { animation-delay: 0.05s; }
+        .mm .mm-keys i:nth-child(3) { animation-delay: 0.1s; }
+        .mm .mm-keys i:nth-child(4) { animation-delay: 0.15s; }
+        .mm .mm-keys i:nth-child(5) { animation-delay: 0.2s; }
+      }
+      @keyframes mm-pop { from { transform: scale(0.2); opacity: 0; } }
+      /* ---- 1.1: challenges sent in a conversation ---- */
+      .mm .mm-head { margin: 0 auto 8px; max-width: 300px; text-align: center; font-weight: 600; }
+      .mm .mm-head small { display: block; font-weight: 400; font-size: 12px; color: var(--soft); }
+      .mm .mm-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; }
+      .mm .mm-acts:not(:has(button:not([hidden]))) { display: none; }
+      .mm .mm-btn.mm-primary { background: light-dark(#2b59c3, #8fb0ff); border-color: transparent; color: light-dark(#fff, #10151c); }
+      .mm .mm-btn.mm-primary:disabled { opacity: 0.45; }
+      .mm .mm-board.mm-codeonly .mm-rows { display: none; }
+      /* Outside play, what the status says is heard, not shown: the line above the board says it already. */
+      .mm .mm-status.mm-quiet { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+      .mm .mm-board.mm-codeonly .mm-secret { border-bottom: 0; margin-bottom: 0; padding-bottom: 3px; }
+      .mm .mm-board.mm-making .mm-secret .mm-peg { cursor: pointer; }
+      .mm .mm-board.mm-making .mm-secret .mm-peg:not([data-c])::after { content: none; }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <label>Colours
+        <select name="colors">
+          <option value="6" selected>6</option>
+          <option value="7">7</option>
+          <option value="8">8</option>
+        </select>
+      </label>
+      <label>Pegs in the code
+        <select name="pegs">
+          <option value="4" selected>4</option>
+          <option value="5">5</option>
+        </select>
+      </label>
+      <label>Guesses
+        <select name="rows">
+          <option value="8">8</option>
+          <option value="10" selected>10</option>
+          <option value="12">12</option>
+        </select>
+      </label>
+      <label><input type="checkbox" name="repeats" checked /> A colour may repeat in the code</label>
+      <label><input type="checkbox" name="numbers" checked /> Numbers on the pegs</label>
+      <label><input type="checkbox" name="remaining" /> Show how many codes are still possible</label>
+      <!-- The game against the computer, never sent. -->
+      <input type="hidden" name="game" value="" />
+      <!-- A challenge, sent with the widget (data-send; 1.1): the code, its rules, who set it, the results by name, and
+           the round before it when it answers one:
+           {"v":1,"id":"k3x9q2ab","by":"Ana","colors":6,"pegs":4,"rows":10,"repeats":true,"code":[0,3,3,1],
+            "r":{"Sam":{"g":[[0,1,2,3],[0,3,3,1]]}},"last":{…the same, without its own last}}.
+           The code is kept from view until it's cracked or the guesses are spent, not secret: it is in the widget's data. -->
+      <input type="hidden" name="challenge" value="" data-send />
+      <!-- This copy's game of a challenge received, never sent: {"id":"k3x9q2ab","g":[[0,1,2,3]],"current":[…],"cursor":0}. -->
+      <input type="hidden" name="progress" value="" />
+      <!-- The id of the challenge this copy set: its own, whatever names the page gives. -->
+      <input type="hidden" name="mine" value="" />
+    </form>
+    <menu id="actions" hidden>
+      <button type="button" name="new" data-icon="reset" data-confirm="Give up this game and start a new one?">New game</button>
+    </menu>
+
+    <div class="mm">
+      <div class="mm-bar">
+        <span class="mm-stats"></span>
+        <button type="button" class="mm-btn mm-challenge" hidden>Challenge</button>
+        <button type="button" class="mm-btn mm-new">New game</button>
+      </div>
+
+      <p class="mm-head" hidden></p>
+
+      <!-- One Tab stop: the board. The holes are out of the Tab order; the cursor is aria-activedescendant. -->
+      <div class="mm-board" role="grid" tabindex="0" autofocus aria-label="Codebreaker board" aria-describedby="mm-help">
+        <div class="mm-secret" role="row">
+          <span class="mm-num" role="rowheader" aria-label="Code"></span>
+          <span class="mm-holes"></span>
+        </div>
+        <div class="mm-rows"></div>
+      </div>
+
+      <div class="mm-palette" aria-hidden="true"></div>
+      <div class="mm-acts">
+        <button type="button" class="mm-btn mm-primary mm-check" disabled>Check</button>
+        <button type="button" class="mm-btn mm-random" hidden>Random</button>
+        <button type="button" class="mm-btn mm-primary mm-play" hidden>Play</button>
+        <button type="button" class="mm-btn mm-primary mm-send" hidden>Send to…</button>
+        <button type="button" class="mm-btn mm-counter" hidden>Challenge back</button>
+        <button type="button" class="mm-btn mm-change" hidden>Change code</button>
+        <button type="button" class="mm-btn mm-solo" hidden>Back to my game</button>
+      </div>
+
+      <p class="mm-status" role="status"></p>
+      <p class="mm-info" hidden></p>
+      <p id="mm-help" class="mm-help">
+        ← → pick a hole, ↑ ↓ or 1–<span class="mm-max">6</span> pick its colour, <span class="mm-enter">Enter checks</span>.
+        <span class="mm-legend-line">
+          <span class="mm-legend" aria-hidden="true"><i></i></span> right place,
+          <span class="mm-legend" aria-hidden="true"><i class="mm-ring"></i></span> right colour only.
+        </span>
+      </p>
+
+      <template class="mm-row-tpl">
+        <div class="mm-row" role="row">
+          <span class="mm-num" role="rowheader"></span>
+          <span class="mm-holes"></span>
+          <span class="mm-keys" role="gridcell"></span>
+        </div>
+      </template>
+    </div>
+
+    <script>
+      /*
+      - 1.0 : a game against the computer's code.
+      - 1.2 : named Codebreaker (the board game's name is a trademark), its game unchanged.
+      - 1.1 : challenges in a conversation, as Daily Word and Mon mot du jour: one sets a code, sends it (Send to…), the
+              other cracks it, and ↩ Send back carries the result to the code's maker. Either may answer with a code of
+              their own ("Challenge back", "Challenge again"): the new code goes with the result of the round before
+              (`last`), shown first, one thing at a time. The game against the computer is the widget on one's page.
+      */
+      const MM = {
+        NAMES: ['red', 'yellow', 'green', 'blue', 'orange', 'purple', 'cyan', 'white'],
+        VERSION: 1,
+        game: null, // the game against the computer
+        chal: null, // the challenge this copy holds (sent with it)
+        prog: null, // this copy's game of a challenge received
+        draft: null, // a code being set
+        view: null, // what the person chose to see: 'make', 'ready', 'play', or null
+        mode: undefined,
+        asking: false,
+
+        el(sel) {
+          return widget.body.querySelector(sel);
+        },
+        people() {
+          const p = widget.environment && widget.environment.people;
+          return p && typeof p.me === 'string' ? p : null;
+        },
+
+        // ---- Rules -------------------------------------------------------------------------------------------------
+
+        config() {
+          const num = (name, lo, hi, dflt) => {
+            const n = Number(widget.settings.get(name));
+            return Number.isInteger(n) && n >= lo && n <= hi ? n : dflt;
+          };
+          return {
+            colors: num('colors', 6, 8, 6),
+            pegs: num('pegs', 4, 5, 4),
+            rows: num('rows', 8, 12, 10),
+            repeats: widget.settings.get('repeats') !== false,
+          };
+        },
+
+        describe(r) {
+          return r.pegs + ' pegs · ' + r.colors + ' colours · ' + r.rows + ' guesses' + (r.repeats ? '' : ' · no repeats');
+        },
+
+        score(code, guess) {
+          let exact = 0;
+          const a = new Array(8).fill(0);
+          const b = new Array(8).fill(0);
+          for (let i = 0; i < code.length; i++) {
+            if (code[i] === guess[i]) exact++;
+            else (a[code[i]]++, b[guess[i]]++);
+          }
+          let near = 0;
+          for (let c = 0; c < 8; c++) near += Math.min(a[c], b[c]);
+          return { exact, near };
+        },
+
+        makeCode(cfg) {
+          const code = [];
+          while (code.length < cfg.pegs) {
+            const c = Math.floor(Math.random() * cfg.colors);
+            if (cfg.repeats || !code.includes(c)) code.push(c);
+          }
+          return code;
+        },
+
+        // Every code the clues so far still allow (at most 8^5 = 32,768 to try).
+        possible(m) {
+          let count = 0;
+          const code = new Array(m.pegs).fill(0);
+          const clues = m.guesses.map((guess) => ({ guess, s: MM.score(m.code, guess) }));
+          const total = m.colors ** m.pegs;
+          for (let k = 0; k < total; k++) {
+            let x = k;
+            for (let i = 0; i < m.pegs; i++) (code[i] = x % m.colors), (x = Math.floor(x / m.colors));
+            if (!m.repeats && new Set(code).size < m.pegs) continue;
+            let ok = true;
+            for (const { guess, s } of clues) {
+              const t = MM.score(code, guess);
+              if (t.exact !== s.exact || t.near !== s.near) {
+                ok = false;
+                break;
+              }
+            }
+            if (ok) count++;
+          }
+          return count;
+        },
+
+        // ---- Saved data, read defensively: it outlives the code, and a challenge comes from anyone (7.8) -------------
+
+        int: (n, lo, hi) => Number.isInteger(n) && n >= lo && n <= hi,
+        isCode(a, r, holes) {
+          return Array.isArray(a) && a.length === r.pegs && a.every((c) => (holes && c === null) || MM.int(c, 0, r.colors - 1));
+        },
+        rules(o) {
+          if (!o || !MM.int(o.colors, 6, 8) || !MM.int(o.pegs, 4, 5) || !MM.int(o.rows, 8, 12)) return null;
+          return { colors: o.colors, pegs: o.pegs, rows: o.rows, repeats: o.repeats !== false };
+        },
+        name: (v) => (typeof v === 'string' && v.length > 0 && v.length <= 80 ? v : null),
+
+        // The game against the computer.
+        saved() {
+          try {
+            const g = JSON.parse(String(widget.settings.get('game') || 'null'));
+            if (!g || g.v !== MM.VERSION) return null;
+            const r = MM.rules(g);
+            if (!r || !MM.isCode(g.code, r, false)) return null;
+            Object.assign(g, r);
+            if (!Array.isArray(g.guesses) || g.guesses.length > g.rows || !g.guesses.every((x) => MM.isCode(x, g, false))) return null;
+            if (!MM.isCode(g.current, g, true)) g.current = new Array(g.pegs).fill(null);
+            if (!MM.int(g.cursor, 0, g.pegs - 1)) g.cursor = 0;
+            g.over = MM.outcome(g, g.guesses);
+            g.recorded = Boolean(g.recorded);
+            return g;
+          } catch {
+            return null;
+          }
+        },
+        save() {
+          widget.settings.set('game', JSON.stringify(MM.game));
+        },
+        // 'won', 'lost' or null, from the guesses alone.
+        outcome(r, guesses) {
+          const last = guesses[guesses.length - 1];
+          return last && MM.score(r.code, last).exact === r.pegs ? 'won' : guesses.length >= r.rows ? 'lost' : null;
+        },
+
+        // One round: a code, its rules, who set it, the results by name (no prototype: a name is just a name).
+        round(o) {
+          if (!o || typeof o !== 'object') return null;
+          const r = MM.rules(o);
+          if (!r || !MM.isCode(o.code, r, false)) return null;
+          if (!r.repeats && new Set(o.code).size < r.pegs) return null;
+          const res = Object.create(null);
+          if (o.r && typeof o.r === 'object') {
+            for (const [n, v] of Object.entries(o.r).slice(0, 20)) {
+              const g = v && Array.isArray(v.g) ? v.g.slice(0, r.rows) : [];
+              if (MM.name(n) && g.length && g.every((x) => MM.isCode(x, r, false))) res[n] = { g };
+            }
+          }
+          const id = typeof o.id === 'string' && /^[a-z0-9]{4,16}$/.test(o.id) ? o.id : null;
+          if (!id) return null;
+          return { v: MM.VERSION, id, by: MM.name(o.by), ...r, code: o.code.slice(), r: res };
+        },
+        readChal() {
+          try {
+            const o = JSON.parse(String(widget.settings.get('challenge') || 'null'));
+            const c = MM.round(o);
+            if (c) c.last = MM.round(o.last);
+            return c;
+          } catch {
+            return null;
+          }
+        },
+        saveChal(c) {
+          widget.settings.set('challenge', JSON.stringify(c));
+        },
+        // This copy's game of a challenge, kept apart from what's sent (data-send: a result, never progress).
+        readProg(c) {
+          const fresh = { id: c.id, g: [], current: new Array(c.pegs).fill(null), cursor: 0 };
+          try {
+            const p = JSON.parse(String(widget.settings.get('progress') || 'null'));
+            if (!p || p.id !== c.id || !Array.isArray(p.g)) return fresh;
+            const g = p.g.slice(0, c.rows).filter((x) => MM.isCode(x, c, false));
+            return {
+              id: c.id,
+              g,
+              current: MM.isCode(p.current, c, true) ? p.current : fresh.current,
+              cursor: MM.int(p.cursor, 0, c.pegs - 1) ? p.cursor : 0,
+            };
+          } catch {
+            return fresh;
+          }
+        },
+        saveProg() {
+          widget.settings.set('progress', JSON.stringify(MM.prog));
+        },
+        // Set in this copy, or under this person's name.
+        mine(c) {
+          const p = MM.people();
+          if (widget.settings.get('mine') === c.id) return true;
+          return Boolean(p && c.by && c.by === p.me);
+        },
+        result(c, who) {
+          const res = who && c.r[who];
+          return res ? { g: res.g, over: MM.outcome(c, res.g) } : null;
+        },
+
+        // ---- What this copy shows ----------------------------------------------------------------------------------
+        // solo: the game against the computer (one's page, or no conversations)
+        // make: a code being set; ready: one's code set, to send (one's page) or to go with ↩ Send back (a copy received)
+        // sent: a copy one sent (one's code, or one's result); none: a copy with no challenge in it
+        // play, result: cracking someone's code, then its end
+        // back: one's code come back with their result; lastback: the same, from the round before, a new code with it
+        pickMode() {
+          const p = MM.people();
+          const c = MM.chal;
+          if (MM.view === 'make') return 'make';
+          if (!p) return 'solo';
+          if (p.to) return c ? 'sent' : 'none';
+          if (p.from) {
+            if (!c) return 'none';
+            if (MM.mine(c)) return MM.result(c, p.from) ? 'back' : 'ready';
+            if (c.r[p.me]) return 'result';
+            if (MM.view === 'play' || MM.prog.g.length || MM.prog.current.some((x) => x !== null)) return 'play';
+            if (c.last && c.last.by === p.me && MM.result(c.last, p.from)) return 'lastback';
+            return 'play';
+          }
+          if (MM.view === 'ready' && c && MM.mine(c)) return 'ready';
+          return 'solo';
+        },
+
+        // The board's content for a mode: rules, code, guesses, what's editable.
+        model() {
+          const p = MM.people() || { me: '' };
+          const c = MM.chal;
+          const m = MM.mode;
+          const board = (r, guesses, extra) => ({ ...r, code: r.code, guesses, current: null, cursor: 0, edit: null, reveal: true, rows: r.rows, ...extra });
+          if (m === 'solo') {
+            const g = MM.game;
+            return { ...g, guesses: g.guesses, edit: g.over ? null : 'row', reveal: Boolean(g.over) };
+          }
+          if (m === 'make') {
+            const d = MM.draft;
+            return { ...d, code: null, guesses: [], current: d.current, cursor: d.cursor, edit: 'code', reveal: false, codeOnly: true };
+          }
+          if (m === 'ready' || (m === 'sent' && MM.mine(c))) return board(c, [], { codeOnly: true });
+          if (m === 'sent') return board(c, (c.r[p.me] || { g: [] }).g);
+          if (m === 'play') {
+            const over = MM.outcome(c, MM.prog.g);
+            return { ...c, guesses: MM.prog.g, current: MM.prog.current, cursor: MM.prog.cursor, edit: over ? null : 'row', reveal: Boolean(over) };
+          }
+          if (m === 'result') return board(c, c.r[p.me].g);
+          if (m === 'back') return board(c, c.r[p.from].g);
+          if (m === 'lastback') return board(c.last, c.last.r[p.from].g);
+          return null;
+        },
+
+        // ---- Drawing -----------------------------------------------------------------------------------------------
+
+        say(text) {
+          MM.el('.mm-status').textContent = text;
+        },
+        colorName(c) {
+          return c === null || c === undefined ? 'empty' : MM.NAMES[c];
+        },
+        paint(peg, c) {
+          if (c === null || c === undefined) {
+            peg.removeAttribute('data-c');
+            peg.textContent = '';
+          } else {
+            peg.setAttribute('data-c', String(c));
+            peg.textContent = String(c + 1);
+          }
+        },
+        keysText(s) {
+          if (!s.exact && !s.near) return 'nothing right';
+          const parts = [];
+          if (s.exact) parts.push(s.exact + ' in the right place');
+          if (s.near) parts.push(s.near + ' right colour only');
+          return parts.join(', ');
+        },
+
+        // The board's skeleton for a size: built when it changes, then updated in place.
+        build(m) {
+          const shape = m.rows + 'x' + m.pegs;
+          if (MM.shape === shape) return;
+          MM.shape = shape;
+          const hole = () => {
+            const p = document.createElement('span');
+            p.className = 'mm-peg';
+            p.setAttribute('role', 'gridcell');
+            return p;
+          };
+          MM.el('.mm-secret .mm-holes').replaceChildren(
+            ...Array.from({ length: m.pegs }, (_, i) => {
+              const p = hole();
+              p.id = 'mm-s-h' + i;
+              p.dataset.hole = String(i);
+              return p;
+            }),
+          );
+          const tpl = MM.el('.mm-row-tpl').content.firstElementChild;
+          const rows = [];
+          for (let r = 0; r < m.rows; r++) {
+            const row = tpl.cloneNode(true);
+            row.querySelector('.mm-num').textContent = String(r + 1);
+            row.querySelector('.mm-holes').replaceChildren(
+              ...Array.from({ length: m.pegs }, (_, i) => {
+                const p = hole();
+                p.id = 'mm-r' + r + '-h' + i;
+                p.dataset.hole = String(i);
+                return p;
+              }),
+            );
+            const keys = row.querySelector('.mm-keys');
+            keys.classList.toggle('mm-five', m.pegs === 5);
+            keys.replaceChildren(...Array.from({ length: m.pegs }, () => document.createElement('i')));
+            rows.push(row);
+          }
+          MM.el('.mm-rows').replaceChildren(...rows);
+        },
+
+        palette(colors) {
+          const box = MM.el('.mm-palette');
+          if (box.childElementCount !== colors) {
+            box.replaceChildren(
+              ...Array.from({ length: colors }, (_, c) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.tabIndex = -1;
+                b.className = 'mm-peg';
+                b.title = MM.NAMES[c] + ' (' + (c + 1) + ')';
+                MM.paint(b, c);
+                return b;
+              }),
+            );
+          }
+          MM.el('.mm-max').textContent = String(colors);
+        },
+
+        drawBoard(m) {
+          const board = MM.el('.mm-board');
+          board.hidden = !m;
+          if (!m) {
+            for (const s of ['.mm-palette', '.mm-help', '.mm-check', '.mm-info']) MM.el(s).hidden = true;
+            return;
+          }
+          MM.build(m);
+          MM.palette(m.colors);
+          widget.body.querySelector('.mm').classList.toggle('mm-plain', widget.settings.get('numbers') === false);
+          board.classList.toggle('mm-codeonly', Boolean(m.codeOnly));
+          board.classList.toggle('mm-making', m.edit === 'code');
+          const now = m.edit === 'row' ? m.guesses.length : -1;
+          widget.body.querySelectorAll('.mm-rows .mm-row').forEach((row, r) => {
+            const guess = r < m.guesses.length ? m.guesses[r] : r === now ? m.current : null;
+            row.classList.toggle('mm-now', r === now);
+            row.querySelectorAll('.mm-holes .mm-peg').forEach((p, i) => {
+              const c = guess ? guess[i] : null;
+              MM.paint(p, c);
+              p.classList.toggle('mm-cursor', r === now && i === m.cursor);
+              p.setAttribute('aria-label', 'Guess ' + (r + 1) + ', hole ' + (i + 1) + ' of ' + m.pegs + ', ' + MM.colorName(c));
+            });
+            const keys = row.querySelector('.mm-keys');
+            const dots = keys.querySelectorAll('i');
+            if (r < m.guesses.length) {
+              const s = MM.score(m.code, m.guesses[r]);
+              dots.forEach((d, i) => (d.className = i < s.exact ? 'mm-exact' : i < s.exact + s.near ? 'mm-near' : ''));
+              keys.setAttribute('aria-label', 'Guess ' + (r + 1) + ': ' + MM.keysText(s));
+            } else {
+              dots.forEach((d) => (d.className = ''));
+              keys.setAttribute('aria-label', 'Guess ' + (r + 1) + ': not checked yet');
+            }
+          });
+          // The code row: being set, shown, or hidden until the game is over.
+          widget.body.querySelectorAll('.mm-secret .mm-peg').forEach((p, i) => {
+            const c = m.edit === 'code' ? m.current[i] : m.reveal ? m.code[i] : null;
+            MM.paint(p, c);
+            p.classList.toggle('mm-cursor', m.edit === 'code' && i === m.cursor);
+            const hidden = m.edit !== 'code' && !m.reveal;
+            p.setAttribute('aria-label', 'Code, hole ' + (i + 1) + ', ' + (hidden ? 'hidden' : MM.colorName(c)));
+          });
+          if (m.edit === 'row') board.setAttribute('aria-activedescendant', 'mm-r' + now + '-h' + m.cursor);
+          else if (m.edit === 'code') board.setAttribute('aria-activedescendant', 'mm-s-h' + m.cursor);
+          else board.removeAttribute('aria-activedescendant');
+          MM.el('.mm-palette').hidden = !m.edit;
+          MM.el('.mm-help').hidden = !m.edit;
+          MM.el('.mm-enter').textContent = m.edit === 'code' ? 'Enter sets the code' : 'Enter checks';
+          MM.el('.mm-legend-line').hidden = m.edit === 'code';
+          const check = MM.el('.mm-check');
+          check.hidden = !m.edit;
+          check.textContent = m.edit === 'code' ? 'Set code' : 'Check';
+          check.disabled = !m.edit || m.current.some((c) => c === null);
+          // The count of codes still possible, while cracking one.
+          const info = MM.el('.mm-info');
+          if (m.edit === 'row' && widget.settings.get('remaining') === true) {
+            const n = MM.possible(m);
+            info.textContent = n === 1 ? 'Only one code is still possible.' : n.toLocaleString() + ' codes are still possible.';
+            info.hidden = false;
+          } else info.hidden = true;
+        },
+
+        // What's around the board, by mode: the line above it, the buttons under it, the bar, the title.
+        head(text, small) {
+          const h = MM.el('.mm-head');
+          h.hidden = !text;
+          h.replaceChildren(text || '', small ? Object.assign(document.createElement('small'), { textContent: small }) : '');
+        },
+        show(names) {
+          for (const n of ['random', 'play', 'send', 'counter', 'change', 'solo']) MM.el('.mm-' + n).hidden = !names.includes(n);
+        },
+        verdict(who, res, mineCode) {
+          if (res.over === 'won') {
+            const n = res.g.length;
+            return mineCode ? who + ' cracked your code in ' + n + (n === 1 ? ' guess.' : ' guesses.') : 'Cracked in ' + n + (n === 1 ? ' guess!' : ' guesses!');
+          }
+          if (res.over === 'lost') return mineCode ? who + ' didn’t crack your code.' : 'Not cracked.';
+          return mineCode ? who + ' gave up after ' + res.g.length + ' guesses.' : 'Unfinished.';
+        },
+
+        draw() {
+          const p = MM.people();
+          const c = MM.chal;
+          const m = MM.mode;
+          const solo = m === 'solo';
+          MM.drawBoard(MM.model());
+          MM.el('.mm-status').classList.toggle('mm-quiet', !['solo', 'play', 'make'].includes(m));
+          MM.el('.mm-new').hidden = !solo;
+          // A challenge from one's own page, where the page can send it.
+          MM.el('.mm-challenge').hidden = !(solo && p && !p.from && !p.to && widget.sendTo);
+          widget.setActionStates({ new: { disabled: false, hidden: !solo } });
+          if (solo) MM.showStats();
+          else MM.el('.mm-stats').textContent = m === 'make' ? MM.describe(MM.draft) : c && m !== 'none' ? MM.describe(m === 'lastback' ? c.last : c) : '';
+          MM.el('.mm-counter').textContent = m === 'back' ? 'Challenge ' + p.from + ' again' : p && p.from ? 'Challenge ' + p.from + ' back' : 'Challenge back';
+          MM.el('.mm-play').textContent = c && c.by ? 'Play ' + c.by + '’s code' : 'Play';
+          MM.el('.mm-solo').textContent = m === 'make' ? 'Cancel' : 'Back to my game';
+          MM.title();
+
+          if (solo) {
+            MM.head('');
+            MM.show([]);
+          } else if (m === 'make') {
+            MM.head(p && p.from ? 'Set a code for ' + p.from + '.' : 'Set a code for a friend.', 'The rules come from the settings.');
+            MM.show(['random', 'solo']);
+          } else if (m === 'ready') {
+            if (p && p.from) {
+              const last = c.last && MM.result(c.last, p.me);
+              MM.head('Your code is set.', '↩ Send back to send it to ' + p.from + (last ? ', with your result.' : '.'));
+              MM.show(['change']);
+            } else {
+              MM.head('Your code is set.', 'Send it: your friend cracks it, then sends back their result.');
+              MM.show(['send', 'change', 'solo']);
+            }
+          } else if (m === 'sent') {
+            if (MM.mine(c)) {
+              const last = c.last && MM.result(c.last, p.me);
+              MM.head('Sent to ' + p.to + (last ? ', with your result.' : '.'), 'Their result comes back when they send it back.');
+            } else MM.head('Your result went back to ' + p.to + '.', MM.verdict('', MM.result(c, p.me) || { g: [], over: null }, false));
+            MM.show([]);
+          } else if (m === 'none') {
+            MM.head(p && p.from ? 'No code in this copy.' : 'Sent without a code.', p && p.from ? 'Add Codebreaker to your page to set one.' : '');
+            MM.show([]);
+          } else if (m === 'play') {
+            const over = MM.outcome(c, MM.prog.g);
+            MM.head(over ? '' : (c.by || 'Their') + (c.by ? '’s code.' : ' code.'), over ? '' : 'Crack it in ' + c.rows + ' guesses.');
+            MM.show([]);
+          } else if (m === 'result') {
+            MM.head(MM.verdict('', MM.result(c, p.me), false), '↩ Send back to tell ' + p.from + '.');
+            MM.show(['counter']);
+          } else if (m === 'back') {
+            MM.head(MM.verdict(p.from, MM.result(c, p.from), true));
+            MM.show(['counter']);
+          } else if (m === 'lastback') {
+            MM.head(MM.verdict(p.from, MM.result(c.last, p.from), true), p.from + ' set you a code too.');
+            MM.show(['play']);
+          }
+        },
+
+        // The title bar says whose code is being played (text only: setTitle keeps links, a name is text).
+        title() {
+          const c = MM.chal;
+          const theirs = c && c.by && ['play', 'result', 'lastback'].includes(MM.mode) && !MM.mine(c);
+          const t = theirs ? 'Codebreaker · ' + c.by + '’s code' : 'Codebreaker';
+          if (MM.titled === t) return;
+          MM.titled = t;
+          widget.setTitle(t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
+        },
+
+        render() {
+          MM.chal = MM.readChal();
+          if (MM.chal) MM.prog = MM.prog && MM.prog.id === MM.chal.id ? MM.prog : MM.readProg(MM.chal);
+          const was = MM.mode;
+          MM.mode = MM.pickMode();
+          if (MM.mode !== was) (MM.cancelAsk(), was !== undefined && MM.say(''));
+          MM.draw();
+          return MM.mode !== was;
+        },
+
+        // After a change of view: the keyboard where the person goes on (the board when it takes keys, else a button).
+        focus() {
+          const m = MM.model();
+          const next = m && m.edit ? MM.el('.mm-board') : MM.el('.mm-acts button:not([hidden]):not(:disabled)') || MM.el('.mm-board');
+          if (next && !next.hidden) next.focus();
+        },
+        go(view) {
+          MM.view = view;
+          MM.render();
+          MM.focus();
+        },
+
+        // ---- The record against the computer: shared by copies of the file, per variant (storage.local) ------------
+
+        variant(g) {
+          return g.colors + 'c' + g.pegs + 'p' + g.rows + 'r' + (g.repeats ? 'R' : 'U');
+        },
+        async stats() {
+          try {
+            const all = await widget.storage.local.get('stats');
+            return all && typeof all === 'object' && !Array.isArray(all) ? all : {};
+          } catch {
+            return {};
+          }
+        },
+        async showStats() {
+          const g = MM.game;
+          const all = await MM.stats();
+          if (MM.mode !== 'solo') return;
+          const s = all[MM.variant(g)];
+          const desc = g.colors + ' colours, ' + g.pegs + ' pegs';
+          let text = desc;
+          if (s && Number.isInteger(s.played) && s.played > 0) {
+            text += ' · won ' + (s.won || 0) + ' of ' + s.played;
+            if (s.won > 0 && Number.isFinite(s.guesses)) text += ' · avg ' + (s.guesses / s.won).toFixed(1);
+          }
+          MM.el('.mm-stats').textContent = text;
+        },
+        async record() {
+          const g = MM.game;
+          if (!g.over || g.recorded) return;
+          g.recorded = true;
+          MM.save();
+          const all = await MM.stats();
+          const key = MM.variant(g);
+          const s = all[key] && typeof all[key] === 'object' ? all[key] : {};
+          const n = (x) => (Number.isFinite(x) && x >= 0 ? x : 0);
+          all[key] = {
+            played: n(s.played) + 1,
+            won: n(s.won) + (g.over === 'won' ? 1 : 0),
+            guesses: n(s.guesses) + (g.over === 'won' ? g.guesses.length : 0),
+          };
+          try {
+            await widget.storage.local.set('stats', all);
+          } catch {}
+          MM.showStats();
+        },
+
+        // ---- Playing and setting codes -----------------------------------------------------------------------------
+
+        newGame(quiet) {
+          MM.cancelAsk();
+          const cfg = MM.config();
+          MM.game = { v: MM.VERSION, ...cfg, code: MM.makeCode(cfg), guesses: [], current: new Array(cfg.pegs).fill(null), cursor: 0, over: null, recorded: false };
+          MM.save();
+          MM.draw();
+          if (!quiet) MM.say('New game: find the code of ' + cfg.pegs + ' pegs.');
+        },
+        inProgress() {
+          const g = MM.game;
+          return !g.over && (g.guesses.length > 0 || g.current.some((c) => c !== null));
+        },
+
+        // What the keys change: the solo game's row, a challenge's row, or the code being set.
+        editing() {
+          if (MM.mode === 'solo' && !MM.game.over) return { o: MM.game, r: MM.game, save: MM.save };
+          if (MM.mode === 'play' && !MM.outcome(MM.chal, MM.prog.g)) return { o: MM.prog, r: MM.chal, save: MM.saveProg };
+          if (MM.mode === 'make') return { o: MM.draft, r: MM.draft, save: () => {} };
+          return null;
+        },
+        move(to) {
+          const e = MM.editing();
+          if (!e) return;
+          e.o.cursor = Math.max(0, Math.min(e.r.pegs - 1, to));
+          e.save();
+          MM.draw();
+        },
+        set(c, advance) {
+          const e = MM.editing();
+          if (!e) return;
+          e.o.current[e.o.cursor] = c;
+          if (advance && c !== null && e.o.cursor < e.r.pegs - 1) e.o.cursor++;
+          e.save();
+          MM.draw();
+        },
+        cycle(step) {
+          const e = MM.editing();
+          if (!e) return;
+          const c = e.o.current[e.o.cursor];
+          MM.set(c === null ? (step > 0 ? 0 : e.r.colors - 1) : (c + step + e.r.colors) % e.r.colors, false);
+        },
+
+        check() {
+          const e = MM.editing();
+          if (!e) return;
+          const empty = e.o.current.indexOf(null);
+          if (empty >= 0) {
+            e.o.cursor = empty;
+            MM.draw();
+            MM.say(MM.mode === 'make' ? 'Fill every hole of the code first.' : 'Fill every hole first.');
+            return;
+          }
+          if (MM.mode === 'make') return MM.setCode();
+          const r = e.r;
+          const guess = e.o.current.slice();
+          const list = MM.mode === 'solo' ? MM.game.guesses : MM.prog.g;
+          list.push(guess);
+          e.o.current = new Array(r.pegs).fill(null);
+          e.o.cursor = 0;
+          const over = MM.outcome(r, list);
+          const s = MM.score(r.code, guess);
+          const n = list.length;
+          if (MM.mode === 'solo') {
+            MM.game.over = over;
+            MM.save();
+            MM.draw();
+            if (over) MM.record();
+          } else {
+            MM.saveProg();
+            // The result kept by name, sent back with ↩ Send back (the progress stays home).
+            if (over) {
+              const p = MM.people();
+              MM.chal.r[p.me] = { g: list.slice() };
+              MM.saveChal(MM.chal);
+            }
+            MM.render();
+            if (over) MM.focus();
+          }
+          if (over === 'won') MM.say(n === 1 ? 'Cracked at the first guess!' : 'Cracked in ' + n + ' guesses!');
+          else if (over === 'lost') MM.say('Out of guesses. The code was ' + r.code.map((c) => MM.NAMES[c]).join(', ') + '.');
+          else MM.say('Guess ' + n + ': ' + MM.keysText(s) + '.');
+        },
+
+        // A code to set, under the rules of the settings.
+        startMaking() {
+          const cfg = MM.config();
+          MM.draft = { ...cfg, current: new Array(cfg.pegs).fill(null), cursor: 0 };
+          MM.say('');
+          MM.go('make');
+        },
+        randomCode() {
+          if (MM.mode !== 'make') return;
+          MM.draft.current = MM.makeCode(MM.draft);
+          MM.draft.cursor = 0;
+          MM.draw();
+          MM.say('A random code: ' + MM.draft.current.map((c) => MM.NAMES[c]).join(', ') + '.');
+        },
+        setCode() {
+          const d = MM.draft;
+          if (!d.repeats && new Set(d.current).size < d.pegs) return MM.say('No colour twice: the settings say colours don’t repeat.');
+          const p = MM.people();
+          // Answering a round in a copy received: that round goes with the new code, its own `last` dropped. A code of
+          // one's own changed before it went keeps the round it answered; one's code come back with their result answers
+          // nothing they need to see again (it's their own result).
+          const c0 = p && p.from ? MM.chal : null;
+          const own = c0 && MM.mine(c0);
+          const base = !c0 ? null : own && !MM.result(c0, p.from) ? c0.last : own ? null : c0;
+          const before = base ? { ...base } : null;
+          if (before) delete before.last;
+          const c = {
+            v: MM.VERSION,
+            id: Math.random().toString(36).slice(2, 10).padEnd(8, '0'),
+            by: (p && p.me) || null,
+            colors: d.colors,
+            pegs: d.pegs,
+            rows: d.rows,
+            repeats: d.repeats,
+            code: d.current.slice(),
+            r: {},
+            last: before,
+          };
+          MM.saveChal(c);
+          widget.settings.set('mine', c.id);
+          MM.draft = null;
+          MM.go('ready');
+          MM.say('Code set: ' + c.code.map((x) => MM.NAMES[x]).join(', ') + '.');
+        },
+
+        // New game from the widget's own button: once to ask, again to start, while a game is on (10.1: no dialog).
+        askNew() {
+          if (MM.mode !== 'solo') return;
+          if (!MM.inProgress() || MM.asking) return MM.newGame(false);
+          MM.asking = true;
+          const b = MM.el('.mm-new');
+          b.textContent = 'Start over?';
+          b.classList.add('mm-ask');
+        },
+        cancelAsk() {
+          if (!MM.asking) return;
+          MM.asking = false;
+          const b = MM.el('.mm-new');
+          b.textContent = 'New game';
+          b.classList.remove('mm-ask');
+        },
+
+        key(e) {
+          if (e.altKey || e.ctrlKey || e.metaKey) return;
+          if (e.key === 'Escape' && MM.asking) {
+            e.preventDefault();
+            MM.cancelAsk();
+            return;
+          }
+          MM.cancelAsk();
+          const ed = MM.editing();
+          if (!ed) {
+            // A game against the computer over: Enter starts the next.
+            if ((e.key === 'Enter' || e.key === ' ') && MM.mode === 'solo') (e.preventDefault(), MM.newGame(false));
+            return;
+          }
+          const o = ed.o;
+          let used = true;
+          if (e.key === 'ArrowLeft') MM.move(o.cursor - 1);
+          else if (e.key === 'ArrowRight') MM.move(o.cursor + 1);
+          else if (e.key === 'Home') MM.move(0);
+          else if (e.key === 'End') MM.move(ed.r.pegs - 1);
+          else if (e.key === 'ArrowUp') MM.cycle(1);
+          else if (e.key === 'ArrowDown') MM.cycle(-1);
+          else if (e.key === 'Enter' || e.key === ' ') MM.check();
+          else if (e.key === 'Backspace') {
+            if (o.current[o.cursor] === null && o.cursor > 0) o.cursor--;
+            MM.set(null, false);
+          } else if (e.key === 'Delete') MM.set(null, false);
+          else if (/^[1-8]$/.test(e.key) && Number(e.key) <= ed.r.colors) MM.set(Number(e.key) - 1, true);
+          else used = false;
+          if (used) e.preventDefault();
+        },
+
+        // ---- Settings ----------------------------------------------------------------------------------------------
+
+        settingsChanged(e) {
+          e.preventDefault();
+          const names = (e.detail && e.detail.names) || [];
+          const rules = ['colors', 'pegs', 'rows', 'repeats'].some((n) => names.includes(n));
+          if (rules && MM.mode === 'make') {
+            // The code being set follows the new rules, its colours kept where they still fit.
+            const cfg = MM.config();
+            const kept = MM.draft.current.slice(0, cfg.pegs).map((c) => (c !== null && c < cfg.colors ? c : null));
+            while (kept.length < cfg.pegs) kept.push(null);
+            MM.draft = { ...cfg, current: kept, cursor: Math.min(MM.draft.cursor, cfg.pegs - 1) };
+          } else if (rules && MM.mode === 'solo') {
+            if (!MM.inProgress()) return MM.newGame(false);
+            MM.say('The new rules apply from the next game.');
+          }
+          MM.draw();
+        },
+
+        // ---- A game controller, on the widget's own page only (6.8: a host maps the D-pad itself) -------------------
+
+        Pad: {
+          held: {},
+          last: 0,
+          timer: 0,
+          start() {
+            if (MM.Pad.timer) return;
+            MM.Pad.last = performance.now();
+            const tick = () => {
+              MM.Pad.timer = 0;
+              if (!MM.Pad.poll()) return;
+              const idle = performance.now() - MM.Pad.last > 60000;
+              if (idle) MM.Pad.timer = setTimeout(() => (MM.Pad.timer = requestAnimationFrame(tick)), 250);
+              else MM.Pad.timer = requestAnimationFrame(tick);
+            };
+            MM.Pad.timer = requestAnimationFrame(tick);
+          },
+          pads() {
+            try {
+              return [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(Boolean);
+            } catch {
+              return []; // Framed without allow="gamepad": play by keyboard.
+            }
+          },
+          poll() {
+            const pads = MM.Pad.pads();
+            if (!pads.length) return false;
+            if (!document.hasFocus()) return true;
+            const pad = pads[0];
+            const btn = (i) => Boolean(pad.buttons[i] && pad.buttons[i].pressed);
+            const ax = (i) => pad.axes[i] || 0;
+            const state = {
+              left: btn(14) || ax(0) < -0.5,
+              right: btn(15) || ax(0) > 0.5,
+              up: btn(12) || ax(1) < -0.5,
+              down: btn(13) || ax(1) > 0.5,
+              a: btn(0),
+              b: btn(1),
+              x: btn(2),
+            };
+            const now = performance.now();
+            const fire = { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown', a: 'Enter', b: 'Backspace', x: 'new' };
+            for (const k of Object.keys(fire)) {
+              const h = MM.Pad.held[k];
+              if (!state[k]) {
+                delete MM.Pad.held[k];
+                continue;
+              }
+              MM.Pad.last = now;
+              const repeat = ['left', 'right', 'up', 'down'].includes(k);
+              if (!h) MM.Pad.held[k] = { next: now + 320 };
+              else if (repeat && now >= h.next) h.next = now + 110;
+              else continue;
+              if (fire[k] === 'new') MM.askNew();
+              else MM.key({ key: fire[k], preventDefault() {} });
+            }
+            return true;
+          },
+        },
+      };
+
+      widget.addEventListener('load', () => {
+        const board = MM.el('.mm-board');
+        board.addEventListener('keydown', MM.key);
+        board.addEventListener('click', (e) => {
+          const now = e.target.closest('.mm-row.mm-now .mm-peg, .mm-making .mm-secret .mm-peg');
+          if (now) MM.move(Number(now.dataset.hole));
+          board.focus();
+        });
+        MM.el('.mm-palette').addEventListener('click', (e) => {
+          const b = e.target.closest('button');
+          if (!b) return;
+          MM.cancelAsk();
+          MM.set(Number(b.dataset.c), true);
+          board.focus();
+        });
+        MM.el('.mm-check').addEventListener('click', () => {
+          MM.cancelAsk();
+          MM.check();
+          if (MM.editing()) board.focus();
+        });
+        const nb = MM.el('.mm-new');
+        nb.addEventListener('click', () => {
+          const wasAsking = MM.asking;
+          MM.askNew();
+          if (wasAsking || !MM.asking) board.focus();
+        });
+        nb.addEventListener('blur', MM.cancelAsk);
+        nb.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && MM.asking) (e.preventDefault(), MM.cancelAsk());
+        });
+        // A code to send from one's page: the one set already, if any, else a new one.
+        MM.el('.mm-challenge').addEventListener('click', () => (MM.chal && MM.mine(MM.chal) ? MM.go('ready') : MM.startMaking()));
+        MM.el('.mm-random').addEventListener('click', () => (MM.randomCode(), board.focus()));
+        MM.el('.mm-change').addEventListener('click', MM.startMaking);
+        MM.el('.mm-counter').addEventListener('click', MM.startMaking);
+        MM.el('.mm-solo').addEventListener('click', () => MM.go(null));
+        MM.el('.mm-play').addEventListener('click', () => MM.go('play'));
+        MM.el('.mm-send').addEventListener('click', () => widget.sendTo && widget.sendTo());
+
+        MM.game = MM.saved();
+        if (!MM.game) {
+          const cfg = MM.config();
+          MM.game = { v: MM.VERSION, ...cfg, code: MM.makeCode(cfg), guesses: [], current: new Array(cfg.pegs).fill(null), cursor: 0, over: null, recorded: false };
+          MM.save();
+        }
+        MM.render();
+        if (MM.game.over) MM.record();
+
+        if (widget.environment.standalone && 'getGamepads' in navigator) {
+          window.addEventListener('gamepadconnected', () => MM.Pad.start());
+          if (MM.Pad.pads().length) MM.Pad.start();
+        }
+      });
+
+      widget.addEventListener('refresh', () => {
+        MM.game = MM.saved() || MM.game;
+        MM.prog = null;
+        MM.render();
+      });
+
+      widget.addEventListener('settingschange', MM.settingsChanged);
+
+      widget.addEventListener('action', (e) => {
+        if (e.detail && e.detail.id === 'new' && MM.mode === 'solo') {
+          MM.newGame(false);
+          MM.el('.mm-board').focus();
+        }
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,672 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>Weather</title>
+    <meta name="category" content="Essential widgets" />
+    <meta name="author" content="Startside team" />
+    <meta name="description" content="Current conditions and a 4-day forecast for any city." />
+    <meta name="keywords" content="météo forecast temperature" />
+    <meta name="maximizeWidth" content="480" />
+    <meta name="version" content="1.1" />
+    <!-- Version history. 1.0: the widget. 1.1 (issue #341): a send carries the place's coordinates, not only its name. -->
+    <meta name="apiVersion" content="1.0" />
+    <!-- Both Weathers ask again every half hour (the user, November 14, 2026: "Vintage Weather widget doesn't refresh
+         automatically with the right day, maybe essential weather too"). -->
+    <meta name="autoRefresh" content="30" />
+    <link rel="icon" type="image/svg+xml" href="weather.svg" />
+
+    <!--
+      The weather now and for the next four days, from Open-Meteo (its data CC BY 4.0: its credit under the forecast).
+      The native widget of the same name until November 2026 (type 'weather'), rewritten in SWA, its settings kept
+      (src/widgets/migrations/swaMigrate.ts). The city typed in the settings is looked up with Open-Meteo's geocoding:
+      the first place of that name, or, after a comma, the first whose region or country starts with what follows
+      ("Paris, Texas"); its country, latitude and longitude kept in hidden settings. A starter page's widget is in the
+      visitor's region (the user, October 2026: "only one weather widget by default, and using local region (if
+      possible)"): its hidden `locate` is "auto", the browser's time zone naming the region's main city, looked up once,
+      the units its country's. No geolocation: its permission prompt would be the first thing a new visitor sees.
+    -->
+
+    <style>
+      .wx {
+        padding: 8px;
+        font: 11px/1.35 var(--font-body, Tahoma, Verdana, Geneva, sans-serif);
+        color: var(--text, light-dark(#222, #eee));
+      }
+      .wx [hidden] {
+        display: none !important;
+      }
+      .wx .wx-now {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .wx .wx-city {
+        font-weight: bold;
+      }
+      .wx .wx-temp {
+        font: bold 26px/1.1 var(--font-body, Arial, Helvetica, sans-serif);
+        letter-spacing: -1px;
+      }
+      .wx .wx-muted,
+      .wx .wx-desc {
+        color: var(--muted, light-dark(#6b7280, #9aa3ad));
+      }
+      .wx .wx-extra {
+        margin-left: auto;
+        text-align: right;
+        font-size: 10px;
+        color: var(--muted, light-dark(#6b7280, #9aa3ad));
+      }
+      .wx .wx-today b {
+        font-size: 11px;
+        color: var(--text, light-dark(#222, #eee));
+      }
+      .wx .wx-days {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        margin-top: 8px;
+        padding-top: 6px;
+        border-top: 1px dotted var(--border, light-dark(#c9d1db, #3a434d));
+        text-align: center;
+      }
+      .wx .wx-day {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 1px;
+      }
+      .wx .wx-dayname {
+        font-weight: bold;
+        font-size: 10px;
+        color: var(--muted, light-dark(#6b7280, #9aa3ad));
+        text-transform: uppercase;
+      }
+      .wx .wx-glyph {
+        display: block;
+      }
+      /* The places of the glyphs while the forecast comes: the widget keeps its height. */
+      .wx .wx-glyph-now {
+        flex: none;
+        width: 56px;
+        height: 56px;
+      }
+      .wx .wx-space {
+        display: block;
+        width: 28px;
+        height: 28px;
+      }
+      /* Rain in the next hour (#501): a bar per quarter hour, its height the level, the times under it. */
+      .wx .wx-rain {
+        margin-top: 8px;
+        padding-top: 6px;
+        border-top: 1px dotted var(--border, light-dark(#c9d1db, #3a434d));
+      }
+      .wx .wx-rain-head {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 10px;
+      }
+      .wx .wx-rain-head span {
+        font-weight: bold;
+        text-transform: uppercase;
+        color: var(--muted, light-dark(#6b7280, #9aa3ad));
+      }
+      .wx .wx-rain-bars {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 1px;
+        align-items: end;
+        height: 32px;
+        margin-top: 4px;
+        border-bottom: 1px solid var(--border, light-dark(#c9d1db, #3a434d));
+      }
+      .wx .wx-rain-bar {
+        background: var(--link, light-dark(#1e5bb8, #8ab4f8));
+      }
+      .wx .wx-rain-times {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        font-size: 9px;
+        color: var(--muted, light-dark(#6b7280, #9aa3ad));
+      }
+      .wx .wx-credit {
+        display: block;
+        margin-top: 6px;
+        text-align: right;
+        font-size: 9px;
+        color: var(--muted, light-dark(#6b7280, #9aa3ad));
+        text-decoration: none;
+      }
+      .wx .wx-credit:hover,
+      .wx .wx-credit:focus-visible {
+        text-decoration: underline;
+      }
+      .wx .wx-problem {
+        margin: 0 0 6px;
+      }
+      .wx .wx-problem a {
+        color: var(--link, light-dark(#1e5bb8, #8ab4f8));
+      }
+      .wx .wx-status {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <label
+        >City
+        <input
+          type="text"
+          name="city"
+          value="London"
+          data-commit="ok"
+          data-hint="Its region or country after a comma for another of the same name: Paris, Texas"
+      /></label>
+      <label
+        >Units
+        <select name="unit">
+          <option value="C" selected>°C, km/h</option>
+          <option value="F">°F, mph</option>
+        </select></label
+      >
+      <label>Show rain in the next hour <input type="checkbox" name="rain" data-hint="Rain by the quarter hour, from Open-Meteo, for the place shown" /></label>
+      <!-- The place travels with a send (1.1, issue #341): a name alone found another place of the same name. `locate`,
+           the sender's time zone looked up once, stays home. -->
+      <input type="hidden" name="country" value="United Kingdom" data-share data-send />
+      <input type="hidden" name="lat" value="51.5085" data-share data-send />
+      <input type="hidden" name="lon" value="-0.1257" data-share data-send />
+      <input type="hidden" name="at" value="London" data-share data-send />
+      <input type="hidden" name="locate" value="" />
+    </form>
+    <!-- The glyphs' shared gradients. -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <radialGradient id="wx-sun" cx=".35" cy=".35" r=".7">
+          <stop offset="0" stop-color="#fff6a8" />
+          <stop offset="1" stop-color="#f7b61f" />
+        </radialGradient>
+        <linearGradient id="wx-cloud" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#ffffff" />
+          <stop offset="1" stop-color="#d4e0ee" />
+        </linearGradient>
+        <linearGradient id="wx-cloud-dark" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#c3cad4" />
+          <stop offset="1" stop-color="#8b95a3" />
+        </linearGradient>
+      </defs>
+    </svg>
+    <div class="wx">
+      <p class="wx-problem" role="alert" hidden></p>
+      <!-- Drawn from the start, its values empty until the forecast comes: the widget keeps its size. -->
+      <div class="wx-forecast">
+        <div class="wx-now">
+          <span class="wx-glyph-now"></span>
+          <div>
+            <div class="wx-city">&nbsp;</div>
+            <div class="wx-temp">–°</div>
+            <div class="wx-desc">&nbsp;</div>
+          </div>
+          <div class="wx-extra">
+            <span class="wx-today" title="Today's high and low">Today <b class="wx-hi">–°</b> <span class="wx-muted wx-lo">–°</span></span>
+            <br />
+            Humidity: <span class="wx-humidity">–</span>%
+            <br />
+            Wind: <span class="wx-wind">–</span>
+          </div>
+        </div>
+        <div class="wx-rain" hidden>
+          <div class="wx-rain-head"><span>Next hour</span><b class="wx-rain-sum"></b></div>
+          <div class="wx-rain-bars" role="img"></div>
+          <div class="wx-rain-times" aria-hidden="true"></div>
+        </div>
+        <div class="wx-days">
+          <div class="wx-day">
+            <div class="wx-dayname">&nbsp;</div>
+            <span class="wx-space"></span>
+            <div>&nbsp;</div>
+          </div>
+          <div class="wx-day">
+            <div class="wx-dayname">&nbsp;</div>
+            <span class="wx-space"></span>
+            <div>&nbsp;</div>
+          </div>
+          <div class="wx-day">
+            <div class="wx-dayname">&nbsp;</div>
+            <span class="wx-space"></span>
+            <div>&nbsp;</div>
+          </div>
+          <div class="wx-day">
+            <div class="wx-dayname">&nbsp;</div>
+            <span class="wx-space"></span>
+            <div>&nbsp;</div>
+          </div>
+        </div>
+      </div>
+      <!-- Open-Meteo's data is CC BY 4.0: its terms ask for this credit wherever it's shown. -->
+      <a class="wx-credit" href="https://open-meteo.com/" target="_blank" rel="noreferrer">Weather data by Open-Meteo.com</a>
+      <p class="wx-status" role="status"></p>
+    </div>
+    <script>
+      const Weather = {
+        /** The countries that give temperatures in °F. */
+        FAHRENHEIT: new Set(['US', 'LR', 'MM', 'BS', 'BZ', 'KY', 'PW', 'FM', 'MH']),
+        LABELS: {
+          0: 'Clear sky',
+          1: 'Mainly clear',
+          2: 'Partly cloudy',
+          3: 'Overcast',
+          45: 'Fog',
+          48: 'Rime fog',
+          51: 'Light drizzle',
+          53: 'Drizzle',
+          55: 'Heavy drizzle',
+          56: 'Freezing drizzle',
+          57: 'Freezing drizzle',
+          61: 'Light rain',
+          63: 'Rain',
+          65: 'Heavy rain',
+          66: 'Freezing rain',
+          67: 'Freezing rain',
+          71: 'Light snow',
+          73: 'Snow',
+          75: 'Heavy snow',
+          77: 'Snow grains',
+          80: 'Rain showers',
+          81: 'Rain showers',
+          82: 'Violent showers',
+          85: 'Snow showers',
+          86: 'Snow showers',
+          95: 'Thunderstorm',
+          96: 'Thunderstorm, hail',
+          99: 'Thunderstorm, hail',
+        },
+        /** Kept this long, what was fetched is drawn without asking again (the automatic refresh's interval). */
+        FRESH: 30 * 60000,
+        controller: null,
+
+        label: (code) => Weather.LABELS[code] ?? 'Unknown',
+        kind(code) {
+          if (code === 0) return 'clear';
+          if (code <= 2) return 'partly';
+          if (code === 3) return 'cloudy';
+          if (code === 45 || code === 48) return 'fog';
+          if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow';
+          if (code >= 95) return 'storm';
+          return 'rain';
+        },
+
+        /** An SVG element with its attributes and children. */
+        svg(tag, attrs = {}, ...kids) {
+          const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+          for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+          el.append(...kids);
+          return el;
+        },
+
+        /** A weather glyph (drawn on 32 × 32, shown at `size`), by the code's kind. */
+        glyph(code, size) {
+          const s = Weather.svg;
+          const sun = (cx, cy, r) =>
+            s(
+              'g',
+              {},
+              s(
+                'g',
+                { stroke: '#f5a623', 'stroke-width': 1.6, 'stroke-linecap': 'round' },
+                ...Array.from({ length: 8 }, (_, i) => {
+                  const a = (i * Math.PI) / 4;
+                  const at = (d) => ({ x: (cx + Math.cos(a) * d).toFixed(2), y: (cy + Math.sin(a) * d).toFixed(2) });
+                  const [p1, p2] = [at(r + 1.8), at(r + 4)];
+                  return s('line', { x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y });
+                }),
+              ),
+              s('circle', { cx, cy, r, fill: 'url(#wx-sun)', stroke: '#e8910c', 'stroke-width': 0.8 }),
+            );
+          const cloud = (dark, dx, dy) =>
+            s('path', {
+              transform: `translate(${dx} ${dy})`,
+              d: 'M9 26h16a5 5 0 0 0 .6-9.96A7 7 0 0 0 12.2 14.3 5.9 5.9 0 0 0 9 26z',
+              fill: dark ? 'url(#wx-cloud-dark)' : 'url(#wx-cloud)',
+              stroke: dark ? '#6d7888' : '#9fb2c8',
+              'stroke-width': 0.8,
+            });
+          const lines = (stroke, coords) =>
+            s('g', { stroke, 'stroke-width': 1.6, 'stroke-linecap': 'round' }, ...coords.map(([x1, y1, x2, y2]) => s('line', { x1, y1, x2, y2 })));
+          const kinds = {
+            clear: () => [sun(16, 16, 7)],
+            partly: () => [sun(12, 11, 5.5), cloud(false, 2, 1)],
+            cloudy: () => [cloud(true, 3, -5), cloud(false, -1, 0)],
+            fog: () => [
+              cloud(false, 0, -4),
+              lines('#9aa8b8', [
+                [6, 25, 26, 25],
+                [9, 28.5, 23, 28.5],
+              ]),
+            ],
+            rain: () => [
+              cloud(false, 0, -5),
+              lines('#3b82d6', [
+                [11, 24, 9.5, 28],
+                [16, 24, 14.5, 28],
+                [21, 24, 19.5, 28],
+              ]),
+            ],
+            storm: () => [cloud(true, 0, -5), s('path', { d: 'M17 21l-4 5h3.5l-2 5 6-7h-3.5l2-3z', fill: '#ffd21f', stroke: '#d99a00', 'stroke-width': 0.6 })],
+            snow: () => [
+              cloud(false, 0, -5),
+              s(
+                'g',
+                { fill: '#8fb8e8' },
+                ...[
+                  [10.5, 26],
+                  [16, 28],
+                  [21.5, 26],
+                ].map(([cx, cy]) => s('circle', { cx, cy, r: 1.4 })),
+              ),
+            ],
+          };
+          return s('svg', { class: 'wx-glyph', width: size, height: size, viewBox: '0 0 32 32', 'aria-hidden': 'true' }, ...kinds[Weather.kind(code)]());
+        },
+
+        /** The settings' place, as numbers; null when the latitude or longitude is missing or not a number. */
+        place() {
+          const lat = Number(widget.settings.get('lat'));
+          const lon = Number(widget.settings.get('lon'));
+          const raw = String(widget.settings.get('lat') ?? '') !== '' && String(widget.settings.get('lon') ?? '') !== '';
+          if (!raw || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+            return null;
+          }
+          const name = String(widget.settings.get('at') ?? '') || String(widget.settings.get('city') ?? '');
+          return { city: name, lat, lon, unit: widget.settings.get('unit') === 'F' ? 'F' : 'C', rain: widget.settings.get('rain') === true };
+        },
+
+        /** Open-Meteo's forecast for a place: now, and today and the next four days. */
+        forecastUrl: (p) =>
+          `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}` +
+          `&current=temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m` +
+          // Asked only while "Show rain in the next hour" is on (#501).
+          (p.rain ? `&minutely_15=precipitation&forecast_minutely_15=8` : '') +
+          `&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=5&timezone=auto` +
+          `&temperature_unit=${p.unit === 'F' ? 'fahrenheit' : 'celsius'}&wind_speed_unit=${p.unit === 'F' ? 'mph' : 'kmh'}`,
+
+        /** A place by its name ("Paris", "Paris, Texas"): the first found, or the first whose region or country starts as asked. */
+        geocode(name, signal) {
+          const [base, ...rest] = name.split(',');
+          const qualifier = rest.join(',').trim().toLowerCase();
+          const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(base.trim())}&count=10&language=en`;
+          return fetch(url, { signal })
+            .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+            .then((body) => {
+              const all = Array.isArray(body?.results) ? body.results : [];
+              const fits = (p) => [p.admin1, p.country, p.country_code].some((v) => typeof v === 'string' && v.toLowerCase().startsWith(qualifier));
+              return all.find((p) => !qualifier || fits(p)) ?? null;
+            });
+        },
+
+        /** The city the browser's time zone is named after, or null ("UTC", "Etc/GMT+2"). */
+        zoneCity() {
+          let zone;
+          try {
+            zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+          } catch {
+            return null;
+          }
+          if (!zone || !zone.includes('/') || zone.startsWith('Etc/')) return null;
+          const city = zone.split('/').pop().replace(/_/g, ' ');
+          return /^[A-Za-z][A-Za-z .'-]*$/.test(city) ? city : null;
+        },
+        regionUnit() {
+          try {
+            return Weather.FAHRENHEIT.has(new Intl.Locale(navigator.language).maximize().region) ? 'F' : 'C';
+          } catch {
+            return 'C';
+          }
+        },
+
+        /** A place found: kept in the settings, named as Open-Meteo names it; `at`, the name its coordinates are for. */
+        keep(p) {
+          const name = String(p.name ?? '');
+          widget.settings.set('city', name);
+          widget.settings.set('at', name);
+          widget.settings.set('country', String(p.country ?? ''));
+          widget.settings.set('lat', String(p.latitude));
+          widget.settings.set('lon', String(p.longitude));
+        },
+
+        problem(text, withLink) {
+          const box = widget.body.querySelector('.wx-problem');
+          box.replaceChildren(...(text ? [text, ...(withLink ? [' ', widget.withPreferencesLink('Try another in the [[settings]].')] : [])] : []));
+          box.hidden = !text;
+        },
+
+        /** An answer that holds a forecast: now and the days. */
+        valid: (data) => !!data?.current && Array.isArray(data?.daily?.time) && data.daily.time.length >= 5,
+
+        /**
+         * Rain intensity, the AMS Glossary's and WMO's classes (not fetched here, from memory: check before relying on
+         * them): light below 2.5 mm/h, moderate 2.5 to 7.6 mm/h, heavy above. Open-Meteo's `minutely_15` value is the
+         * rain of the quarter hour before its time, in mm: times 4 for mm/h. 0 none, 1 light, 2 moderate, 3 heavy.
+         */
+        level(mm15) {
+          const rate = mm15 * 4;
+          return rate <= 0 ? 0 : rate < 2.5 ? 1 : rate <= 7.6 ? 2 : 3;
+        },
+
+        /** The row: the four quarters after `current.time` (the value at a time is the quarter before it). */
+        drawRain(place, data) {
+          const row = widget.body.querySelector('.wx-rain');
+          const m = data?.minutely_15;
+          const from = place.rain && Array.isArray(m?.time) ? m.time.indexOf(data.current.time) : -1;
+          const values = from < 0 ? [] : m.precipitation.slice(from + 1, from + 5);
+          row.hidden = !place.rain || values.length < 4;
+          if (row.hidden) return;
+          const levels = values.map((v) => Weather.level(v ?? 0));
+          const names = ['no rain', 'light rain', 'moderate rain', 'heavy rain'];
+          const top = Math.max(...levels);
+          const hhmm = (i) => m.time[from + 1 + i].slice(11, 16);
+          const start = (i) => (i ? m.time[from + i].slice(11, 16) : 'Now');
+          const sum = row.querySelector('.wx-rain-sum');
+          sum.textContent = top ? `${names[top][0].toUpperCase()}${names[top].slice(1)} in the next hour` : 'No rain in the next hour';
+          const bars = row.querySelector('.wx-rain-bars');
+          bars.setAttribute('aria-label', `Next hour by quarter: ${levels.map((l, i) => `${start(i)} ${names[l]}`).join(', ')}`);
+          bars.replaceChildren(
+            ...levels.map((l, i) => {
+              // An <i>: Look → Page keeps its background (look.md), where a div's would go transparent.
+              const bar = document.createElement('i');
+              bar.className = 'wx-rain-bar';
+              bar.style.height = `${[0, 10, 20, 31][l]}px`;
+              bar.title = `${start(i)} to ${hhmm(i)}: ${names[l]}`;
+              return bar;
+            }),
+          );
+          row.querySelector('.wx-rain-times').replaceChildren(
+            ...levels.map((_, i) => {
+              const t = document.createElement('span');
+              t.textContent = start(i);
+              return t;
+            }),
+          );
+        },
+
+        draw(place, data) {
+          const root = widget.body.querySelector('.wx');
+          const { current, daily } = data ?? {};
+          if (!current || !Array.isArray(daily?.time)) {
+            Weather.problem('Weather unavailable: no forecast in the answer.');
+            return;
+          }
+          const q = (sel) => root.querySelector(sel);
+          q('.wx-glyph-now').replaceChildren(Weather.glyph(current.weather_code, 56));
+          q('.wx-city').textContent = place.city;
+          q('.wx-temp').textContent = `${Math.round(current.temperature_2m)}°${place.unit}`;
+          q('.wx-desc').textContent = Weather.label(current.weather_code);
+          q('.wx-hi').textContent = `${Math.round(daily.temperature_2m_max[0])}°`;
+          q('.wx-lo').textContent = `${Math.round(daily.temperature_2m_min[0])}°`;
+          q('.wx-humidity').textContent = String(current.relative_humidity_2m);
+          q('.wx-wind').textContent = `${Math.round(current.wind_speed_10m)} ${place.unit === 'F' ? 'mph' : 'km/h'}`;
+          q('.wx-days').replaceChildren(
+            ...daily.time.slice(1, 5).map((d, i) => {
+              const code = daily.weather_code[i + 1];
+              const day = document.createElement('div');
+              day.className = 'wx-day';
+              day.title = Weather.label(code);
+              const name = document.createElement('div');
+              name.className = 'wx-dayname';
+              name.textContent = new Date(`${d}T12:00`).toLocaleDateString('en', { weekday: 'short' });
+              const temps = document.createElement('div');
+              const hi = document.createElement('b');
+              hi.textContent = `${Math.round(daily.temperature_2m_max[i + 1])}°`;
+              const lo = document.createElement('span');
+              lo.className = 'wx-muted';
+              lo.textContent = `${Math.round(daily.temperature_2m_min[i + 1])}°`;
+              temps.append(hi, ' ', lo);
+              day.append(name, Weather.glyph(code, 28), temps);
+              return day;
+            }),
+          );
+          Weather.drawRain(place, data);
+          Weather.problem('');
+        },
+
+        /** What was kept for this place and unit: { key, at, data }, or null. */
+        kept(key) {
+          return widget.storage.memory.get('forecast').then(
+            (k) => (k && k.key === key && Weather.valid(k.data) ? k : null),
+            () => null,
+          );
+        },
+
+        /**
+         * The forecast: what was kept drawn at once, then, unless it's fresh (or `fresh`, a refresh asked for), asked
+         * again. A failure, or an answer without a forecast, keeps what's shown (and what's kept), and says so only when
+         * there's nothing to show.
+         */
+        load(signal, fresh) {
+          const place = Weather.place();
+          if (!place) {
+            Weather.problem('Weather unavailable: no place to show.', true);
+            return Promise.resolve();
+          }
+          const key = `${place.lat},${place.lon},${place.unit},${place.rain ? 'rain' : ''}`;
+          return Weather.kept(key).then((kept) => {
+            if (signal.aborted) return;
+            if (kept) Weather.draw(place, kept.data);
+            if (kept && !fresh && Date.now() - kept.at < Weather.FRESH) return;
+            return fetch(Weather.forecastUrl(place), { signal })
+              .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+              .then((data) => {
+                if (!Weather.valid(data)) throw new Error('no forecast in the answer');
+                if (signal.aborted) return;
+                Weather.draw(place, data);
+                return widget.storage.memory.set('forecast', { key, at: Date.now(), data }).catch(() => {});
+              })
+              .catch((e) => {
+                if (e.name === 'AbortError' || signal.aborted || kept) return;
+                Weather.problem(`Weather unavailable: ${e.message || 'no answer'}.`);
+              });
+          });
+        },
+
+        /** The declared place (London): a new widget's, which `locate` "auto" may replace; a place a link or the person set, never. */
+        defaultPlace: () => widget.settings.get('city') === 'London' && widget.settings.get('lat') === '51.5085' && widget.settings.get('lon') === '-0.1257',
+
+        /** A starter page's or a new widget's place: its city from the time zone ("auto"), or the one named, looked up once. */
+        locate(signal) {
+          const asked = String(widget.settings.get('locate') ?? '').trim();
+          if (!asked) return Promise.resolve();
+          if (asked === 'auto' && !Weather.defaultPlace()) {
+            widget.settings.set('locate', '');
+            return Promise.resolve();
+          }
+          const name = asked === 'auto' ? Weather.zoneCity() : asked;
+          const done = (p) => {
+            if (p) {
+              Weather.keep(p);
+              widget.settings.set('unit', Weather.FAHRENHEIT.has(p.country_code ?? '') ? 'F' : 'C');
+            } else if (asked === 'auto') {
+              // No city in the zone, or no answer: the default city stays, in the units of the locale's region.
+              widget.settings.set('unit', Weather.regionUnit());
+            }
+            widget.settings.set('locate', '');
+          };
+          if (!name) return Promise.resolve(done(null));
+          return Weather.geocode(name, signal).then(
+            (p) => !signal.aborted && done(p),
+            (e) => {
+              if (e.name !== 'AbortError' && !signal.aborted) done(null);
+            },
+          );
+        },
+
+        /**
+         * The city typed (in the settings, a link, saved data) when it isn't the one its coordinates are for (`at`):
+         * looked up, and kept if found; none found, the city before comes back. A search stopped or failed leaves it to
+         * look up at the next load. Resolves with what to say, if anything.
+         */
+        resolve(signal) {
+          const typed = String(widget.settings.get('city') ?? '').trim();
+          const at = String(widget.settings.get('at') ?? '');
+          if (typed === at) return Promise.resolve('');
+          if (!typed) {
+            if (at) widget.settings.set('city', at);
+            return Promise.resolve('');
+          }
+          const say = (text) => (widget.body.querySelector('.wx-status').textContent = text);
+          return Weather.geocode(typed, signal).then(
+            (p) => {
+              if (signal.aborted) return '';
+              if (p) {
+                Weather.keep(p);
+                say(`Weather for ${p.name}, ${p.country ?? ''}`.replace(/, $/, ''));
+                return '';
+              }
+              if (at) widget.settings.set('city', at);
+              say(`No city named “${typed}”.`);
+              return `No city named “${typed}”.`;
+            },
+            (e) => (e.name === 'AbortError' || signal.aborted ? '' : 'The city search failed: it will be tried again.'),
+          );
+        },
+
+        /** Everything a load does, in order: the visitor's city, a city typed, the forecast, then what to say. */
+        update(signal, fresh) {
+          return Weather.locate(signal)
+            .then(() => (signal.aborted ? '' : Weather.resolve(signal)))
+            .then((said) => {
+              if (signal.aborted) return;
+              return Weather.load(signal, fresh).then(() => said && !signal.aborted && Weather.problem(said, true));
+            });
+        },
+
+        /** A new load: the last one's requests stopped, and this one's when its event's signal says so. */
+        run(outer, fresh) {
+          Weather.controller?.abort();
+          const controller = new AbortController();
+          Weather.controller = controller;
+          if (outer) {
+            if (outer.aborted) controller.abort();
+            else outer.addEventListener('abort', () => controller.abort(), { once: true });
+          }
+          return Weather.update(controller.signal, fresh);
+        },
+      };
+
+      widget.addEventListener('load', (event) => event.waitUntil(Weather.run(event.signal, false)));
+      // The automatic refresh, the button: asked again, what's shown kept if it fails.
+      widget.addEventListener('refresh', (event) => event.waitUntil(Weather.run(event.signal, true)));
+      // A setting changed (here, or in another copy of the page): a new city looked up, then drawn in place.
+      widget.addEventListener('settingschange', (event) => {
+        event.preventDefault();
+        Weather.run(null, false);
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,1197 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>Reel Clerk</title>
+    <meta name="description" content="A bank's 1931 records on a reel of microfilm: wind it, find the five documents asked for, beat the clock." />
+    <meta name="apiVersion" content="1.0" />
+    <meta name="version" content="1.2" />
+    <meta name="category" content="Games" />
+    <meta name="keywords" content="microfilm, reader, archive, daily, speed, 1931" />
+    <meta name="looks" content="own" />
+    <meta name="background" content="#efe9dc" />
+    <meta name="backgroundDark" content="#1b1e22" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7.5' fill='%233a3f46'/%3E%3Ccircle cx='8' cy='8' r='5' fill='none' stroke='%23e8e2d4' stroke-width='2.2'/%3E%3Ccircle cx='8' cy='8' r='1.6' fill='%23e8e2d4'/%3E%3Crect x='7' y='0' width='9' height='3' fill='%23e8e2d4'/%3E%3C/svg%3E"
+    />
+    <style>
+      .rc {
+        --ink: light-dark(#27231d, #eceae5);
+        --soft: light-dark(#675f52, #a8aeb5);
+        --card: light-dark(#fbf8f1, #252a30);
+        --line: light-dark(#cdc4b1, #3a4148);
+        --stamp: light-dark(#a3261c, #ff8a80);
+        --ok: light-dark(#2e6b2f, #8fd694);
+        padding: 8px 10px 10px;
+        background: light-dark(#efe9dc, #1b1e22);
+        color: var(--ink);
+        font: 13px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif;
+        container-type: inline-size;
+      }
+      .rc [hidden] { display: none !important; }
+      .rc .rc-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+      /* The request slip, and the shift's clock. */
+      .rc .rc-top { display: flex; align-items: stretch; gap: 8px; margin-bottom: 8px; }
+      .rc .rc-slip {
+        flex: 1;
+        min-width: 0;
+        padding: 6px 9px;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-left: 4px solid var(--stamp);
+        border-radius: 4px;
+        font: 600 13px/1.35 ui-monospace, Menlo, Consolas, 'Courier New', monospace;
+      }
+      .rc .rc-slip small { display: block; font: 11px system-ui, sans-serif; color: var(--soft); margin-bottom: 1px; }
+      .rc .rc-clock {
+        flex: none;
+        display: grid;
+        place-content: center;
+        min-width: 70px;
+        padding: 0 8px;
+        border-radius: 4px;
+        background: #121416;
+        color: #f2c14e;
+        font: 700 18px/1.1 ui-monospace, Menlo, Consolas, monospace;
+        font-variant-numeric: tabular-nums;
+        text-align: center;
+      }
+      .rc .rc-clock small { display: block; font: 600 9px system-ui, sans-serif; color: #9aa1a8; letter-spacing: 0.06em; }
+
+      /* The reader's screen: one Tab stop, a slider over the reel's frames. */
+      .rc .rc-screen {
+        position: relative;
+        border-radius: 10px;
+        background: #0c0d0f;
+        box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+        overflow: hidden;
+        touch-action: pan-y;
+        cursor: grab;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      .rc .rc-screen.rc-dragging { cursor: grabbing; }
+      .rc .rc-screen:focus-visible { outline: 3px solid var(--accent-ink, #1e5bb8); outline-offset: 2px; }
+      .rc .rc-screen canvas { display: block; width: 100%; }
+      .rc .rc-counter {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        padding: 2px 7px;
+        border-radius: 3px;
+        background: rgb(0 0 0 / 0.7);
+        color: #f2c14e;
+        font: 700 13px ui-monospace, Menlo, Consolas, monospace;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.08em;
+        pointer-events: none;
+      }
+      .rc .rc-flash {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        pointer-events: none;
+      }
+      .rc .rc-flash span {
+        padding: 6px 14px;
+        border: 3px solid currentColor;
+        border-radius: 6px;
+        font: 800 20px ui-monospace, Menlo, Consolas, monospace;
+        letter-spacing: 0.1em;
+        transform: rotate(-8deg);
+        background: rgb(0 0 0 / 0.55);
+      }
+      .rc .rc-flash.rc-good span { color: #8fd694; }
+      .rc .rc-flash.rc-bad span { color: #ff8a80; }
+      @media (prefers-reduced-motion: no-preference) {
+        .rc .rc-flash span { animation: rc-stamp 0.35s ease-out both; }
+      }
+      @keyframes rc-stamp { from { transform: rotate(-8deg) scale(1.8); opacity: 0; } }
+
+      .rc .rc-controls { display: flex; justify-content: center; gap: 6px; margin-top: 8px; }
+      .rc .rc-btn {
+        font: 600 13px system-ui, sans-serif;
+        padding: 5px 10px;
+        border-radius: 6px;
+        border: 1px solid var(--line);
+        background: var(--card);
+        color: var(--ink);
+        cursor: pointer;
+        touch-action: none;
+      }
+      .rc .rc-btn:focus-visible { outline: 2px solid var(--accent-ink, #1e5bb8); outline-offset: 2px; }
+      .rc .rc-btn.rc-primary { background: var(--stamp); border-color: transparent; color: light-dark(#fff, #1b1e22); }
+      .rc .rc-btn:disabled { opacity: 0.45; cursor: default; }
+      .rc .rc-help { margin: 6px 0 0; font-size: 11.5px; color: var(--soft); text-align: center; }
+      .rc .rc-status { min-height: 1.4em; margin: 6px 0 0; text-align: center; font-weight: 600; }
+
+      /* Before and after a shift: a card in the reader's place, the reel's box label. */
+      .rc .rc-card {
+        padding: 12px 12px 14px;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        text-align: center;
+      }
+      .rc .rc-label {
+        display: inline-block;
+        margin: 2px 0 10px;
+        padding: 6px 12px;
+        border: 2px solid var(--ink);
+        font: 700 12px/1.5 ui-monospace, Menlo, Consolas, monospace;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      .rc .rc-card h2 { margin: 0 0 4px; font-size: 17px; }
+      .rc .rc-card p { margin: 0 0 8px; }
+      .rc .rc-card .rc-muted { color: var(--soft); font-size: 12px; }
+      .rc .rc-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; }
+      .rc .rc-times { display: grid; grid-template-columns: auto auto; justify-content: center; gap: 2px 12px; margin: 6px 0 8px; font: 12px ui-monospace, Menlo, Consolas, monospace; text-align: left; }
+      .rc .rc-times .rc-miss { color: var(--stamp); }
+      .rc .rc-vs { margin: 4px 0 8px; font-weight: 600; }
+      .rc .rc-vs div { font-variant-numeric: tabular-nums; }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <!-- Today's shift under way in this copy, never sent: {"day":1,"i":2,"el":53210,"miss":1,"times":[…],"pos":147}. -->
+      <input type="hidden" name="shift" value="" />
+      <!-- The day's results by name, sent with the widget (data-send): {"day":1,"by":{"Ana":{"t":134200,"m":1}}}. -->
+      <input type="hidden" name="results" value="" data-send />
+    </form>
+
+    <div class="rc">
+      <!-- Before a shift, and after it. -->
+      <div class="rc-card rc-intro" hidden>
+        <div class="rc-label rc-reel-label"></div>
+        <h2 class="rc-intro-title">Today’s reel</h2>
+        <p class="rc-intro-text">Five requests are waiting. Wind the reel, find each document, print it. The clock runs from your first move.</p>
+        <p class="rc-vs rc-challenge" hidden></p>
+        <div class="rc-acts">
+          <button type="button" class="rc-btn rc-primary rc-start">Start shift</button>
+        </div>
+      </div>
+
+      <div class="rc-card rc-done" hidden>
+        <div class="rc-label rc-reel-label"></div>
+        <h2 class="rc-done-title"></h2>
+        <div class="rc-times"></div>
+        <div class="rc-vs rc-versus" hidden></div>
+        <p class="rc-muted rc-done-note"></p>
+        <div class="rc-acts">
+          <button type="button" class="rc-btn rc-primary rc-send" hidden>Send to…</button>
+          <button type="button" class="rc-btn rc-share">Share</button>
+          <button type="button" class="rc-btn rc-practice">Practice reel</button>
+        </div>
+      </div>
+
+      <!-- The shift. -->
+      <div class="rc-shift" hidden>
+        <div class="rc-top">
+          <div class="rc-slip"><small class="rc-slip-head">Request 1 of 5</small><span class="rc-slip-text"></span></div>
+          <div class="rc-clock"><small>TIME</small><span class="rc-time">0:00.0</span></div>
+        </div>
+        <div
+          class="rc-screen"
+          role="slider"
+          tabindex="0"
+          autofocus
+          aria-label="Microfilm reader"
+          aria-describedby="rc-help"
+          aria-valuemin="1"
+          aria-valuemax="361"
+          aria-valuenow="1"
+        >
+          <canvas></canvas>
+          <div class="rc-counter" aria-hidden="true">0001</div>
+          <div class="rc-flash" aria-hidden="true" hidden><span></span></div>
+        </div>
+        <div class="rc-controls">
+          <button type="button" class="rc-btn rc-wind" data-dir="-1" data-fast tabindex="-1" aria-label="Rewind fast">◀◀</button>
+          <button type="button" class="rc-btn rc-wind" data-dir="-1" tabindex="-1" aria-label="Back one frame">◀</button>
+          <button type="button" class="rc-btn rc-primary rc-print">Print</button>
+          <button type="button" class="rc-btn rc-wind" data-dir="1" tabindex="-1" aria-label="Forward one frame">▶</button>
+          <button type="button" class="rc-btn rc-wind" data-dir="1" data-fast tabindex="-1" aria-label="Wind fast">▶▶</button>
+        </div>
+        <p id="rc-help" class="rc-help">Hold ← → to wind, tap for one frame. Page Up/Down: the month before or after. Enter prints.</p>
+      </div>
+
+      <p class="rc-status" role="status"></p>
+    </div>
+
+    <script>
+      /*
+      - 1.2 : the cheque's number on a line of its own: it ran under the bank's name and couldn't be read.
+      - 1.1 : the invoice asked for by its firm and amount gives its month too (the one request with nowhere to start:
+              a firm's half-dozen invoices could be anywhere on the reel).
+      - 1.0 : a bank's 1931 records on a reel of 16 mm microfilm, the same reel for everyone each day (UTC). A label
+              frame, then each month: a target frame ("MARCH 1931", a tall blip under it), 29 documents in date order
+              (invoices and cheques numbered in turn, letters, the week's ledger). Five requests; the clock runs from the
+              first move; a wrong print costs 10 seconds. Sent in a conversation, the time goes with it (results,
+              data-send) and comes back with ↩ Send back, as Daily Word's. All the documents and firms are invented.
+      */
+      const RC = {
+        START: Date.UTC(2026, 11, 9), // reel #1
+        FRAMES: 361,
+        PENALTY: 10000,
+        TAP: 170, // ms: a press shorter than this moves one frame
+        MONTHS: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+        DAYS: [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31],
+        FIRMS: [
+          'Hartwell & Sons', 'Bramley Hardware Co.', 'Okafor Shipping', 'Delacroix Millinery', 'Pemberton Coal & Ice',
+          'Vasquez Bros. Bakery', 'Northgate Printing', 'Linden Dairy', 'Ashby Typewriters', 'Kowalski Tool Works',
+          'Moreau Fabrics', 'Carver Lumber Yard', 'Sato Import Co.', 'Whitcombe Pharmacy', 'Ellery Garage',
+          'Finch & Lowe Stationers', 'Grafton Mill', 'Ruiz Tailoring', 'Halvorsen Fisheries', 'Bellamy Hotel',
+          'Quinn Electric', 'Ostrowski Furniture', 'Tilbury Seed Co.', 'Abernathy Rubber',
+        ],
+        GOODS: ['Coal, 2 tons', 'Writing paper, 12 reams', 'Cartage', 'Repairs to boiler', 'Flour, 40 sacks', 'Ink, 6 bottles',
+          'Rope, 200 ft', 'Shelving', 'Electric fittings', 'Wool cloth, 30 yd', 'Ice delivery', 'Typewriter ribbon', 'Lumber',
+          'Seed potatoes', 'Rubber hose', 'Hotel account', 'Printing of circulars', 'Fish, cured', 'Glass panes', 'Paint'],
+        LINES: [
+          'We acknowledge with thanks your letter of the',
+          'and beg to advise that the goods were sent',
+          'by rail on Thursday last, carriage paid.',
+          'Kindly remit the balance at your convenience.',
+          'Our representative will call upon you next week.',
+          'We regret the delay caused by the weather.',
+          'The account is now settled in full.',
+          'Please find enclosed our statement for the month.',
+          'We trust this will meet with your approval.',
+          'An early reply would be much appreciated.',
+        ],
+        BANK: 'Second Merchants Bank',
+
+        // ---- The day's reel, made from its number --------------------------------------------------------------
+
+        today() {
+          return Math.floor((Date.now() - RC.START) / 86400000) + 1;
+        },
+        rng(seed) {
+          let a = seed >>> 0;
+          return () => {
+            a = (a + 0x6d2b79f5) >>> 0;
+            let t = a;
+            t = Math.imul(t ^ (t >>> 15), t | 1);
+            t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+          };
+        },
+        money(n) {
+          return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        },
+        dateText(d) {
+          return d.day + ' ' + RC.MONTHS[d.m] + ' 1931';
+        },
+
+        makeReel(day, practice) {
+          const r = RC.rng(practice ? practice : day * 7919 + 13);
+          const pick = (a) => a[Math.floor(r() * a.length)];
+          const frames = [{ kind: 'label' }];
+          let inv = 4000 + Math.floor(r() * 3) * 1000 + Math.floor(r() * 200);
+          let chq = 1000 + Math.floor(r() * 800);
+          for (let m = 0; m < 12; m++) {
+            frames.push({ kind: 'target', m });
+            const ledgerDays = new Set();
+            for (let k = 0; k < 29; k++) {
+              const d = { m, day: 1 + Math.floor((k * RC.DAYS[m]) / 29) };
+              const x = r();
+              let kind = x < 0.4 ? 'invoice' : x < 0.74 ? 'cheque' : x < 0.88 ? 'letter' : 'ledger';
+              if (kind === 'ledger' && ledgerDays.has(d.day)) kind = 'letter';
+              const f = { kind, d, firm: pick(RC.FIRMS) };
+              if (kind === 'invoice') {
+                f.no = ++inv;
+                f.items = Array.from({ length: 2 + Math.floor(r() * 3) }, () => [pick(RC.GOODS), Math.round(5 + r() * 400) * 1.0 + Math.floor(r() * 100) / 100]);
+                f.total = Math.round(f.items.reduce((s, it) => s + it[1], 0) * 100) / 100;
+                f.paid = r() < 0.5;
+              } else if (kind === 'cheque') {
+                f.no = ++chq;
+                f.total = Math.round((10 + r() * 2400) * 100) / 100;
+              } else if (kind === 'letter') {
+                const n = 4 + Math.floor(r() * 3);
+                const pool = RC.LINES.slice();
+                f.lines = Array.from({ length: n }, () => pool.splice(Math.floor(r() * pool.length), 1)[0]);
+              } else {
+                ledgerDays.add(d.day);
+                f.rows = Array.from({ length: 7 }, () => Math.round(r() * 90000) / 100);
+              }
+              f.speck = Math.floor(r() * 1e9);
+              frames.push(f);
+            }
+          }
+          // Five requests, each with one answer, spread over the reel.
+          const unique = (test) => frames.filter(test).length === 1;
+          const used = [];
+          const far = (i) => used.every((j) => Math.abs(i - j) > 25);
+          const tries = [
+            ['invoice', (f) => 'Invoice No. ' + f.no, () => true],
+            ['cheque', (f) => 'Cheque No. ' + f.no, () => true],
+            ['letter', (f) => 'The letter from ' + f.firm + ', ' + RC.MONTHS[f.d.m], (f) => unique((g) => g.kind === 'letter' && g.firm === f.firm && g.d.m === f.d.m)],
+            // The month says where to look; the amount tells it from the firm's other invoices that month.
+            ['invoice', (f) => 'The invoice to ' + f.firm + ', ' + RC.MONTHS[f.d.m] + ', ' + RC.money(f.total), (f) => unique((g) => g.kind === 'invoice' && g.firm === f.firm && g.d.m === f.d.m && g.total === f.total)],
+            ['ledger', (f) => 'The ledger, week of ' + f.d.day + ' ' + RC.MONTHS[f.d.m], () => true],
+          ];
+          const requests = [];
+          for (const [kind, text, ok] of tries) {
+            let cands = frames.map((f, i) => [f, i]).filter(([f, i]) => f.kind === kind && ok(f) && far(i));
+            if (!cands.length) cands = frames.map((f, i) => [f, i]).filter(([f, i]) => f.kind === kind && ok(f) && !used.includes(i));
+            const [f, i] = cands[Math.floor(r() * cands.length)];
+            used.push(i);
+            requests.push({ frame: i, text: text(f) });
+          }
+          // Shuffled, so the reel is wound back and forth.
+          for (let i = requests.length - 1; i > 0; i--) {
+            const j = Math.floor(r() * (i + 1));
+            [requests[i], requests[j]] = [requests[j], requests[i]];
+          }
+          return { day, practice: Boolean(practice), frames, requests };
+        },
+
+        // What a frame says, for a screen reader.
+        describe(i) {
+          const f = RC.reel.frames[i];
+          const n = 'Frame ' + (i + 1) + ': ';
+          if (f.kind === 'label') return n + 'reel label, ' + RC.BANK + ', records 1931';
+          if (f.kind === 'target') return n + RC.MONTHS[f.m] + ' 1931 begins';
+          const d = RC.dateText(f.d);
+          if (f.kind === 'invoice') return n + 'invoice No. ' + f.no + ', to ' + f.firm + ', ' + d + ', ' + RC.money(f.total);
+          if (f.kind === 'cheque') return n + 'cheque No. ' + f.no + ', pay ' + f.firm + ', ' + d + ', ' + RC.money(f.total);
+          if (f.kind === 'letter') return n + 'letter from ' + f.firm + ', ' + d;
+          return n + 'ledger, week of ' + f.d.day + ' ' + RC.MONTHS[f.d.m];
+        },
+
+        // ---- Drawing a frame: a negative, white on black, as the reader's lamp shows it ----------------------------
+
+        cache: new Map(),
+        frameCanvas(i, w, h) {
+          const key = i + ':' + w;
+          let c = RC.cache.get(key);
+          if (c) {
+            RC.cache.delete(key);
+            RC.cache.set(key, c);
+            return c;
+          }
+          const dpr = Math.min(2, window.devicePixelRatio || 1);
+          c = document.createElement('canvas');
+          c.width = Math.round(w * dpr);
+          c.height = Math.round(h * dpr);
+          const ctx = c.getContext('2d');
+          ctx.scale(dpr, dpr);
+          RC.drawDoc(ctx, RC.reel.frames[i], w, h);
+          RC.cache.set(key, c);
+          if (RC.cache.size > 24) RC.cache.delete(RC.cache.keys().next().value);
+          return c;
+        },
+
+        drawDoc(ctx, f, w, h) {
+          const u = w / 220;
+          const mono = (px, weight = 600) => (ctx.font = weight + ' ' + px * u + 'px ui-monospace, Menlo, Consolas, "Courier New", monospace');
+          const sans = (px, weight = 700) => (ctx.font = weight + ' ' + px * u + 'px Georgia, "Times New Roman", serif');
+          ctx.fillStyle = '#101010';
+          ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = '#efeee8';
+          ctx.strokeStyle = '#efeee8';
+          ctx.textBaseline = 'top';
+          const L = 14 * u;
+          const R = w - 14 * u;
+          const right = (t, y) => ctx.fillText(t, R - ctx.measureText(t).width, y);
+          const center = (t, y) => ctx.fillText(t, (w - ctx.measureText(t).width) / 2, y);
+          // A line set in `font(px)`, smaller until it fits `max` (never under 60% of its size).
+          const fit = (font, px, t, max) => {
+            for (let k = px; k >= px * 0.6; k -= 0.25) {
+              font(k);
+              if (ctx.measureText(t).width <= max) return;
+            }
+          };
+          const rule = (y, lw = 1) => {
+            ctx.lineWidth = lw * u;
+            ctx.beginPath();
+            ctx.moveTo(L, y);
+            ctx.lineTo(R, y);
+            ctx.stroke();
+          };
+          if (f.kind === 'label') {
+            fit(sans, 15, RC.BANK.toUpperCase(), R - L);
+            center(RC.BANK.toUpperCase(), 70 * u);
+            rule(96 * u, 1.5);
+            fit((k) => mono(k), 10, 'RECORDS · JANUARY – DECEMBER 1931', R - L);
+            center('RECORDS · JANUARY – DECEMBER 1931', 108 * u);
+            fit((k) => mono(k), 10, 'INVOICES · CHEQUES · LETTERS · LEDGERS', R - L);
+            center('INVOICES · CHEQUES · LETTERS · LEDGERS', 126 * u);
+            mono(22, 800);
+            center('REEL ' + String(RC.reel.practice ? 0 : RC.reel.day).padStart(4, '0'), 160 * u);
+            mono(9, 500);
+            center('FRAMES 2 – 361   ·   16 MM   ·   24×', 200 * u);
+            center('FILMED AT THE BANK, 1932', 216 * u);
+          } else if (f.kind === 'target') {
+            ctx.lineWidth = 3 * u;
+            ctx.strokeRect(L, 60 * u, R - L, 150 * u);
+            sans(30);
+            center(RC.MONTHS[f.m].toUpperCase(), 100 * u);
+            mono(18, 700);
+            center('1931', 146 * u);
+            mono(9, 500);
+            center('START OF MONTH', 182 * u);
+          } else if (f.kind === 'invoice') {
+            fit(sans, 16, f.firm, R - L);
+            ctx.fillText(f.firm, L, 16 * u);
+            mono(9, 500);
+            ctx.fillText('Merchants · Est. 18' + (40 + (f.speck % 60)), L, 36 * u);
+            rule(50 * u);
+            mono(15, 800);
+            ctx.fillText('INVOICE', L, 58 * u);
+            mono(11, 700);
+            right('No. ' + f.no, 61 * u);
+            mono(9.5, 500);
+            ctx.fillText('Date: ' + RC.dateText(f.d), L, 82 * u);
+            ctx.fillText('To: ' + RC.BANK, L, 96 * u);
+            rule(112 * u, 0.6);
+            let y = 120 * u;
+            for (const [what, amt] of f.items) {
+              ctx.fillText(what, L, y);
+              right(RC.money(amt), y);
+              y += 15 * u;
+            }
+            rule(y + 2 * u, 0.6);
+            mono(11, 800);
+            ctx.fillText('TOTAL', L, y + 9 * u);
+            right(RC.money(f.total), y + 9 * u);
+            if (f.paid) {
+              ctx.save();
+              ctx.translate(w * 0.62, h * 0.8);
+              ctx.rotate(-0.22);
+              ctx.lineWidth = 2.5 * u;
+              ctx.strokeRect(-36 * u, -14 * u, 72 * u, 28 * u);
+              mono(15, 800);
+              ctx.fillText('PAID', -21 * u, -8 * u);
+              ctx.restore();
+            }
+          } else if (f.kind === 'cheque') {
+            // The bank above, then the cheque's number on a line of its own: what a clerk looks for (1.2).
+            ctx.lineWidth = 1.5 * u;
+            ctx.strokeRect(L, 36 * u, R - L, 186 * u);
+            const IL = L + 8 * u;
+            const IR = R - 8 * u;
+            const rightIn = (t, y) => ctx.fillText(t, IR - ctx.measureText(t).width, y);
+            sans(13);
+            ctx.fillText(RC.BANK, IL, 46 * u);
+            ctx.lineWidth = 0.6 * u;
+            ctx.beginPath();
+            ctx.moveTo(IL, 66 * u);
+            ctx.lineTo(IR, 66 * u);
+            ctx.stroke();
+            mono(13, 800);
+            ctx.fillText('CHEQUE', IL, 74 * u);
+            rightIn('No. ' + f.no, 74 * u);
+            mono(9, 500);
+            rightIn(RC.dateText(f.d), 96 * u);
+            ctx.fillText('PAY', IL, 120 * u);
+            mono(10.5, 700);
+            ctx.fillText(f.firm, IL + 26 * u, 119 * u);
+            ctx.beginPath();
+            ctx.moveTo(IL, 134 * u);
+            ctx.lineTo(IR, 134 * u);
+            ctx.stroke();
+            mono(9, 500);
+            ctx.fillText('THE SUM OF', IL, 146 * u);
+            ctx.lineWidth = 1.2 * u;
+            ctx.strokeRect(IR - 84 * u, 158 * u, 84 * u, 20 * u);
+            mono(11, 800);
+            ctx.fillText(RC.money(f.total), IR - 80 * u, 162 * u);
+            // A signature.
+            ctx.lineWidth = 1.4 * u;
+            ctx.beginPath();
+            const s = f.speck;
+            ctx.moveTo(IL + 12 * u, 204 * u);
+            for (let k = 0; k < 6; k++) ctx.quadraticCurveTo(IL + (22 + k * 14) * u, (194 + ((s >> k) % 18)) * u, IL + (28 + k * 14) * u, 206 * u);
+            ctx.stroke();
+            mono(8, 500);
+            ctx.fillText('MEMO ' + ((s % 900) + 100), L, 232 * u);
+          } else if (f.kind === 'letter') {
+            fit(sans, 15, f.firm, R - L);
+            center(f.firm, 18 * u);
+            rule(40 * u);
+            mono(9, 500);
+            right(RC.dateText(f.d), 50 * u);
+            ctx.fillText('The Manager,', L, 70 * u);
+            ctx.fillText(RC.BANK + '.', L, 82 * u);
+            ctx.fillText('Dear Sir,', L, 102 * u);
+            // The body's lines, all at the size the longest fits.
+            const longest = f.lines.reduce((a, b) => (b.length > a.length ? b : a), '');
+            fit((k) => mono(k, 500), 8.6, longest, R - L - 6 * u);
+            let y = 120 * u;
+            for (const line of f.lines) {
+              ctx.fillText(line, L + 6 * u, y);
+              y += 13 * u;
+            }
+            mono(9, 500);
+            ctx.fillText('Yours faithfully,', L, y + 10 * u);
+            ctx.lineWidth = 1.3 * u;
+            ctx.beginPath();
+            ctx.moveTo(L + 4 * u, y + 40 * u);
+            ctx.bezierCurveTo(L + 30 * u, y + 20 * u, L + 40 * u, y + 52 * u, L + 80 * u, y + 32 * u);
+            ctx.stroke();
+          } else {
+            mono(14, 800);
+            ctx.fillText('LEDGER', L, 18 * u);
+            mono(9.5, 600);
+            right('Week of ' + f.d.day + ' ' + RC.MONTHS[f.d.m].slice(0, 3) + '. 1931', 21 * u);
+            rule(40 * u);
+            mono(8.5, 500);
+            const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Total'];
+            let y = 52 * u;
+            ctx.fillText('Day', L, y);
+            right('Deposits', y);
+            y += 16 * u;
+            f.rows.forEach((v, k) => {
+              if (k === 6) rule(y - 4 * u, 0.6);
+              ctx.fillText(days[k], L, y);
+              right(RC.money(k === 6 ? Math.round(f.rows.slice(0, 6).reduce((a, b) => a + b, 0) * 100) / 100 : v), y);
+              y += 16 * u;
+            });
+          }
+          // Specks of dust on the film.
+          if (f.speck) {
+            ctx.fillStyle = 'rgb(239 238 232 / 0.5)';
+            for (let k = 0; k < 5; k++) ctx.fillRect(((f.speck >> (k * 3)) % 200) * u + 8 * u, ((f.speck >> (k * 2)) % 260) * u + 10 * u, 1.2 * u, 1.2 * u);
+          }
+          // The frame's edges, a little darker.
+          const g = ctx.createRadialGradient(w / 2, h / 2, h * 0.3, w / 2, h / 2, h * 0.7);
+          g.addColorStop(0, 'rgb(0 0 0 / 0)');
+          g.addColorStop(1, 'rgb(0 0 0 / 0.35)');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+        },
+
+        // ---- The reader: the film running across the screen, its frames and blips ---------------------------------
+
+        size() {
+          const W = Math.max(240, Math.floor(RC.el('.rc-screen').clientWidth || 300));
+          const fw = Math.round(Math.min(300, W * 0.66));
+          const fh = Math.round(fw * 1.3);
+          return { W, H: fh + 44, fw, fh, gap: 16 };
+        },
+        render() {
+          const c = RC.el('.rc-screen canvas');
+          const s = RC.size();
+          const dpr = Math.min(2, window.devicePixelRatio || 1);
+          if (c.width !== Math.round(s.W * dpr) || c.height !== Math.round(s.H * dpr)) {
+            c.width = Math.round(s.W * dpr);
+            c.height = Math.round(s.H * dpr);
+            c.style.height = s.H + 'px';
+          }
+          const ctx = c.getContext('2d');
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          // The screen, lit in its middle.
+          const bg = ctx.createRadialGradient(s.W / 2, s.H / 2, 10, s.W / 2, s.H / 2, s.W * 0.75);
+          bg.addColorStop(0, '#ddd8cb');
+          bg.addColorStop(1, '#8f8a7e');
+          ctx.fillStyle = bg;
+          ctx.fillRect(0, 0, s.W, s.H);
+          const pitch = s.fw + s.gap;
+          const x0 = s.W / 2 - s.fw / 2;
+          const top = 12;
+          const speed = Math.abs(RC.v);
+          // Moving fast, each frame smears: drawn a few times along its path, fainter.
+          const smear = Math.min(pitch * 0.9, speed * 1.6);
+          const copies = smear > 3 ? 5 : 1;
+          const first = Math.max(0, Math.floor(RC.pos - (x0 + s.fw) / pitch) - 1);
+          const last = Math.min(RC.FRAMES - 1, Math.ceil(RC.pos + (s.W - x0) / pitch) + 1);
+          for (let i = first; i <= last; i++) {
+            const x = x0 + (i - RC.pos) * pitch;
+            const img = RC.frameCanvas(i, s.fw, s.fh);
+            ctx.globalAlpha = copies > 1 ? 0.32 : 1;
+            for (let k = 0; k < copies; k++) ctx.drawImage(img, x + (copies > 1 ? (k / (copies - 1) - 0.5) * smear * Math.sign(RC.v) : 0), top, s.fw, s.fh);
+            ctx.globalAlpha = 1;
+            // Its blip, under it: tall where a month begins.
+            const target = ['target', 'label'].includes(RC.reel.frames[i].kind);
+            ctx.fillStyle = '#16171a';
+            const bh = target ? 22 : 11;
+            ctx.fillRect(x + s.fw / 2 - 5, top + s.fh + 8, 10, bh);
+          }
+          // The reader's crosshair edges: where the frame to print sits.
+          ctx.strokeStyle = 'rgb(163 38 28 / 0.75)';
+          ctx.lineWidth = 2;
+          const mark = (xx) => {
+            ctx.beginPath();
+            ctx.moveTo(xx, 2);
+            ctx.lineTo(xx, 9);
+            ctx.moveTo(xx, s.H - 2);
+            ctx.lineTo(xx, s.H - 9);
+            ctx.stroke();
+          };
+          mark(x0 - 4);
+          mark(x0 + s.fw + 4);
+          RC.el('.rc-counter').textContent = String(Math.round(RC.pos) + 1).padStart(4, '0');
+        },
+
+        // ---- Winding: held, the reel speeds up; let go, it coasts and settles on a frame --------------------------
+
+        pos: 0,
+        v: 0,
+        mode: 'idle', // idle, hold, coast, spring
+        dir: 0,
+        fast: false,
+        heldAt: 0,
+        target: 0,
+        raf: 0,
+        last: 0,
+
+        clamp: (p) => Math.max(0, Math.min(RC.FRAMES - 1, p)),
+        kick() {
+          if (RC.raf) return;
+          RC.last = performance.now();
+          RC.raf = requestAnimationFrame(RC.tick);
+        },
+        tick(now) {
+          RC.raf = 0;
+          const dt = Math.min(0.05, (now - RC.last) / 1000);
+          RC.last = now;
+          const before = RC.pos;
+          if (RC.mode === 'hold') {
+            const held = now - RC.heldAt;
+            if (held >= RC.TAP || RC.fast) {
+              const max = RC.fast ? 90 : 55;
+              const acc = RC.fast ? 160 : 70;
+              RC.v = Math.max(-max, Math.min(max, RC.v + RC.dir * acc * dt));
+              if (Math.sign(RC.v) !== RC.dir) RC.v = RC.dir * 4;
+              RC.pos = RC.clamp(RC.pos + RC.v * dt);
+            }
+          } else if (RC.mode === 'coast') {
+            RC.v *= Math.exp(-5 * dt);
+            RC.pos = RC.clamp(RC.pos + RC.v * dt);
+            if (Math.abs(RC.v) < 4) RC.springTo(Math.round(RC.pos + RC.v * 0.12));
+          } else if (RC.mode === 'spring') {
+            const k = RC.seek ? 7 : 16;
+            const step = (RC.target - RC.pos) * Math.min(1, dt * k);
+            RC.pos += step;
+            RC.v = dt > 0 ? step / dt : 0;
+            if (Math.abs(RC.target - RC.pos) < 0.003) {
+              RC.pos = RC.target;
+              RC.v = 0;
+              RC.mode = 'idle';
+              RC.seek = false;
+              RC.settled();
+            }
+          }
+          if ((RC.pos === 0 || RC.pos === RC.FRAMES - 1) && RC.mode === 'hold' && RC.pos === before) RC.v = 0;
+          RC.render();
+          RC.clockTick();
+          if (RC.mode !== 'idle') RC.raf = requestAnimationFrame(RC.tick);
+        },
+        springTo(i, seek) {
+          RC.target = RC.clamp(i);
+          RC.mode = 'spring';
+          RC.seek = Boolean(seek);
+          RC.kick();
+        },
+        press(dir, fast) {
+          if (!RC.running()) return;
+          RC.begin();
+          if (RC.mode === 'hold' && RC.dir === dir) return;
+          RC.mode = 'hold';
+          RC.dir = dir;
+          RC.fast = Boolean(fast);
+          RC.heldAt = performance.now();
+          if (Math.sign(RC.v) !== dir) RC.v = 0;
+          RC.kick();
+        },
+        release(dir) {
+          if (RC.mode !== 'hold' || (dir && dir !== RC.dir)) return;
+          const tap = performance.now() - RC.heldAt < RC.TAP && !RC.fast;
+          if (tap) RC.springTo(Math.round(RC.pos) + RC.dir);
+          else RC.mode = 'coast';
+          RC.kick();
+        },
+        // The month before or after: a target frame, wound to as a reader's blip search does.
+        jumpMonth(dir) {
+          if (!RC.running()) return;
+          RC.begin();
+          const here = Math.round(RC.mode === 'spring' ? RC.target : RC.pos);
+          const fr = RC.reel.frames;
+          let i = here + dir;
+          while (i > 0 && i < fr.length - 1 && fr[i].kind !== 'target') i += dir;
+          RC.springTo(i, true);
+        },
+        // Stopped on a frame: what it is, said once.
+        settled() {
+          const i = Math.round(RC.pos);
+          const s = RC.el('.rc-screen');
+          s.setAttribute('aria-valuenow', String(i + 1));
+          s.setAttribute('aria-valuetext', RC.describe(i));
+          RC.saveSoon();
+        },
+
+        // ---- The shift --------------------------------------------------------------------------------------------
+
+        reel: null,
+        shift: null, // { day, i, el, miss, times, pos, practice }
+        started: 0, // when the clock last started running (performance.now()), 0 when stopped
+        phase: 'intro',
+
+        el: (s) => widget.body.querySelector(s),
+        // `shown`: seen as well as heard; else heard only (the slip and the cards say it already).
+        say(t, shown) {
+          const st = RC.el('.rc-status');
+          st.textContent = t;
+          st.classList.toggle('rc-vh', !shown);
+        },
+        people() {
+          const p = widget.environment && widget.environment.people;
+          return p && typeof p.me === 'string' ? p : null;
+        },
+        fmt(ms) {
+          const s = Math.max(0, ms) / 1000;
+          const m = Math.floor(s / 60);
+          return m + ':' + (s - m * 60).toFixed(1).padStart(4, '0');
+        },
+        running() {
+          return RC.phase === 'shift';
+        },
+        elapsed() {
+          return RC.shift.el + (RC.started ? performance.now() - RC.started : 0);
+        },
+        // The clock starts with the first move.
+        begin() {
+          if (!RC.started && RC.running() && document.visibilityState === 'visible') {
+            RC.started = performance.now();
+            RC.clockTimer();
+          }
+        },
+        pause() {
+          if (!RC.started) return;
+          RC.shift.el += performance.now() - RC.started;
+          RC.started = 0;
+          RC.clockTimer();
+          RC.save();
+        },
+        clockTick() {
+          if (RC.shift) RC.el('.rc-time').textContent = RC.fmt(RC.elapsed());
+        },
+        // Ten times a second while the clock runs, nothing otherwise.
+        clockTimer() {
+          widget.clearPeriodical('clock');
+          if (RC.started) widget.setPeriodical('clock', RC.clockTick, 100);
+          RC.clockTick();
+        },
+
+        // Saved data, read defensively.
+        readShift(day) {
+          try {
+            const s = JSON.parse(String(widget.settings.get('shift') || 'null'));
+            const int = (n, lo, hi) => Number.isInteger(n) && n >= lo && n <= hi;
+            if (!s || s.day !== day || !int(s.i, 0, 5) || !Number.isFinite(s.el) || s.el < 0 || !int(s.miss, 0, 999)) return null;
+            const times = Array.isArray(s.times) ? s.times.filter((t) => Number.isFinite(t) && t >= 0).slice(0, 5) : [];
+            if (times.length !== s.i) return null;
+            return { day, i: s.i, el: s.el, miss: s.miss, times, misses: Array.isArray(s.misses) ? s.misses.slice(0, 5).map((n) => (int(n, 0, 99) ? n : 0)) : [], pos: int(s.pos, 0, RC.FRAMES - 1) ? s.pos : 0 };
+          } catch {
+            return null;
+          }
+        },
+        save() {
+          const s = RC.shift;
+          if (!s || s.practice) return;
+          widget.settings.set('shift', JSON.stringify({ day: s.day, i: s.i, el: Math.round(RC.elapsed()), miss: s.miss, times: s.times, misses: s.misses, pos: Math.round(RC.pos) }));
+        },
+        saveSoon() {
+          clearTimeout(RC.saveTimer);
+          RC.saveTimer = setTimeout(RC.save, 800);
+        },
+
+        // The days played here, shared by every copy of the widget on this page (storage.local): one shift a day.
+        days: {},
+        async readDays() {
+          try {
+            const v = await widget.storage.local.get('days');
+            RC.days = v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+          } catch {
+            RC.days = {};
+          }
+        },
+        played(day) {
+          const d = RC.days[day];
+          return d && Number.isFinite(d.t) && Number.isInteger(d.m) ? d : null;
+        },
+        async keepDay(day, rec) {
+          await RC.readDays();
+          RC.days[day] = rec;
+          const keys = Object.keys(RC.days).map(Number).sort((a, b) => b - a);
+          for (const k of keys.slice(60)) delete RC.days[k];
+          try {
+            await widget.storage.local.set('days', RC.days);
+          } catch {}
+        },
+
+        // The day's results by name, sent with the widget.
+        results() {
+          try {
+            const r = JSON.parse(String(widget.settings.get('results') || 'null'));
+            if (!r || !Number.isInteger(r.day) || !r.by || typeof r.by !== 'object') return null;
+            const by = Object.create(null);
+            for (const [n, v] of Object.entries(r.by).slice(0, 20)) {
+              if (typeof n === 'string' && n && n.length <= 80 && v && Number.isFinite(v.t) && v.t > 0 && Number.isInteger(v.m) && v.m >= 0) by[n] = { t: v.t, m: v.m };
+            }
+            return { day: r.day, by };
+          } catch {
+            return null;
+          }
+        },
+        keepResult(day, rec) {
+          const p = RC.people();
+          if (!p || !p.me) return;
+          const r = RC.results();
+          const kept = r && r.day === day ? r : { day, by: {} };
+          kept.by[p.me] = { t: rec.t, m: rec.m };
+          widget.settings.set('results', JSON.stringify(kept));
+        },
+
+        startShift(practice) {
+          const day = RC.today();
+          RC.reel = RC.makeReel(day, practice ? Math.floor(Math.random() * 1e9) : 0);
+          RC.cache.clear();
+          RC.shift = (!practice && RC.readShift(day)) || { day, i: 0, el: 0, miss: 0, times: [], misses: [], pos: 0 };
+          RC.shift.practice = Boolean(practice);
+          RC.pos = RC.shift.pos;
+          RC.v = 0;
+          RC.mode = 'idle';
+          RC.started = 0;
+          RC.phase = 'shift';
+          RC.show();
+          RC.slip();
+          RC.render();
+          RC.settled();
+          RC.clockTimer();
+          RC.el('.rc-screen').focus();
+          RC.say((practice ? 'Practice reel. ' : '') + 'Request ' + (RC.shift.i + 1) + ' of 5: ' + RC.reel.requests[RC.shift.i].text + '.');
+        },
+        slip() {
+          const s = RC.shift;
+          const req = RC.reel.requests[s.i];
+          RC.el('.rc-slip-head').textContent = (s.practice ? 'Practice · ' : '') + 'Request ' + (s.i + 1) + ' of 5';
+          RC.el('.rc-slip-text').textContent = req ? req.text : '';
+        },
+        flash(good, text) {
+          const f = RC.el('.rc-flash');
+          f.className = 'rc-flash ' + (good ? 'rc-good' : 'rc-bad');
+          f.querySelector('span').textContent = text;
+          f.hidden = false;
+          clearTimeout(RC.flashTimer);
+          RC.flashTimer = setTimeout(() => (f.hidden = true), 700);
+        },
+        print() {
+          if (!RC.running()) return;
+          RC.begin();
+          // Only a frame that has stopped prints.
+          if (Math.abs(RC.v) > 2) return RC.say('Let the reel stop first.', true);
+          const i = Math.round(RC.pos);
+          const s = RC.shift;
+          const req = RC.reel.requests[s.i];
+          if (i !== req.frame) {
+            s.miss++;
+            s.misses[s.i] = (s.misses[s.i] || 0) + 1;
+            s.el += RC.PENALTY;
+            RC.flash(false, '+10 s');
+            RC.say('Wrong document: ' + RC.describe(i).replace(/^Frame \d+: /, '') + '. Ten seconds added.', true);
+            RC.clockTick();
+            RC.save();
+            return;
+          }
+          const now = RC.elapsed();
+          s.times.push(Math.round(now - s.times.reduce((a, b) => a + b, 0)));
+          s.i++;
+          RC.flash(true, 'FILED');
+          if (s.i >= 5) return RC.finish();
+          RC.slip();
+          RC.save();
+          RC.say('Filed. Request ' + (s.i + 1) + ' of 5: ' + RC.reel.requests[s.i].text + '.');
+        },
+        async finish() {
+          const s = RC.shift;
+          RC.pause();
+          const t = Math.round(s.el);
+          RC.mode = 'idle';
+          RC.phase = 'done';
+          const rec = { t, m: s.miss, times: s.times.slice(), misses: s.misses.slice() };
+          RC.lastRun = { ...rec, practice: s.practice, day: s.day };
+          if (!s.practice) {
+            widget.settings.set('shift', '');
+            await RC.keepDay(s.day, rec);
+            RC.keepResult(s.day, rec);
+          }
+          RC.show();
+          RC.say((s.practice ? 'Practice done: ' : 'Shift done: ') + 'five documents in ' + RC.fmt(t) + (s.miss ? ', ' + s.miss + (s.miss === 1 ? ' misfile.' : ' misfiles.') : ', no misfiles.'));
+          const first = RC.el('.rc-done .rc-acts button:not([hidden])');
+          if (first) first.focus();
+        },
+
+        // ---- The cards around a shift, and the title ---------------------------------------------------------------
+
+        show() {
+          const ph = RC.phase;
+          RC.el('.rc-intro').hidden = ph !== 'intro';
+          RC.el('.rc-shift').hidden = ph !== 'shift';
+          RC.el('.rc-done').hidden = ph !== 'done';
+          const day = RC.today();
+          for (const l of widget.body.querySelectorAll('.rc-reel-label')) l.textContent = RC.BANK + ' · 1931 · Reel ' + String(day).padStart(4, '0');
+          RC.title(RC.shift && RC.shift.practice && ph !== 'intro' ? 'Reel Clerk · Practice' : 'Reel Clerk #' + day);
+          if (ph === 'intro') RC.introCard();
+          if (ph === 'done') RC.doneCard();
+        },
+        title(t) {
+          if (RC.titled === t) return;
+          RC.titled = t;
+          widget.setTitle(t.replace(/&/g, '&amp;').replace(/</g, '&lt;'));
+        },
+        // Someone's time sent with this copy, for today's reel.
+        theirs() {
+          const p = RC.people();
+          const r = RC.results();
+          if (!p || !p.from || !r) return null;
+          const t = r.by[p.from];
+          return t ? { name: p.from, day: r.day, ...t } : null;
+        },
+        introCard() {
+          const day = RC.today();
+          const going = RC.readShift(day);
+          RC.el('.rc-intro-title').textContent = going ? 'Your shift, paused' : 'Today’s reel';
+          RC.el('.rc-intro-text').textContent = going
+            ? 'Request ' + (going.i + 1) + ' of 5, at ' + RC.fmt(going.el) + '. The clock starts again with your next move.'
+            : 'Five requests are waiting. Wind the reel, find each document, print it. The clock runs from your first move; a wrong print adds 10 seconds.';
+          RC.el('.rc-start').textContent = going ? 'Resume shift' : 'Start shift';
+          const c = RC.el('.rc-challenge');
+          const t = RC.theirs();
+          c.hidden = !t;
+          if (t) c.textContent = t.day === day ? t.name + ' filed today’s reel in ' + RC.fmt(t.t) + '. Beat that.' : t.name + '’s reel #' + t.day + ' is over: today’s is #' + day + '.';
+        },
+        doneCard() {
+          const day = RC.today();
+          const run = RC.lastRun && (RC.lastRun.practice || RC.lastRun.day === day) ? RC.lastRun : RC.played(day);
+          const practice = Boolean(run && run.practice);
+          RC.el('.rc-done-title').textContent = run ? (practice ? 'Practice: five' : 'Five') + ' documents in ' + RC.fmt(run.t) : 'Shift done';
+          const box = RC.el('.rc-times');
+          box.replaceChildren();
+          if (run && Array.isArray(run.times)) {
+            run.times.forEach((t, k) => {
+              const a = document.createElement('span');
+              a.textContent = 'Request ' + (k + 1);
+              const b = document.createElement('span');
+              const m = (run.misses && run.misses[k]) || 0;
+              b.textContent = RC.fmt(t) + (m ? '  +' + m * 10 + ' s' : '');
+              if (m) b.className = 'rc-miss';
+              box.append(a, b);
+            });
+          }
+          // Everyone's time on today's reel that came with this copy, yours first.
+          const p = RC.people();
+          const r = RC.results();
+          const vs = RC.el('.rc-versus');
+          const others = !practice && p && r && r.day === day ? Object.keys(r.by).filter((n) => n !== p.me) : [];
+          vs.hidden = !others.length;
+          const best = others.length ? Math.min(...others.map((n) => r.by[n].t)) : 0;
+          // Compared to the tenth of a second the clock shows.
+          const lead = run && others.length ? (Math.round(run.t / 100) - Math.round(best / 100)) * 100 : 0;
+          vs.replaceChildren(
+            ...[['You', run]].concat(others.map((n) => [n, r.by[n]])).map(([n, x]) => {
+              const d = document.createElement('div');
+              d.textContent = n + ' · ' + RC.fmt(x.t) + (x.m ? ' (' + x.m + ' misfile' + (x.m > 1 ? 's' : '') + ')' : '');
+              return d;
+            }),
+            ...(run && others.length === 1
+              ? [Object.assign(document.createElement('div'), {
+                  textContent: lead < 0 ? 'You win by ' + RC.fmt(-lead) + '.' : lead > 0 ? others[0] + ' wins by ' + RC.fmt(lead) + '.' : 'A dead heat.',
+                })]
+              : []),
+          );
+          const until = RC.START + day * 86400000 - Date.now();
+          const h = Math.floor(until / 3600000);
+          const mins = Math.ceil((until % 3600000) / 60000);
+          RC.el('.rc-done-note').textContent = practice
+            ? 'Practice reels don’t count. Today’s shift is ' + (RC.played(day) ? 'done.' : 'still waiting.')
+            : (p && p.from ? '↩ Send back to send your time to ' + p.from + '. ' : '') + 'Next reel in ' + h + 'h ' + String(mins).padStart(2, '0') + 'm.';
+          RC.el('.rc-send').hidden = practice || !(p && !p.from && !p.to && widget.sendTo);
+          RC.el('.rc-share').hidden = practice;
+          RC.el('.rc-practice').textContent = practice ? 'Another practice reel' : 'Practice reel';
+          if (practice && !RC.played(day)) {
+            RC.el('.rc-practice').textContent = 'Another practice reel';
+          }
+        },
+        shareText() {
+          const run = RC.played(RC.today());
+          if (!run) return '';
+          const marks = (run.misses || []).concat([0, 0, 0, 0, 0]).slice(0, 5).map((m) => (m ? '🟥' : '🟩')).join('');
+          return 'Reel Clerk #' + RC.today() + ' · 5 documents in ' + RC.fmt(run.t) + (run.m ? ' (' + run.m + ' misfile' + (run.m > 1 ? 's' : '') + ')' : '') + '\n' + marks;
+        },
+
+        // A copy one sent: what went with it, no game.
+        sentCard() {
+          const p = RC.people();
+          const r = RC.results();
+          const mine = r && p && r.by[p.me];
+          RC.phase = 'sent';
+          RC.el('.rc-intro').hidden = true;
+          RC.el('.rc-shift').hidden = true;
+          const done = RC.el('.rc-done');
+          done.hidden = false;
+          RC.el('.rc-done-title').textContent = mine ? 'Sent to ' + p.to + ': ' + RC.fmt(mine.t) + ' on reel #' + r.day : 'Sent to ' + p.to;
+          RC.el('.rc-times').replaceChildren();
+          RC.el('.rc-versus').hidden = true;
+          RC.el('.rc-done-note').textContent = mine ? 'Their time comes back when they send it back.' : 'An invitation to today’s reel.';
+          for (const b of done.querySelectorAll('.rc-acts button')) b.hidden = true;
+          RC.title('Reel Clerk #' + (r ? r.day : RC.today()));
+        },
+
+        async enter() {
+          await RC.readDays();
+          const p = RC.people();
+          if (p && p.to) return RC.sentCard();
+          const day = RC.today();
+          const done = RC.played(day);
+          // A new day: one's page forgets the last day's results, so what goes with a send is never an older day's.
+          const r = RC.results();
+          if (p && p.me && !p.from && r && r.day < day) widget.settings.set('results', '');
+          if (done && p && p.me) {
+            const rr = RC.results();
+            if (!rr || rr.day !== day || !rr.by[p.me]) RC.keepResult(day, done);
+          }
+          if (RC.phase === 'shift' && RC.shift && RC.shift.day === day) return;
+          RC.phase = done ? 'done' : 'intro';
+          RC.show();
+        },
+      };
+
+      widget.addEventListener('load', (event) => {
+        const screen = RC.el('.rc-screen');
+        const keys = { ArrowLeft: -1, ArrowRight: 1 };
+        screen.addEventListener('keydown', (e) => {
+          if (e.altKey || e.ctrlKey || e.metaKey) return;
+          if (e.key in keys) {
+            e.preventDefault();
+            if (!e.repeat) RC.press(keys[e.key], e.shiftKey);
+          } else if (e.key === 'PageUp' || e.key === 'PageDown') {
+            e.preventDefault();
+            RC.jumpMonth(e.key === 'PageUp' ? -1 : 1);
+          } else if (e.key === 'Home' || e.key === 'End') {
+            e.preventDefault();
+            RC.begin();
+            RC.springTo(e.key === 'Home' ? 0 : RC.FRAMES - 1, true);
+          } else if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            RC.print();
+          }
+        });
+        screen.addEventListener('keyup', (e) => {
+          if (e.key in keys) RC.release(keys[e.key]);
+        });
+        screen.addEventListener('blur', () => RC.release(0));
+        // Dragged, the film follows the pointer; let go, it coasts on.
+        let drag = null;
+        screen.addEventListener('pointerdown', (e) => {
+          if (!RC.running() || e.button !== 0) return;
+          RC.begin();
+          screen.focus();
+          drag = { x: e.clientX, pos: RC.pos, t: performance.now(), vx: 0 };
+          RC.mode = 'drag';
+          RC.v = 0;
+          screen.setPointerCapture(e.pointerId);
+          screen.classList.add('rc-dragging');
+        });
+        screen.addEventListener('pointermove', (e) => {
+          if (!drag) return;
+          const s = RC.size();
+          const now = performance.now();
+          const p = RC.clamp(drag.pos - (e.clientX - drag.x) / (s.fw + s.gap));
+          const dt = Math.max(1, now - drag.t) / 1000;
+          RC.v = (p - RC.pos) / dt;
+          drag.t = now;
+          RC.pos = p;
+          RC.render();
+        });
+        const up = () => {
+          if (!drag) return;
+          drag = null;
+          screen.classList.remove('rc-dragging');
+          RC.mode = 'coast';
+          RC.v = Math.max(-90, Math.min(90, RC.v));
+          RC.kick();
+        };
+        screen.addEventListener('pointerup', up);
+        screen.addEventListener('pointercancel', up);
+        screen.addEventListener('wheel', (e) => {
+          if (!RC.running()) return;
+          e.preventDefault();
+          RC.begin();
+          const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+          RC.springTo(Math.round((RC.mode === 'spring' ? RC.target : RC.pos) + Math.sign(d) * Math.max(1, Math.round(Math.abs(d) / 60))));
+        }, { passive: false });
+        // The wind buttons: held, they wind; tapped, one frame.
+        for (const b of widget.body.querySelectorAll('.rc-wind')) {
+          const dir = Number(b.dataset.dir);
+          b.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            b.setPointerCapture(e.pointerId);
+            RC.press(dir, b.hasAttribute('data-fast'));
+          });
+          const stop = () => (RC.release(dir), RC.el('.rc-screen').focus());
+          b.addEventListener('pointerup', stop);
+          b.addEventListener('pointercancel', stop);
+        }
+        RC.el('.rc-print').addEventListener('click', () => (RC.print(), RC.running() && screen.focus()));
+        RC.el('.rc-start').addEventListener('click', () => RC.startShift(false));
+        RC.el('.rc-practice').addEventListener('click', () => RC.startShift(true));
+        RC.el('.rc-send').addEventListener('click', () => widget.sendTo && widget.sendTo());
+        RC.el('.rc-share').addEventListener('click', () => {
+          const text = RC.shareText();
+          if (text) Promise.resolve(widget.share({ text, url: widget.shareUrl() || '' })).catch(() => {});
+        });
+        // The clock only runs while the reel can be seen.
+        document.addEventListener('visibilitychange', () => document.visibilityState !== 'visible' && RC.pause());
+        new ResizeObserver(() => {
+          if (RC.running()) (RC.cache.clear(), RC.render());
+        }).observe(screen);
+
+        // A game controller, on the widget's own page only (6.8: on a dashboard the host maps the D-pad to arrows).
+        if (widget.environment.standalone && 'getGamepads' in navigator) {
+          const held = {};
+          let timer = 0;
+          const pads = () => {
+            try {
+              return [...navigator.getGamepads()].filter(Boolean);
+            } catch {
+              return [];
+            }
+          };
+          const poll = () => {
+            timer = 0;
+            const list = pads();
+            if (!list.length) return;
+            if (document.hasFocus()) {
+              const pad = list[0];
+              const btn = (i) => Boolean(pad.buttons[i] && pad.buttons[i].pressed);
+              const st = { left: btn(14) || (pad.axes[0] || 0) < -0.5, right: btn(15) || (pad.axes[0] || 0) > 0.5, a: btn(0), lb: btn(4), rb: btn(5) };
+              const edge = (k) => st[k] && !held[k];
+              if (edge('left')) RC.press(-1);
+              if (!st.left && held.left) RC.release(-1);
+              if (edge('right')) RC.press(1);
+              if (!st.right && held.right) RC.release(1);
+              if (edge('a')) RC.print();
+              if (edge('lb')) RC.jumpMonth(-1);
+              if (edge('rb')) RC.jumpMonth(1);
+              Object.assign(held, st);
+            }
+            timer = requestAnimationFrame(poll);
+          };
+          window.addEventListener('gamepadconnected', () => timer || (timer = requestAnimationFrame(poll)));
+          if (pads().length) timer = requestAnimationFrame(poll);
+        }
+
+        event.waitUntil(RC.enter());
+      });
+
+      widget.addEventListener('refresh', (event) => event.waitUntil(RC.enter()));
+      // Another copy finished today's shift: this one shows it done too.
+      widget.addEventListener('storagechange', (e) => e.detail && e.detail.key === 'days' && RC.phase !== 'shift' && RC.enter());
+    </script>
+  </body>
+</html>
