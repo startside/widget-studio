@@ -1,0 +1,568 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>WordPress blog</title>
+    <meta
+      name="description"
+      content="A WordPress blog's latest posts, read from its public REST API, and a quick way to start a post in its own editor."
+    />
+    <meta name="apiVersion" content="1.0" />
+    <meta name="category" content="News" />
+    <meta name="version" content="0.1" />
+    <meta name="author" content="Lou, for Camille" />
+    <!-- The newest post's picture drawn to the widget's edges (SWA 7.3.2). -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%232f3a46'/%3E%3Cpath d='M4 12l1-3 5.5-5.5 2 2L7 11z' fill='%23f4f1ea'/%3E%3Cpath d='M4 12l1-3 2 2z' fill='%23e0ab4a'/%3E%3C/svg%3E"
+    />
+    <style>
+      /* A blog's front page, small: the newest post's picture edge to edge, its headline and a muted line; the next
+         posts as a headline and a muted line each; at the foot, two fields and Write, which opens the blog's own
+         editor. Its height comes from the width and the Items setting, never from the posts. */
+      .wp {
+        --ink: var(--text, light-dark(#1d2327, #e8e6e3));
+        --soft: var(--muted, light-dark(#5f6670, #a7adb5));
+        --rule: light-dark(#e3e5e8, #343a41);
+        --well: light-dark(#eef0f2, #262b31);
+        --accent: var(--link, light-dark(#1e5bb8, #8db8ff));
+        --button: light-dark(#1d2327, #e8e6e3);
+        --button-ink: light-dark(#ffffff, #14171a);
+        margin: 0;
+        color: var(--ink);
+        background: var(--widget-bg, light-dark(#ffffff, #17191c));
+        font: 13px/1.35 var(--font-body, system-ui, -apple-system, 'Segoe UI', sans-serif);
+      }
+      .wp [hidden] {
+        display: none !important;
+      }
+      .wp .vh {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      .wp a {
+        color: inherit;
+        text-decoration: none;
+      }
+      .wp a:hover .wp-head {
+        text-decoration: underline;
+      }
+      .wp a:focus-visible,
+      .wp input:focus-visible,
+      .wp button:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .wp .wp-posts {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      /* No host bullet nor indent: a row is its headline and line. */
+      .wp .wp-item {
+        padding: 0;
+      }
+      .wp .wp-item::before {
+        content: none;
+      }
+      .wp .wp-item > a {
+        display: block;
+        padding: 7px 10px;
+      }
+      .wp .wp-item + .wp-item {
+        border-top: 1px solid var(--rule);
+      }
+      /* The newest post: its picture edge to edge, 16:9 whatever the post. */
+      .wp .wp-lead > a {
+        padding: 0 0 8px;
+      }
+      .wp .wp-pic {
+        display: grid;
+        place-items: center;
+        aspect-ratio: 16 / 9;
+        background: var(--well);
+        overflow: hidden;
+      }
+      .wp .wp-pic img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .wp .wp-pic img.wp-icon {
+        width: 56px;
+        height: 56px;
+        object-fit: contain;
+        opacity: 0.85;
+      }
+      .wp .wp-lead .wp-head,
+      .wp .wp-lead .wp-line {
+        margin: 0 10px;
+      }
+      .wp .wp-lead .wp-head {
+        margin-top: 7px;
+        font-size: 15px;
+        line-height: 1.25;
+        min-height: 2.5em;
+        -webkit-line-clamp: 2;
+      }
+      .wp .wp-head {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 1;
+        overflow: hidden;
+        font-weight: 600;
+      }
+      .wp .wp-line {
+        display: block;
+        margin-top: 2px;
+        font-size: 12px;
+        color: var(--soft);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .wp .uwa-read .wp-head {
+        font-weight: 400;
+        color: var(--soft);
+      }
+      /* While it loads: the same boxes, empty. */
+      .wp .wp-skel .wp-head,
+      .wp .wp-skel .wp-line {
+        color: transparent;
+        background: var(--well);
+        border-radius: 3px;
+        width: 70%;
+      }
+      .wp .wp-skel .wp-line {
+        width: 45%;
+      }
+      .wp .wp-failed {
+        margin: 0;
+        padding: 12px 10px;
+        color: var(--soft);
+      }
+      .wp .wp-failed:empty {
+        display: none;
+      }
+
+      /* Write: two fields and one filled button. */
+      .wp .wp-write {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 6px;
+        padding: 9px 10px 10px;
+        border-top: 1px solid var(--rule);
+        background: var(--well);
+      }
+      .wp .wp-write.wp-drop {
+        outline: 2px dashed var(--accent);
+        outline-offset: -4px;
+      }
+      .wp .wp-write input {
+        min-width: 0;
+        height: 30px;
+        box-sizing: border-box;
+        padding: 0 8px;
+        font: inherit;
+        color: var(--ink);
+        background: var(--widget-bg, light-dark(#ffffff, #17191c));
+        border: 1px solid light-dark(#8c949e, #6b737c);
+        border-radius: 4px;
+      }
+      .wp .wp-write input::placeholder {
+        color: var(--soft);
+        opacity: 1;
+      }
+      .wp .wp-write .wp-title {
+        grid-column: 1 / -1;
+      }
+      .wp .wp-write button {
+        height: 30px;
+        padding: 0 14px;
+        font: inherit;
+        font-weight: 600;
+        color: var(--button-ink);
+        background: var(--button);
+        border: 0;
+        border-radius: 4px;
+        cursor: pointer;
+      }
+      .wp .wp-note {
+        grid-column: 1 / -1;
+        margin: 0;
+        font-size: 11.5px;
+        color: var(--soft);
+        min-height: 1.35em;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <label
+        >Blog
+        <input
+          type="url"
+          name="blog"
+          value="https://wordpress.org/news"
+          data-hint="The blog's address. A WordPress site whose REST API is public."
+      /></label>
+      <label>Items <input type="range" name="count" min="3" max="8" value="5" /></label>
+    </form>
+    <div class="wp">
+      <ul class="wp-posts wp-skel" aria-hidden="true">
+        <li class="wp-item wp-lead">
+          <a><span class="wp-pic"></span><span class="wp-head">Loading the latest posts</span><span class="wp-line">…</span></a>
+        </li>
+        <li class="wp-item"><a><span class="wp-head">Loading</span><span class="wp-line">…</span></a></li>
+        <li class="wp-item"><a><span class="wp-head">Loading</span><span class="wp-line">…</span></a></li>
+        <li class="wp-item"><a><span class="wp-head">Loading</span><span class="wp-line">…</span></a></li>
+        <li class="wp-item"><a><span class="wp-head">Loading</span><span class="wp-line">…</span></a></li>
+      </ul>
+      <ul class="wp-posts wp-list" hidden></ul>
+      <p class="wp-failed" role="status"></p>
+      <form class="wp-write" novalidate>
+        <label class="vh" for="wp-title">Title</label>
+        <input id="wp-title" class="wp-title" name="title" autocomplete="off" placeholder="Title" />
+        <label class="vh" for="wp-line">A line, or a link</label>
+        <input id="wp-line" class="wp-line-field" name="line" autocomplete="off" placeholder="A line, or a link" />
+        <button type="submit">Write</button>
+        <p class="wp-note" role="status">Opens the blog's editor in a new tab.</p>
+      </form>
+      <template class="wp-row">
+        <li class="wp-item">
+          <a><span class="wp-head"></span><span class="wp-line"></span></a>
+        </li>
+      </template>
+      <template class="wp-lead-row">
+        <li class="wp-item wp-lead">
+          <a
+            ><span class="wp-pic"><img alt="" /></span><span class="wp-head"></span><span class="wp-line"></span
+          ></a>
+        </li>
+      </template>
+    </div>
+    <script>
+      const WP = {
+        site: null, // { name, url, home, icon, api }: the REST index's, and which way the API answered
+        posts: [], // the posts shown, as reader items
+        via: '', // 'direct' (the site's CORS let the frame read it) or 'relay' (widget.fetch)
+        STALE: 15 * 60 * 1000,
+
+        // The blog's address as typed: https:// added, no trailing slash.
+        base() {
+          let s = String(widget.settings.get('blog') || '').trim();
+          if (!s) return '';
+          if (!/^https?:\/\//i.test(s)) s = 'https://' + s;
+          try {
+            const u = new URL(s);
+            if (u.protocol !== 'https:' && u.protocol !== 'http:') return '';
+            return (u.origin + u.pathname).replace(/\/+$/, '');
+          } catch {
+            return '';
+          }
+        },
+
+        // An address of the API: /wp-json/… with pretty permalinks, ?rest_route=… without, and for a site hosted on
+        // WordPress.com its public API, the same routes under /wp/v2/sites/<host>.
+        WPCOM: 'https://public-api.wordpress.com',
+        api(site, route, params) {
+          const q = new URLSearchParams(params || {});
+          if (site.api === 'wpcom') {
+            const s = q.toString();
+            return WP.WPCOM + '/wp/v2/sites/' + encodeURIComponent(site.host) + route.replace(/^\/wp\/v2/, '') + (s ? '?' + s : '');
+          }
+          if (site.api === 'query') {
+            q.set('rest_route', route);
+            return site.root + '/?' + q;
+          }
+          const s = q.toString();
+          return site.root + '/wp-json' + route + (s ? '?' + s : '');
+        },
+
+        // JSON from the site: straight from the frame where its CORS allows (WordPress core answers any origin, null
+        // included), else through the host's relay. No credentials either way.
+        async json(url, signal) {
+          let res;
+          try {
+            res = await fetch(url, { signal, credentials: 'omit', headers: { Accept: 'application/json' } });
+            WP.via = 'direct';
+          } catch (error) {
+            if (error.name === 'AbortError') throw error;
+            res = await widget.fetch(url, { signal, headers: { Accept: 'application/json' } });
+            WP.via = 'relay';
+          }
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          return res.json();
+        },
+
+        // Fetched HTML read inert, as text.
+        text(html) {
+          const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+          return (doc.body.textContent || '').replace(/\s+/g, ' ').trim();
+        },
+
+        // The first picture of a post's content, when it has no featured image.
+        firstImage(html) {
+          const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+          const img = doc.querySelector('img[src^="https://"]');
+          return img ? img.getAttribute('src') : '';
+        },
+
+        // A site on WordPress.com, by its host: its name, address and icon from the public API (v1.1, which answers
+        // any origin), its posts from /wp/v2/sites/<host>.
+        async findWpcom(root, signal) {
+          const host = new URL(root).hostname;
+          const info = await WP.json(
+            WP.WPCOM + '/rest/v1.1/sites/' + encodeURIComponent(host) + '?fields=ID,name,URL,icon',
+            signal,
+          );
+          if (!info || typeof info !== 'object' || !info.ID) throw new Error('not on WordPress.com');
+          const url = typeof info.URL === 'string' && /^https?:\/\//.test(info.URL) ? info.URL.replace(/\/+$/, '') : root;
+          const icon = info.icon && typeof info.icon.img === 'string' ? info.icon.img : '';
+          return {
+            root,
+            host,
+            api: 'wpcom',
+            name: WP.text(info.name) || host,
+            url,
+            home: url,
+            icon: /^https:\/\//.test(icon) ? icon : '',
+          };
+        },
+
+        // A self-hosted site's API where it is (/wp-json/, else ?rest_route=/); else WordPress.com's for that host (a
+        // *.wordpress.com address goes there at once: its /wp-json/ isn't its own).
+        async findSite(signal) {
+          const root = WP.base();
+          if (!root) throw new Error('no address');
+          if (/(^|\.)wordpress\.com$/i.test(new URL(root).hostname)) return WP.findWpcom(root, signal);
+          let index;
+          let api = 'path';
+          try {
+            try {
+              index = await WP.json(root + '/wp-json/', signal);
+            } catch (error) {
+              if (error.name === 'AbortError') throw error;
+              index = await WP.json(root + '/?rest_route=/', signal);
+              api = 'query';
+            }
+            if (!index || typeof index !== 'object' || !Array.isArray(index.namespaces)) throw new Error('not WordPress');
+          } catch (error) {
+            if (error.name === 'AbortError') throw error;
+            return WP.findWpcom(root, signal);
+          }
+          return {
+            root,
+            api,
+            name: WP.text(index.name) || new URL(root).hostname,
+            url: typeof index.url === 'string' ? index.url.replace(/\/+$/, '') : root,
+            home: typeof index.home === 'string' ? index.home : root,
+            icon: typeof index.site_icon_url === 'string' && /^https:\/\//.test(index.site_icon_url) ? index.site_icon_url : '',
+          };
+        },
+
+        async findPosts(site, signal) {
+          const list = await WP.json(
+            WP.api(site, '/wp/v2/posts', {
+              per_page: 8,
+              _embed: 'wp:featuredmedia',
+              _fields: 'id,link,date_gmt,title,excerpt,content,_links,_embedded',
+            }),
+            signal,
+          );
+          if (!Array.isArray(list)) throw new Error('no posts');
+          return list
+            .filter((p) => p && typeof p.link === 'string' && /^https?:\/\//.test(p.link))
+            .map((p) => {
+              const media = p._embedded && p._embedded['wp:featuredmedia'] && p._embedded['wp:featuredmedia'][0];
+              const sizes = (media && media.media_details && media.media_details.sizes) || {};
+              const pick = sizes.medium_large || sizes.large || sizes.full || media || {};
+              const content = (p.content && p.content.rendered) || '';
+              let image = typeof pick.source_url === 'string' ? pick.source_url : '';
+              if (!/^https:\/\//.test(image)) image = WP.firstImage(content);
+              return {
+                url: p.link,
+                title: WP.text(p.title && p.title.rendered) || p.link,
+                summary: WP.text(p.excerpt && p.excerpt.rendered).replace(/\s*(\[…\]|\[&hellip;\]|Continue reading.*)$/, ''),
+                date: p.date_gmt ? p.date_gmt + 'Z' : '',
+                image,
+                content,
+              };
+            });
+        },
+
+        day(date) {
+          const d = new Date(date);
+          if (isNaN(d)) return '';
+          const opts = { month: 'short', day: 'numeric' };
+          if (d.getFullYear() !== new Date().getFullYear()) opts.year = 'numeric';
+          return d.toLocaleDateString('en', opts);
+        },
+
+        draw() {
+          const box = widget.body.querySelector('.wp-list');
+          const lead = widget.body.querySelector('template.wp-lead-row').content.firstElementChild;
+          const row = widget.body.querySelector('template.wp-row').content.firstElementChild;
+          const shown = WP.posts.slice(0, widget.settings.get('count') || 5);
+          box.replaceChildren(
+            ...shown.map((post, i) => {
+              const li = (i === 0 ? lead : row).cloneNode(true);
+              const a = li.querySelector('a');
+              a.href = post.url;
+              a.dataset.index = String(i);
+              li.querySelector('.wp-head').textContent = post.title;
+              li.querySelector('.wp-line').textContent = [WP.day(post.date), post.summary].filter(Boolean).join(' · ');
+              if (i === 0) {
+                const img = li.querySelector('img');
+                if (post.image) img.src = post.image;
+                else if (WP.site.icon) (img.src = WP.site.icon), img.classList.add('wp-icon');
+                else img.remove();
+              }
+              return li;
+            }),
+          );
+          box.hidden = false;
+          widget.body.querySelector('.wp-skel').hidden = true;
+          widget.body.querySelector('.wp-failed').textContent = '';
+          // The site's name as the title, a link to the blog (built as a node: the name is fetched text).
+          const link = document.createElement('a');
+          link.href = WP.site.home;
+          link.textContent = WP.site.name;
+          widget.setTitle(link.outerHTML);
+        },
+
+        failed(error) {
+          if (error.name === 'AbortError' || widget.body.querySelector('.wp-list li')) return;
+          widget.body.querySelector('.wp-skel').hidden = true;
+          widget.body.querySelector('.wp-failed').textContent = WP.base()
+            ? 'No public WordPress blog answers at this address. Check it in the settings.'
+            : 'Add the blog’s address in the settings.';
+        },
+
+        async load(event, fresh) {
+          const base = WP.base();
+          const kept = fresh ? null : await widget.storage.memory.get('kept').catch(() => null);
+          if (kept && kept.base === base && kept.site && Array.isArray(kept.posts)) {
+            WP.site = kept.site;
+            WP.posts = kept.posts;
+            WP.draw();
+            if (Date.now() - kept.at < WP.STALE) return;
+          }
+          try {
+            const site = await WP.findSite(event.signal);
+            const posts = await WP.findPosts(site, event.signal);
+            WP.site = site;
+            WP.posts = posts;
+            WP.draw();
+            widget.storage.memory.set('kept', { base, at: Date.now(), site, posts }).catch(() => {});
+          } catch (error) {
+            WP.failed(error);
+          }
+        },
+
+        // The blog's editor, prefilled the Press This way: post-new.php reads post_title and content from the address.
+        // Nothing is sent to the blog from here and nothing is kept: the person is signed in there, or signs in.
+        editorURL(title, line) {
+          const q = new URLSearchParams();
+          if (title) q.set('post_title', title);
+          if (line) {
+            const esc = (s) =>
+              s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+            const isLink = /^https?:\/\/\S+$/.test(line);
+            const inner = isLink ? '<a href="' + esc(line) + '">' + esc(line) + '</a>' : esc(line);
+            q.set('content', '<!-- wp:paragraph -->\n<p>' + inner + '</p>\n<!-- /wp:paragraph -->');
+          }
+          // On WordPress.com, its own address for a new post: Calypso passes the query on to the site's post-new.php
+          // ("pass along parameters, for example press-this", client/gutenberg/editor/controller.js).
+          const admin =
+            WP.site && WP.site.api === 'wpcom'
+              ? 'https://wordpress.com/post/' + encodeURIComponent(WP.site.host)
+              : ((WP.site && WP.site.url) || WP.base()) + '/wp-admin/post-new.php';
+          const s = q.toString();
+          return admin + (s ? '?' + s : '');
+        },
+
+        write(event) {
+          event.preventDefault();
+          const form = event.currentTarget;
+          const note = form.querySelector('.wp-note');
+          if (!WP.base()) {
+            note.textContent = 'Add the blog’s address in the settings first.';
+            return;
+          }
+          const title = form.elements.title.value.trim();
+          const line = form.elements.line.value.trim();
+          window.open(WP.editorURL(title, line), '_blank', 'noopener');
+          form.reset();
+          note.textContent = 'Opened in a new tab: finish and publish there.';
+        },
+
+        // Text or a link dropped on the widget fills the fields: a link goes to the line, text's first line to the
+        // title (if empty) and the rest to the line.
+        drop(event) {
+          const dt = event.dataTransfer;
+          const form = widget.body.querySelector('.wp-write');
+          form.classList.remove('wp-drop');
+          if (!dt) return;
+          const uri = (dt.getData('text/uri-list') || '').split(/\r?\n/).find((l) => l && !l.startsWith('#'));
+          const text = (dt.getData('text/plain') || '').trim();
+          if (!uri && !text) return;
+          event.preventDefault();
+          const t = form.elements.title;
+          const l = form.elements.line;
+          if (uri && /^https?:\/\//.test(uri)) {
+            l.value = uri;
+            if (!t.value && text && text !== uri) t.value = text.split(/\r?\n/)[0].slice(0, 200);
+          } else {
+            const [first, ...rest] = text.split(/\r?\n/);
+            if (!t.value) {
+              t.value = first.slice(0, 200);
+              l.value = rest.join(' ').replace(/\s+/g, ' ').trim();
+            } else l.value = text.replace(/\s+/g, ' ');
+          }
+          form.querySelector('.wp-note').textContent = 'Dropped. Write opens it in the blog’s editor.';
+          t.focus();
+        },
+
+        open(event) {
+          const a = event.target.closest('a[data-index]');
+          if (!a || event.ctrlKey || event.metaKey || event.shiftKey || event.button) return;
+          event.preventDefault();
+          const items = WP.posts.slice(0, widget.settings.get('count') || 5).map((p) => ({
+            url: p.url,
+            title: p.title,
+            content: p.content,
+            date: p.date,
+            summary: p.summary,
+            image: p.image || undefined,
+          }));
+          widget.openItems(items, Number(a.dataset.index), { prefer: 'reader' });
+        },
+      };
+
+      widget.addEventListener('load', (event) => {
+        const list = widget.body.querySelector('.wp-list');
+        list.addEventListener('click', WP.open);
+        widget.readItems(list, '.wp-item');
+        const form = widget.body.querySelector('.wp-write');
+        form.addEventListener('submit', WP.write);
+        const root = widget.body.querySelector('.wp');
+        root.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          form.classList.add('wp-drop');
+        });
+        root.addEventListener('dragleave', (e) => {
+          if (!root.contains(e.relatedTarget)) form.classList.remove('wp-drop');
+        });
+        root.addEventListener('drop', WP.drop);
+        event.waitUntil(WP.load(event, false));
+      });
+      widget.addEventListener('refresh', (event) => event.waitUntil(WP.load(event, true)));
+    </script>
+  </body>
+</html>

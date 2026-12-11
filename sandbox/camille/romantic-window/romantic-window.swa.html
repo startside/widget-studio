@@ -1,0 +1,1972 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>Fenêtre romantique</title>
+    <meta name="description" content="Un tableau de Caspar David Friedrich accordé à l’heure et à la saison : l’aube, le jour, le soir, la nuit." />
+    <meta name="apiVersion" content="1.0" />
+    <meta name="category" content="Art" />
+    <meta name="version" content="1.0" />
+    <meta name="author" content="Lou, for Camille" />
+    <!-- The painting edge to edge: no padding of the host's round it (SWA 7.3.2). -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23324a63'/%3E%3Ccircle cx='11' cy='5' r='2' fill='%23f2d79a'/%3E%3Cpath d='M0 13l5-5 3 3 3-2 5 4v2H0z' fill='%23151c24'/%3E%3C/svg%3E"
+    />
+    <style>
+      /* A window, not a card: the painting is the widget, edge to edge. */
+      .rw {
+        position: relative;
+        overflow: hidden;
+        aspect-ratio: 4 / 3;
+        background: #11161c;
+        color: #f3efe6;
+        font: 13px/1.45 var(--font-body, system-ui, sans-serif);
+      }
+      .rw [hidden] {
+        display: none !important;
+      }
+      .rw .rw-said {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      /* The painting: a button that opens it large; it fills the window, its focus point kept in view. */
+      :root .rw .rw-view {
+        all: unset;
+        position: absolute;
+        inset: 0;
+        cursor: zoom-in;
+        display: block;
+      }
+      .rw .rw-view:focus-visible {
+        outline: 3px solid var(--accent, #f2d79a);
+        outline-offset: -3px;
+      }
+      .rw .rw-view img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+        opacity: 0;
+        transition: opacity 1.2s ease;
+      }
+      .rw .rw-view img.ready {
+        opacity: 1;
+      }
+      /* The drift: one slow pass toward the focus point, four minutes, then still (nothing moves at rest after). */
+      .rw .rw-view img.drift {
+        animation: rw-drift 240s ease-in-out forwards;
+      }
+      @keyframes rw-drift {
+        from {
+          transform: scale(1);
+        }
+        to {
+          transform: scale(1.14);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .rw .rw-view img.drift {
+          animation: none;
+        }
+        .rw .rw-view img {
+          transition: none;
+        }
+      }
+      /* The caption: on hover or focus, over a shade at the foot; always there on a touch screen. */
+      .rw .rw-caption {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        padding: 28px 44px 10px 14px;
+        background: linear-gradient(transparent, rgb(8 10 14 / 0.78));
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.4s ease;
+      }
+      .rw:hover .rw-caption,
+      .rw:focus-within .rw-caption {
+        opacity: 1;
+      }
+      @media (hover: none) {
+        .rw .rw-caption {
+          opacity: 1;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .rw .rw-caption {
+          transition: none;
+        }
+      }
+      .rw .rw-title {
+        display: block;
+        font:
+          italic 600 15px/1.3 'Iowan Old Style',
+          'Palatino Linotype',
+          Palatino,
+          Georgia,
+          serif;
+      }
+      .rw .rw-meta {
+        display: block;
+        font-size: 12px;
+        color: #d9d3c6;
+      }
+      /* ⓘ: the few lines about it, over the painting. */
+      :root .rw .rw-info {
+        position: absolute;
+        right: 8px;
+        bottom: 8px;
+        width: 30px;
+        height: 30px;
+        padding: 0;
+        border: 1px solid rgb(255 255 255 / 0.45);
+        border-radius: 50%;
+        background: rgb(8 10 14 / 0.55);
+        color: #fff;
+        font:
+          italic 600 15px/1 Georgia,
+          serif;
+        cursor: pointer;
+      }
+      :root .rw .rw-info:focus-visible,
+      :root .rw .rw-close:focus-visible {
+        outline: 2px solid var(--accent, #f2d79a);
+        outline-offset: 2px;
+      }
+      /* The few lines about it, inside the painting's window and never scrolling (François: no scroll inside a widget, no
+         size changing by itself): fitted by R.fit, its text from 14px down to 12px, then as many whole sentences as fit,
+         the credit always there. */
+      .rw .rw-panel {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        padding: 1.05em 1.25em 0.9em;
+        background: rgb(12 15 20 / 0.9);
+        font:
+          14px/1.6 'Iowan Old Style',
+          'Palatino Linotype',
+          Palatino,
+          Georgia,
+          serif;
+      }
+      .rw .rw-panel h2 {
+        margin: 0 32px 2px 0;
+        font: italic 600 1.2em/1.3 inherit;
+      }
+      /* The text at its own height (what doesn't fit then shows as the panel's overflow, which R.fit measures), the
+         credit at the foot. */
+      .rw .rw-panel .rw-text {
+        flex: none;
+      }
+      .rw .rw-panel .rw-credit {
+        margin-top: auto;
+      }
+      /* Compact (a narrow window): a smaller title, tighter margins, more room for the text. */
+      .rw .rw-panel.tight {
+        padding: 0.75em 0.95em 0.7em;
+      }
+      .rw .rw-panel.tight h2 {
+        font-size: 1.05em;
+        margin-right: 28px;
+      }
+      .rw .rw-panel.tight .rw-meta {
+        margin-bottom: 6px;
+      }
+      .rw .rw-panel.tight p {
+        margin-bottom: 0.4em;
+      }
+      /* While it's open, the caption and ⓘ under it are put away (they showed through). */
+      .rw.reading .rw-caption,
+      .rw.reading .rw-info {
+        visibility: hidden;
+      }
+      .rw .rw-panel .rw-meta {
+        margin-bottom: 10px;
+      }
+      .rw .rw-panel p {
+        margin: 0 0 0.7em;
+      }
+      .rw .rw-panel .rw-credit {
+        font: 12px/1.45 var(--font-body, system-ui, sans-serif);
+        color: #c9c2b4;
+      }
+      .rw .rw-panel a {
+        color: #f2d79a;
+      }
+      :root .rw .rw-close {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border: 1px solid rgb(255 255 255 / 0.4);
+        border-radius: 50%;
+        background: none;
+        color: #fff;
+        font:
+          16px/1 system-ui,
+          sans-serif;
+        cursor: pointer;
+      }
+      .rw .rw-empty {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        margin: 0;
+        color: #c9c2b4;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden></form>
+
+    <div class="rw" role="group" aria-label="Fenêtre romantique">
+      <button type="button" class="rw-view"><img alt="" /></button>
+      <p class="rw-caption" aria-hidden="true">
+        <span class="rw-title"></span>
+        <span class="rw-meta"></span>
+      </p>
+      <button type="button" class="rw-info" aria-expanded="false" aria-controls="rw-panel">i</button>
+      <section class="rw-panel" id="rw-panel" role="region" hidden>
+        <button type="button" class="rw-close" aria-label="Fermer">×</button>
+        <h2></h2>
+        <p class="rw-meta"></p>
+        <div class="rw-text"></div>
+        <p class="rw-credit"></p>
+      </section>
+      <p class="rw-empty" hidden>Pas de tableau.</p>
+      <p class="rw-said" role="status"></p>
+    </div>
+
+    <!-- The paintings, in the file (a widget file dropped on a page has nothing beside it): the `paintings` of
+         agents/camille/widgets/data/friedrich.json (tools/build-friedrich.mjs), put in by tools/inline-data.mjs
+         (--field=paintings). Each: { id, title: { de, fr, en }, artist, year, museum, city,
+           time: ["dawn"|"morning"|"day"|"dusk"|"night", …] (others ignored), season: ["winter"|…|"any"],
+           focus: { x, y } (0 to 1: kept in view, the drift goes toward it), image: { url, width, height } (about 1920px),
+           original: { url, width, height } (the large view's zoom), filePage (Commons), licence, text: { fr, de },
+           photoCredit? (a photograph's own licence, said wherever the painting is credited) }. -->
+    <script type="application/json" id="rw-data">
+      [
+        {
+          "id": "morgen-im-riesengebirge",
+          "title": {
+            "de": "Morgen im Riesengebirge",
+            "fr": "Matin dans le Riesengebirge",
+            "en": "Morning in the Riesengebirge"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1810,
+            "to": 1811
+          },
+          "museum": "Schloss Charlottenburg, Stiftung Preußische Schlösser und Gärten",
+          "city": {
+            "fr": "Berlin",
+            "de": "Berlin",
+            "en": "Berlin"
+          },
+          "time": ["dawn", "morning"],
+          "season": ["summer", "any"],
+          "focus": {
+            "x": 0.64,
+            "y": 0.49
+          },
+          "image": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0b/Friedrich%2C_Caspar_David_-_Morgen_im_Riesengebirge.jpg/1920px-Friedrich%2C_Caspar_David_-_Morgen_im_Riesengebirge.jpg",
+            "width": 1920,
+            "height": 1266
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/0/0b/Friedrich%2C_Caspar_David_-_Morgen_im_Riesengebirge.jpg",
+            "width": 2048,
+            "height": 1350
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Friedrich,_Caspar_David_-_Morgen_im_Riesengebirge.jpg",
+          "licence": "PD-art|PD-old-100-expired",
+          "text": {
+            "fr": "Les crêtes du Riesengebirge sortent une à une de la brume, sous un ciel qui s’éclaire. Au sommet d’un rocher se dresse une croix, vers laquelle une femme tend la main à un homme qui monte. Friedrich avait parcouru ces montagnes à pied l’été 1810.",
+            "de": "Die Kämme des Riesengebirges tauchen nacheinander aus dem Morgennebel auf, der Himmel wird hell. Auf dem Gipfel eines Felsens steht ein Kreuz, zu dem eine Frau einem aufsteigenden Mann die Hand reicht. Friedrich war im Sommer 1810 durch dieses Gebirge gewandert."
+          }
+        },
+        {
+          "id": "schwaene-im-schilf",
+          "title": {
+            "de": "Schwäne im Schilf beim ersten Morgenrot",
+            "fr": "Cygnes dans les roseaux aux premières lueurs de l’aube",
+            "en": "Swans in the Reeds at First Light"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1820,
+            "circa": true
+          },
+          "museum": "Freies Deutsches Hochstift – Frankfurter Goethe-Museum",
+          "city": {
+            "fr": "Francfort-sur-le-Main",
+            "de": "Frankfurt am Main",
+            "en": "Frankfurt am Main"
+          },
+          "time": ["dawn"],
+          "season": ["summer"],
+          "focus": {
+            "x": 0.47,
+            "y": 0.5
+          },
+          "image": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/e/e7/Schwaene_im_Schilf_%28C_D_Friedrich%29.jpg",
+            "width": 1600,
+            "height": 1263
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/e/e7/Schwaene_im_Schilf_%28C_D_Friedrich%29.jpg",
+            "width": 1606,
+            "height": 1268
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Schwaene_im_Schilf_(C_D_Friedrich).jpg",
+          "licence": "PD-art|PD-old-auto-1923|deathyear=1840",
+          "text": {
+            "fr": "Deux cygnes glissent sur l’eau sombre, entre de hauts roseaux. Derrière eux, le ciel pâlit à peine et un mince croissant de lune brille avec l’étoile du matin. Un petit tableau tout en silence, presque sans horizon.",
+            "de": "Zwei Schwäne gleiten über dunkles Wasser zwischen hohem Schilf. Dahinter wird der Himmel eben erst heller, eine schmale Mondsichel leuchtet neben dem Morgenstern. Ein kleines, stilles Bild, fast ohne Horizont."
+          }
+        },
+        {
+          "id": "ostermorgen",
+          "title": {
+            "de": "Ostermorgen",
+            "fr": "Matin de Pâques",
+            "en": "Easter Morning"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1828,
+            "to": 1835
+          },
+          "museum": "Museo Nacional Thyssen-Bornemisza",
+          "city": {
+            "fr": "Madrid",
+            "de": "Madrid",
+            "en": "Madrid"
+          },
+          "time": ["dawn"],
+          "season": ["spring"],
+          "focus": {
+            "x": 0.55,
+            "y": 0.75
+          },
+          "image": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d0/Caspar_David_Friedrich_-_Ostermorgen.jpg/1920px-Caspar_David_Friedrich_-_Ostermorgen.jpg",
+            "width": 1920,
+            "height": 2471
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/d/d0/Caspar_David_Friedrich_-_Ostermorgen.jpg",
+            "width": 3543,
+            "height": 4559
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Caspar_David_Friedrich_-_Ostermorgen.jpg",
+          "licence": "PD-Art|PD-old-auto-expired|deathyear=1840",
+          "text": {
+            "fr": "Trois femmes marchent sur un chemin bordé d’arbres encore nus, le matin de Pâques. La lune pâlit dans un ciel rosé, d’autres silhouettes vont dans le même sens au loin. Les premiers bourgeons annoncent le printemps.",
+            "de": "Drei Frauen gehen am Ostermorgen einen Weg entlang, gesäumt von noch kahlen Bäumen. Der Mond verblasst am rosigen Himmel, in der Ferne gehen weitere Gestalten in dieselbe Richtung. Die ersten Knospen kündigen den Frühling an."
+          }
+        },
+        {
+          "id": "tageszeiten-morgen",
+          "title": {
+            "de": "Der Morgen",
+            "fr": "Le Matin",
+            "en": "Morning"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1821,
+            "to": 1822
+          },
+          "museum": "Landesmuseum Hannover",
+          "city": {
+            "fr": "Hanovre",
+            "de": "Hannover",
+            "en": "Hanover"
+          },
+          "time": ["dawn", "morning"],
+          "season": ["any"],
+          "focus": {
+            "x": 0.75,
+            "y": 0.86
+          },
+          "image": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c1/Caspar_David_Friedrich_-_Tageszeitenzyklus%2C_Der_Morgen_%281821-22%29.jpg/1920px-Caspar_David_Friedrich_-_Tageszeitenzyklus%2C_Der_Morgen_%281821-22%29.jpg",
+            "width": 1920,
+            "height": 1385
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/c/c1/Caspar_David_Friedrich_-_Tageszeitenzyklus%2C_Der_Morgen_%281821-22%29.jpg",
+            "width": 3514,
+            "height": 2535
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Caspar_David_Friedrich_-_Tageszeitenzyklus,_Der_Morgen_(1821-22).jpg",
+          "licence": "PD-art-two-auto|1840",
+          "text": {
+            "fr": "Premier tableau d’un cycle des heures du jour conservé à Hanovre. Le brouillard se lève entre les sapins, un pêcheur pousse sa barque sur l’eau calme et le ciel se teinte de rose. Une maison fume déjà dans la brume.",
+            "de": "Das erste Bild eines Tageszeiten-Zyklus, der in Hannover hängt. Zwischen den Tannen hebt sich der Nebel, ein Fischer stakt sein Boot über das stille Wasser, der Himmel färbt sich rosa. Im Dunst raucht schon ein Haus."
+          }
+        },
+        {
+          "id": "der-einsame-baum",
+          "title": {
+            "de": "Der einsame Baum",
+            "fr": "L’Arbre solitaire",
+            "en": "The Lonely Tree"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1822
+          },
+          "museum": "Alte Nationalgalerie",
+          "city": {
+            "fr": "Berlin",
+            "de": "Berlin",
+            "en": "Berlin"
+          },
+          "time": ["morning", "day"],
+          "season": ["summer"],
+          "focus": {
+            "x": 0.51,
+            "y": 0.78
+          },
+          "image": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/72/Der_einsame_Baum_-_Caspar_David_Friedrich_-_Alte_Nationalgalerie_W.S._52.jpg/1920px-Der_einsame_Baum_-_Caspar_David_Friedrich_-_Alte_Nationalgalerie_W.S._52.jpg",
+            "width": 1920,
+            "height": 1468
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/7/72/Der_einsame_Baum_-_Caspar_David_Friedrich_-_Alte_Nationalgalerie_W.S._52.jpg",
+            "width": 9530,
+            "height": 7288
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Der_einsame_Baum_-_Caspar_David_Friedrich_-_Alte_Nationalgalerie_W.S._52.jpg",
+          "licence": "PD-Art|PD-old-auto-expired|deathyear=1840",
+          "text": {
+            "fr": "Au milieu d’une plaine verte se dresse un vieux chêne à la cime morte, devant des montagnes bleutées. Un berger s’appuie contre son tronc, ses moutons paissent autour d’une mare. Le tableau fait pendant au « Lever de lune sur la mer », commandés ensemble par un collectionneur berlinois.",
+            "de": "Mitten in einer grünen Ebene steht eine alte Eiche mit abgestorbener Krone vor bläulichen Bergen. Ein Hirte lehnt am Stamm, seine Schafe weiden um einen Tümpel. Das Bild ist das Gegenstück zum „Mondaufgang am Meer“; beide bestellte ein Berliner Sammler."
+          }
+        },
+        {
+          "id": "kreidefelsen-auf-ruegen",
+          "title": {
+            "de": "Kreidefelsen auf Rügen",
+            "fr": "Falaises de craie sur l’île de Rügen",
+            "en": "Chalk Cliffs on Rügen"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1818
+          },
+          "museum": "Museum Oskar Reinhart",
+          "city": {
+            "fr": "Winterthour",
+            "de": "Winterthur",
+            "en": "Winterthur"
+          },
+          "time": ["day"],
+          "season": ["summer"],
+          "focus": {
+            "x": 0.87,
+            "y": 0.72
+          },
+          "image": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/04/Caspar_David_Friedrich_-_Kreidefelsen_auf_R%C3%BCgen_%281818%29.jpg/1920px-Caspar_David_Friedrich_-_Kreidefelsen_auf_R%C3%BCgen_%281818%29.jpg",
+            "width": 1920,
+            "height": 2476
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/0/04/Caspar_David_Friedrich_-_Kreidefelsen_auf_R%C3%BCgen_%281818%29.jpg",
+            "width": 4237,
+            "height": 5465
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Caspar_David_Friedrich_-_Kreidefelsen_auf_R%C3%BCgen_(1818).jpg",
+          "licence": "PD-Art|PD-old-auto-expired|deathyear=1840",
+          "text": {
+            "fr": "Encadrées par deux arbres, les falaises blanches de Rügen s’ouvrent sur une mer immense où passent deux voiliers. Trois personnages sont au bord du vide : une femme en rouge, un homme à genoux, un autre debout contre un tronc. Friedrich peint ce tableau l’année de son mariage, après un voyage sur l’île.",
+            "de": "Zwischen zwei Bäumen öffnen sich die weißen Kreidefelsen von Rügen auf ein weites Meer mit zwei Segelbooten. Drei Menschen stehen am Abgrund: eine Frau in Rot, ein kniender Mann, ein anderer an einen Stamm gelehnt. Friedrich malte das Bild im Jahr seiner Hochzeit, nach einer Reise auf die Insel."
+          }
+        },
+        {
+          "id": "wanderer-ueber-dem-nebelmeer",
+          "title": {
+            "de": "Der Wanderer über dem Nebelmeer",
+            "fr": "Le Voyageur contemplant une mer de nuages",
+            "en": "Wanderer above the Sea of Fog"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1817,
+            "circa": true
+          },
+          "museum": "Hamburger Kunsthalle",
+          "city": {
+            "fr": "Hambourg",
+            "de": "Hamburg",
+            "en": "Hamburg"
+          },
+          "time": ["morning", "day"],
+          "season": ["any"],
+          "focus": {
+            "x": 0.5,
+            "y": 0.36
+          },
+          "image": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1e/Friedrich%2C_Caspar_David_-_Wanderer_%C3%BCber_dem_Nebelmeer.jpg/1920px-Friedrich%2C_Caspar_David_-_Wanderer_%C3%BCber_dem_Nebelmeer.jpg",
+            "width": 1920,
+            "height": 2446
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/1/1e/Friedrich%2C_Caspar_David_-_Wanderer_%C3%BCber_dem_Nebelmeer.jpg",
+            "width": 1962,
+            "height": 2500
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Friedrich,_Caspar_David_-_Wanderer_%C3%BCber_dem_Nebelmeer.jpg",
+          "licence": "PD-Art|PD-old-100-expired",
+          "text": {
+            "fr": "Un homme vu de dos, debout sur un rocher, domine une mer de brume d’où émergent des sommets. Le paysage réunit des motifs des montagnes de grès de l’Elbe, au sud de Dresde. C’est devenu l’image la plus connue du romantisme allemand.",
+            "de": "Ein Mann in Rückenansicht steht auf einem Felsen über einem Nebelmeer, aus dem Gipfel ragen. Die Landschaft setzt Motive aus dem Elbsandsteingebirge südlich von Dresden zusammen. Es ist das bekannteste Bild der deutschen Romantik geworden."
+          }
+        },
+        {
+          "id": "der-watzmann",
+          "title": {
+            "de": "Der Watzmann",
+            "fr": "Le Watzmann",
+            "en": "The Watzmann"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1824,
+            "to": 1825
+          },
+          "museum": "Alte Nationalgalerie",
+          "city": {
+            "fr": "Berlin",
+            "de": "Berlin",
+            "en": "Berlin"
+          },
+          "time": ["day"],
+          "season": ["summer"],
+          "focus": {
+            "x": 0.55,
+            "y": 0.14
+          },
+          "image": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/51/Caspar_David_Friedrich_-_The_Watzmann_%281824-25%29.jpg/1920px-Caspar_David_Friedrich_-_The_Watzmann_%281824-25%29.jpg",
+            "width": 1920,
+            "height": 1475
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/5/51/Caspar_David_Friedrich_-_The_Watzmann_%281824-25%29.jpg",
+            "width": 6981,
+            "height": 5362
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Caspar_David_Friedrich_-_The_Watzmann_(1824-25).jpg",
+          "licence": "PD-Art|PD-old-auto-1923|deathyear=1840",
+          "text": {
+            "fr": "Le sommet enneigé du Watzmann, dans les Alpes bavaroises, domine des collines rocheuses et vertes. Friedrich n’est jamais allé dans les Alpes : il a peint la montagne d’après une aquarelle de son élève August Heinrich. Les rochers du premier plan viennent de ses propres études.",
+            "de": "Der schneebedeckte Gipfel des Watzmanns in den Berchtesgadener Alpen überragt felsige, grüne Hügel. Friedrich war nie in den Alpen: Er malte den Berg nach einem Aquarell seines Schülers August Heinrich. Die Felsen im Vordergrund stammen aus seinen eigenen Studien."
+          }
+        },
+        {
+          "id": "frau-am-fenster",
+          "title": {
+            "de": "Frau am Fenster",
+            "fr": "Femme à la fenêtre",
+            "en": "Woman at a Window"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1822
+          },
+          "museum": "Alte Nationalgalerie",
+          "city": {
+            "fr": "Berlin",
+            "de": "Berlin",
+            "en": "Berlin"
+          },
+          "time": ["morning", "day"],
+          "season": ["spring", "summer"],
+          "focus": {
+            "x": 0.45,
+            "y": 0.42
+          },
+          "image": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d3/Caspar_David_Friedrich_-_Frau_am_Fenster_-_Google_Art_Project.jpg/1920px-Caspar_David_Friedrich_-_Frau_am_Fenster_-_Google_Art_Project.jpg",
+            "width": 1920,
+            "height": 2716
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/d/d3/Caspar_David_Friedrich_-_Frau_am_Fenster_-_Google_Art_Project.jpg",
+            "width": 3072,
+            "height": 4345
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Caspar_David_Friedrich_-_Frau_am_Fenster_-_Google_Art_Project.jpg",
+          "licence": "PD-Art|PD-old-100-1923|deathyear=1840",
+          "text": {
+            "fr": "Une femme, de dos, se penche à la fenêtre de l’atelier du peintre à Dresde. Par le volet ouvert on aperçoit des peupliers sur l’autre rive de l’Elbe et le mât d’un bateau. On y reconnaît Caroline, l’épouse de Friedrich.",
+            "de": "Eine Frau in Rückenansicht lehnt am Fenster von Friedrichs Atelier in Dresden. Durch den geöffneten Flügel sieht man Pappeln am anderen Elbufer und den Mast eines Schiffes. Dargestellt ist wohl Caroline, Friedrichs Frau."
+          }
+        },
+        {
+          "id": "moench-am-meer",
+          "title": {
+            "de": "Der Mönch am Meer",
+            "fr": "Le Moine au bord de la mer",
+            "en": "The Monk by the Sea"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1808,
+            "to": 1810
+          },
+          "museum": "Alte Nationalgalerie",
+          "city": {
+            "fr": "Berlin",
+            "de": "Berlin",
+            "en": "Berlin"
+          },
+          "time": ["day"],
+          "season": ["any"],
+          "focus": {
+            "x": 0.36,
+            "y": 0.85
+          },
+          "image": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f6/Friedrich%2C_Caspar_David_-_M%C3%B6nch_am_Meer_-_Alte_Nationalgalerie_in_Berlin.jpg/1920px-Friedrich%2C_Caspar_David_-_M%C3%B6nch_am_Meer_-_Alte_Nationalgalerie_in_Berlin.jpg",
+            "width": 1920,
+            "height": 1234
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/f/f6/Friedrich%2C_Caspar_David_-_M%C3%B6nch_am_Meer_-_Alte_Nationalgalerie_in_Berlin.jpg",
+            "width": 3531,
+            "height": 2270
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Friedrich,_Caspar_David_-_M%C3%B6nch_am_Meer_-_Alte_Nationalgalerie_in_Berlin.jpg",
+          "licence": "PD-Art|PD-old-auto-expired|deathyear=1840",
+          "text": {
+            "fr": "Un minuscule moine se tient sur une dune, face à une mer presque noire et à un ciel immense. Des examens du tableau ont montré que Friedrich avait d’abord peint des bateaux, puis les a effacés. Exposé à Berlin en 1810 avec « L’Abbaye dans une forêt de chênes », il fut acheté par le roi de Prusse.",
+            "de": "Ein winziger Mönch steht auf einer Düne vor einem fast schwarzen Meer und einem riesigen Himmel. Untersuchungen zeigten, dass Friedrich zuerst Schiffe gemalt und sie dann übermalt hatte. 1810 in Berlin zusammen mit der „Abtei im Eichwald“ ausgestellt, wurde es vom preußischen König erworben."
+          }
+        },
+        {
+          "id": "das-eismeer",
+          "title": {
+            "de": "Das Eismeer",
+            "fr": "La Mer de glace",
+            "en": "The Sea of Ice"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1823,
+            "to": 1824
+          },
+          "museum": "Hamburger Kunsthalle",
+          "city": {
+            "fr": "Hambourg",
+            "de": "Hamburg",
+            "en": "Hamburg"
+          },
+          "time": ["day"],
+          "season": ["winter"],
+          "focus": {
+            "x": 0.82,
+            "y": 0.47
+          },
+          "image": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/77/Friedrich%2C_Caspar_David_-_Eismeer.jpg/1920px-Friedrich%2C_Caspar_David_-_Eismeer.jpg",
+            "width": 1920,
+            "height": 1455
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/7/77/Friedrich%2C_Caspar_David_-_Eismeer.jpg",
+            "width": 2048,
+            "height": 1552
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Friedrich,_Caspar_David_-_Eismeer.jpg",
+          "licence": "PD-art|PD-old-100-expired",
+          "text": {
+            "fr": "Des plaques de glace se sont dressées en un amas pointu sous un ciel gris. À droite, à peine visible, l’arrière d’un navire écrasé disparaît sous les glaces. Le tableau ne trouva pas d’acheteur du vivant du peintre.",
+            "de": "Eisschollen haben sich unter grauem Himmel zu einem spitzen Haufen aufgetürmt. Rechts, kaum sichtbar, versinkt das Heck eines zerdrückten Schiffes im Eis. Zu Friedrichs Lebzeiten fand das Bild keinen Käufer."
+          }
+        },
+        {
+          "id": "wiesen-bei-greifswald",
+          "title": {
+            "de": "Wiesen bei Greifswald",
+            "fr": "Prés près de Greifswald",
+            "en": "Meadows near Greifswald"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1821,
+            "to": 1822
+          },
+          "museum": "Hamburger Kunsthalle",
+          "city": {
+            "fr": "Hambourg",
+            "de": "Hamburg",
+            "en": "Hamburg"
+          },
+          "time": ["morning", "day"],
+          "season": ["spring", "summer"],
+          "focus": {
+            "x": 0.55,
+            "y": 0.52
+          },
+          "image": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Wiesen_bei_Greifswald_%281821-1822%29_-_Caspar_David_Friedrich_%28Hamburger_Kunsthalle%29.jpg/1920px-Wiesen_bei_Greifswald_%281821-1822%29_-_Caspar_David_Friedrich_%28Hamburger_Kunsthalle%29.jpg",
+            "width": 1920,
+            "height": 1365
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Wiesen_bei_Greifswald_%281821-1822%29_-_Caspar_David_Friedrich_%28Hamburger_Kunsthalle%29.jpg",
+            "width": 2362,
+            "height": 1679
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Wiesen_bei_Greifswald_(1821-1822)_-_Caspar_David_Friedrich_(Hamburger_Kunsthalle).jpg",
+          "licence": "PD-art-two-auto|1840",
+          "text": {
+            "fr": "La silhouette de Greifswald, la ville natale de Friedrich, se dessine au loin derrière de vastes prés. Des chevaux y courent, deux moulins tournent à gauche. Un ciel clair occupe plus de la moitié du tableau.",
+            "de": "Hinter weiten Wiesen zeichnet sich die Silhouette von Greifswald ab, Friedrichs Heimatstadt. Pferde laufen über das Gras, links stehen zwei Windmühlen. Ein heller Himmel nimmt mehr als die Hälfte des Bildes ein."
+          }
+        },
+        {
+          "id": "huegel-und-bruchacker",
+          "title": {
+            "de": "Hügel und Bruchacker bei Dresden",
+            "fr": "Colline et champ labouré près de Dresde",
+            "en": "Hill and Ploughed Field near Dresden"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1824,
+            "circa": true
+          },
+          "museum": "Hamburger Kunsthalle",
+          "city": {
+            "fr": "Hambourg",
+            "de": "Hamburg",
+            "en": "Hamburg"
+          },
+          "time": ["dusk"],
+          "season": ["spring"],
+          "focus": {
+            "x": 0.43,
+            "y": 0.53
+          },
+          "image": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1a/Hill_and_Ploughed_Field_near_Dresden_by_Caspar_David_Friedrich.jpg/1920px-Hill_and_Ploughed_Field_near_Dresden_by_Caspar_David_Friedrich.jpg",
+            "width": 1920,
+            "height": 1390
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/1/1a/Hill_and_Ploughed_Field_near_Dresden_by_Caspar_David_Friedrich.jpg",
+            "width": 2362,
+            "height": 1710
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Hill_and_Ploughed_Field_near_Dresden_by_Caspar_David_Friedrich.jpg",
+          "licence": "PD-art-two-auto|1840",
+          "text": {
+            "fr": "Des arbres aux premières feuilles couronnent une colline, devant un champ fraîchement labouré où se posent des corneilles. Entre les troncs apparaissent les tours de Dresde, dont le dôme de la Frauenkirche. Le ciel se teinte de jaune vers le soir.",
+            "de": "Bäume mit ersten Blättern stehen auf einem Hügel vor einem frisch gepflügten Acker, auf dem Krähen landen. Zwischen den Stämmen erscheinen die Türme Dresdens, darunter die Kuppel der Frauenkirche. Gegen Abend färbt sich der Himmel gelb."
+          }
+        },
+        {
+          "id": "tageszeiten-mittag",
+          "title": {
+            "de": "Der Mittag",
+            "fr": "Le Midi",
+            "en": "Noon"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1821,
+            "to": 1822
+          },
+          "museum": "Landesmuseum Hannover",
+          "city": {
+            "fr": "Hanovre",
+            "de": "Hannover",
+            "en": "Hanover"
+          },
+          "time": ["day"],
+          "season": ["summer"],
+          "focus": {
+            "x": 0.79,
+            "y": 0.63
+          },
+          "image": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e8/Caspar_David_Friedrich_-_Tageszeitenzyklus%2C_Der_Mittag_%281821-22%29.jpg/1920px-Caspar_David_Friedrich_-_Tageszeitenzyklus%2C_Der_Mittag_%281821-22%29.jpg",
+            "width": 1920,
+            "height": 1389
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/e/e8/Caspar_David_Friedrich_-_Tageszeitenzyklus%2C_Der_Mittag_%281821-22%29.jpg",
+            "width": 3521,
+            "height": 2548
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Caspar_David_Friedrich_-_Tageszeitenzyklus,_Der_Mittag_(1821-22).jpg",
+          "licence": "PD-art-two-auto|1840",
+          "text": {
+            "fr": "Deuxième tableau du cycle de Hanovre. Un bouquet de grands pins se dresse au bord d’un chemin, sous un ciel gris et doux. Un berger marche au loin dans la prairie, un autre personnage attend près des arbres.",
+            "de": "Das zweite Bild des Hannoveraner Zyklus. Eine Gruppe hoher Kiefern steht an einem Feldweg unter einem milden, grauen Himmel. In der Ferne geht ein Hirte über die Wiese, ein weiterer Mensch wartet bei den Bäumen."
+          }
+        },
+        {
+          "id": "tageszeiten-nachmittag",
+          "title": {
+            "de": "Der Nachmittag",
+            "fr": "L’Après-midi",
+            "en": "Afternoon"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1821,
+            "to": 1822
+          },
+          "museum": "Landesmuseum Hannover",
+          "city": {
+            "fr": "Hanovre",
+            "de": "Hannover",
+            "en": "Hanover"
+          },
+          "time": ["day"],
+          "season": ["summer", "autumn"],
+          "focus": {
+            "x": 0.52,
+            "y": 0.71
+          },
+          "image": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8c/Caspar_David_Friedrich_-_Tageszeitenzyklus%2C_Der_Nachmittag_%281821-22%29.jpg/1920px-Caspar_David_Friedrich_-_Tageszeitenzyklus%2C_Der_Nachmittag_%281821-22%29.jpg",
+            "width": 1920,
+            "height": 1381
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/8/8c/Caspar_David_Friedrich_-_Tageszeitenzyklus%2C_Der_Nachmittag_%281821-22%29.jpg",
+            "width": 3543,
+            "height": 2548
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Caspar_David_Friedrich_-_Tageszeitenzyklus,_Der_Nachmittag_(1821-22).jpg",
+          "licence": "PD-art-two-auto|1840",
+          "text": {
+            "fr": "Troisième tableau du cycle de Hanovre. Un champ de blé mûr et une terre labourée mènent vers une rangée de pins, au pied de collines. Une charrette de foin passe au loin, sous un ciel où la pluie menace.",
+            "de": "Das dritte Bild des Hannoveraner Zyklus. Ein reifes Kornfeld und ein gepflügter Acker führen zu einer Reihe Kiefern vor Hügeln. In der Ferne fährt ein Heuwagen, unter einem Himmel, an dem Regen droht."
+          }
+        },
+        {
+          "id": "auf-dem-segler",
+          "title": {
+            "de": "Auf dem Segler",
+            "fr": "Sur le voilier",
+            "en": "On the Sailing Boat"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1818,
+            "to": 1819
+          },
+          "museum": "State Hermitage Museum",
+          "city": {
+            "fr": "Saint-Pétersbourg",
+            "de": "Sankt Petersburg",
+            "en": "Saint Petersburg"
+          },
+          "time": ["dawn", "dusk"],
+          "season": ["summer"],
+          "focus": {
+            "x": 0.4,
+            "y": 0.66
+          },
+          "image": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f9/On_a_Sailing_Ship_by_Caspar_David_Friedrich.jpg/1920px-On_a_Sailing_Ship_by_Caspar_David_Friedrich.jpg",
+            "width": 1920,
+            "height": 2472
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/f/f9/On_a_Sailing_Ship_by_Caspar_David_Friedrich.jpg",
+            "width": 4400,
+            "height": 5664
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:On_a_Sailing_Ship_by_Caspar_David_Friedrich.jpg",
+          "licence": "PD-art|PD-old-100-1923",
+          "text": {
+            "fr": "Un homme et une femme, assis à la proue d’un voilier, se tiennent la main et regardent vers une ville aux clochers gothiques. Les voiles et les cordages encadrent la scène dans une lumière dorée. On y voit souvent une évocation du voyage de noces du peintre en 1818.",
+            "de": "Ein Mann und eine Frau sitzen am Bug eines Segelschiffs, halten sich an der Hand und blicken auf eine Stadt mit gotischen Türmen. Segel und Taue rahmen die Szene in goldenem Licht. Oft sieht man darin eine Erinnerung an Friedrichs Hochzeitsreise von 1818."
+          }
+        },
+        {
+          "id": "frau-vor-untergehender-sonne",
+          "title": {
+            "de": "Frau vor untergehender Sonne",
+            "fr": "Femme devant le soleil couchant",
+            "en": "Woman before the Setting Sun"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1818,
+            "circa": true
+          },
+          "museum": "Museum Folkwang",
+          "city": {
+            "fr": "Essen",
+            "de": "Essen",
+            "en": "Essen"
+          },
+          "time": ["dawn", "dusk"],
+          "season": ["summer"],
+          "focus": {
+            "x": 0.49,
+            "y": 0.35
+          },
+          "image": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7e/Caspar_David_Friedrich_-_Frau_vor_untergehender_Sonne.jpg/1920px-Caspar_David_Friedrich_-_Frau_vor_untergehender_Sonne.jpg",
+            "width": 1920,
+            "height": 1381
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/7/7e/Caspar_David_Friedrich_-_Frau_vor_untergehender_Sonne.jpg",
+            "width": 2362,
+            "height": 1699
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Caspar_David_Friedrich_-_Frau_vor_untergehender_Sonne.jpg",
+          "licence": "PD-art-two-auto|1840",
+          "text": {
+            "fr": "Une femme, de dos, ouvre les bras face au soleil bas, au bout d’un chemin entre des rochers. Le ciel orangé recouvre des collines lointaines. On ne sait pas si le soleil se lève ou se couche : le tableau porte les deux titres.",
+            "de": "Eine Frau in Rückenansicht breitet am Ende eines Weges zwischen Felsen die Arme vor der tiefstehenden Sonne aus. Orangefarbenes Licht liegt über fernen Hügeln. Ob die Sonne auf- oder untergeht, bleibt offen: Das Bild trägt beide Titel."
+          }
+        },
+        {
+          "id": "die-lebensstufen",
+          "title": {
+            "de": "Die Lebensstufen",
+            "fr": "Les Âges de la vie",
+            "en": "The Stages of Life"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1834,
+            "circa": true
+          },
+          "museum": "Museum der bildenden Künste",
+          "city": {
+            "fr": "Leipzig",
+            "de": "Leipzig",
+            "en": "Leipzig"
+          },
+          "time": ["dusk"],
+          "season": ["summer", "any"],
+          "focus": {
+            "x": 0.32,
+            "y": 0.7
+          },
+          "image": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/74/Caspar_David_Friedrich_-_Die_Lebensstufen_%28ca._1834%29.jpg/1920px-Caspar_David_Friedrich_-_Die_Lebensstufen_%28ca._1834%29.jpg",
+            "width": 1920,
+            "height": 1491
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/7/74/Caspar_David_Friedrich_-_Die_Lebensstufen_%28ca._1834%29.jpg",
+            "width": 4374,
+            "height": 3396
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Caspar_David_Friedrich_-_Die_Lebensstufen_(ca._1834).jpg",
+          "licence": "PD-Art|PD-old-100-expired",
+          "text": {
+            "fr": "Sur un rivage près de Greifswald, un vieil homme de dos, un homme en chapeau haut, une jeune femme et deux enfants regardent la mer au crépuscule. Cinq bateaux répondent aux cinq personnages, plus ou moins proches du rivage. C’est une œuvre tardive du peintre.",
+            "de": "An einer Küste bei Greifswald blicken ein alter Mann in Rückenansicht, ein Mann mit Zylinder, eine junge Frau und zwei Kinder in der Dämmerung aufs Meer. Fünf Schiffe antworten den fünf Menschen, unterschiedlich nah am Ufer. Es ist ein spätes Werk des Malers."
+          }
+        },
+        {
+          "id": "greifswalder-hafen",
+          "title": {
+            "de": "Der Greifswalder Hafen",
+            "fr": "Le Port de Greifswald",
+            "en": "Greifswald Harbour"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1818,
+            "to": 1820
+          },
+          "museum": "Alte Nationalgalerie",
+          "city": {
+            "fr": "Berlin",
+            "de": "Berlin",
+            "en": "Berlin"
+          },
+          "time": ["dusk"],
+          "season": ["any"],
+          "focus": {
+            "x": 0.48,
+            "y": 0.62
+          },
+          "image": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/Friedrich%2C_Caspar_David_-_Der_Greifswalder_Hafen.jpg/1920px-Friedrich%2C_Caspar_David_-_Der_Greifswalder_Hafen.jpg",
+            "width": 1920,
+            "height": 2466
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/f/f8/Friedrich%2C_Caspar_David_-_Der_Greifswalder_Hafen.jpg",
+            "width": 3114,
+            "height": 4000
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Friedrich,_Caspar_David_-_Der_Greifswalder_Hafen.jpg",
+          "licence": "PD-art|PD-old-100-expired",
+          "text": {
+            "fr": "Le port de Greifswald, la ville natale de Friedrich, au soir : un grand trois-mâts est à l’ancre, une barque à voile rentre. Au premier plan, des pêcheurs s’occupent de leurs filets dans la pénombre. Un mince croissant de lune paraît à gauche.",
+            "de": "Der Hafen von Greifswald, Friedrichs Heimatstadt, am Abend: Ein großes Segelschiff liegt vor Anker, ein Segelboot kehrt zurück. Im Vordergrund kümmern sich Fischer im Halbdunkel um ihre Netze. Links zeigt sich eine schmale Mondsichel."
+          }
+        },
+        {
+          "id": "abtei-im-eichwald",
+          "title": {
+            "de": "Abtei im Eichwald",
+            "fr": "L’Abbaye dans une forêt de chênes",
+            "en": "The Abbey in the Oakwood"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1809,
+            "to": 1810
+          },
+          "museum": "Alte Nationalgalerie",
+          "city": {
+            "fr": "Berlin",
+            "de": "Berlin",
+            "en": "Berlin"
+          },
+          "time": ["dusk"],
+          "season": ["winter"],
+          "focus": {
+            "x": 0.48,
+            "y": 0.62
+          },
+          "image": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/32/Caspar_David_Friedrich_-_Abtei_im_Eichwald_-_Google_Art_Project.jpg/1920px-Caspar_David_Friedrich_-_Abtei_im_Eichwald_-_Google_Art_Project.jpg",
+            "width": 1920,
+            "height": 1230
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/3/32/Caspar_David_Friedrich_-_Abtei_im_Eichwald_-_Google_Art_Project.jpg",
+            "width": 4000,
+            "height": 2563
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Caspar_David_Friedrich_-_Abtei_im_Eichwald_-_Google_Art_Project.jpg",
+          "licence": "PD-Art|PD-old-100-expired",
+          "text": {
+            "fr": "Dans la neige, au crépuscule, des moines portent un cercueil vers le portail d’une église gothique en ruine, entourée de chênes nus. La ruine rappelle celle de l’abbaye d’Eldena, près de Greifswald. Le tableau fut exposé avec « Le Moine au bord de la mer » et acheté avec lui.",
+            "de": "In der winterlichen Dämmerung tragen Mönche einen Sarg zum Portal einer gotischen Kirchenruine zwischen kahlen Eichen. Die Ruine erinnert an das Kloster Eldena bei Greifswald. Das Bild wurde zusammen mit dem „Mönch am Meer“ ausgestellt und mit ihm erworben."
+          }
+        },
+        {
+          "id": "rabenbaum",
+          "title": {
+            "de": "Der Rabenbaum",
+            "fr": "L’Arbre aux corbeaux",
+            "en": "The Tree of Crows"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1822,
+            "circa": true
+          },
+          "museum": "Musée du Louvre",
+          "city": {
+            "fr": "Paris",
+            "de": "Paris",
+            "en": "Paris"
+          },
+          "time": ["dusk"],
+          "season": ["autumn"],
+          "focus": {
+            "x": 0.42,
+            "y": 0.42
+          },
+          "image": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/b/b3/Caspar_David_Friedrich_-_Rabenbaum_%28ca._1822%29.jpg",
+            "width": 1474,
+            "height": 1183
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/b/b3/Caspar_David_Friedrich_-_Rabenbaum_%28ca._1822%29.jpg",
+            "width": 1474,
+            "height": 1183
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Caspar_David_Friedrich_-_Rabenbaum_(ca._1822).jpg",
+          "licence": "PD-Art|PD-old-auto-1923|deathyear=1840",
+          "text": {
+            "fr": "Un vieux chêne tordu, aux dernières feuilles, se dresse sur un tertre au bord de la mer, au soleil couchant. Des corbeaux tournent autour de ses branches et s’envolent au loin. C’est l’un des rares tableaux de Friedrich conservés en France.",
+            "de": "Eine alte, verkrümmte Eiche mit letzten Blättern steht im Abendlicht auf einem Hügel am Meer. Raben umkreisen ihre Äste und fliegen davon. Es ist eines der wenigen Bilder Friedrichs in Frankreich."
+          }
+        },
+        {
+          "id": "tageszeiten-abend",
+          "title": {
+            "de": "Der Abend",
+            "fr": "Le Soir",
+            "en": "Evening"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1821,
+            "to": 1822
+          },
+          "museum": "Landesmuseum Hannover",
+          "city": {
+            "fr": "Hanovre",
+            "de": "Hannover",
+            "en": "Hanover"
+          },
+          "time": ["dusk"],
+          "season": ["any"],
+          "focus": {
+            "x": 0.48,
+            "y": 0.75
+          },
+          "image": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/11/Caspar_David_Friedrich_-_Tageszeitenzyklus%2C_Der_Abend_%281821-22%29.jpg/1920px-Caspar_David_Friedrich_-_Tageszeitenzyklus%2C_Der_Abend_%281821-22%29.jpg",
+            "width": 1920,
+            "height": 1382
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/1/11/Caspar_David_Friedrich_-_Tageszeitenzyklus%2C_Der_Abend_%281821-22%29.jpg",
+            "width": 3543,
+            "height": 2550
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Caspar_David_Friedrich_-_Tageszeitenzyklus,_Der_Abend_(1821-22).jpg",
+          "licence": "PD-art-two-auto|1840",
+          "text": {
+            "fr": "Dernier tableau du cycle de Hanovre. Dans une forêt de pins assombrie, deux promeneurs avancent vers une lueur orangée, entre les troncs. Le ciel gris s’éteint au-dessus des arbres.",
+            "de": "Das letzte Bild des Hannoveraner Zyklus. In einem dunkler werdenden Kiefernwald gehen zwei Spaziergänger auf einen orangefarbenen Lichtstreif zwischen den Stämmen zu. Über den Bäumen erlischt der graue Himmel."
+          }
+        },
+        {
+          "id": "sonnenuntergang-brueder",
+          "title": {
+            "de": "Sonnenuntergang (Brüder)",
+            "fr": "Coucher de soleil (Les Frères)",
+            "en": "Sunset (Brothers)"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1830,
+            "to": 1835
+          },
+          "museum": "State Hermitage Museum",
+          "city": {
+            "fr": "Saint-Pétersbourg",
+            "de": "Sankt Petersburg",
+            "en": "Saint Petersburg"
+          },
+          "time": ["dusk"],
+          "season": ["any"],
+          "focus": {
+            "x": 0.33,
+            "y": 0.56
+          },
+          "image": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/4/4b/Sunset_by_Caspar_David_Friedrich.jpg",
+            "width": 1600,
+            "height": 1283
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/4/4b/Sunset_by_Caspar_David_Friedrich.jpg",
+            "width": 1920,
+            "height": 1540
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Sunset_by_Caspar_David_Friedrich.jpg",
+          "licence": "PD-art|PD-old-100-1923",
+          "text": {
+            "fr": "Deux hommes vêtus du costume « vieil-allemand », de dos, regardent le soleil se coucher sur une plaine et la mer. Ce costume était alors un signe d’attachement aux idées patriotiques. Le tableau appartient à l’Ermitage, qui conserve plusieurs œuvres du peintre.",
+            "de": "Zwei Männer in altdeutscher Tracht sehen in Rückenansicht die Sonne über einer Ebene und dem Meer untergehen. Die Tracht galt damals als Zeichen patriotischer Gesinnung. Das Bild gehört der Eremitage, die mehrere Werke des Malers besitzt."
+          }
+        },
+        {
+          "id": "huenengrab-im-schnee",
+          "title": {
+            "de": "Hünengrab im Schnee",
+            "fr": "Dolmen sous la neige",
+            "en": "Dolmen in the Snow"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1807
+          },
+          "museum": "Galerie Neue Meister, Staatliche Kunstsammlungen Dresden",
+          "city": {
+            "fr": "Dresde",
+            "de": "Dresden",
+            "en": "Dresden"
+          },
+          "time": ["day"],
+          "season": ["winter"],
+          "focus": {
+            "x": 0.48,
+            "y": 0.78
+          },
+          "image": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/Caspar_David_Friedrich_-_Cairn_in_Snow_-_Google_Art_Project.jpg/1920px-Caspar_David_Friedrich_-_Cairn_in_Snow_-_Google_Art_Project.jpg",
+            "width": 1920,
+            "height": 1456
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/0/0c/Caspar_David_Friedrich_-_Cairn_in_Snow_-_Google_Art_Project.jpg",
+            "width": 4390,
+            "height": 3329
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Caspar_David_Friedrich_-_Cairn_in_Snow_-_Google_Art_Project.jpg",
+          "licence": "PD-Art|PD-old-100-1923|deathyear=1840",
+          "text": {
+            "fr": "Un dolmen, tombe préhistorique, repose sous la neige entre trois vieux chênes. Le ciel froid pâlit derrière les branches nues. Friedrich a souvent peint ces tombes de l’âge de pierre, nombreuses en Poméranie.",
+            "de": "Ein Hünengrab, ein Grab aus der Steinzeit, liegt im Schnee zwischen drei alten Eichen. Hinter den kahlen Ästen wird der kalte Himmel blass. Friedrich malte diese in Pommern häufigen Steingräber oft."
+          }
+        },
+        {
+          "id": "tetschener-altar",
+          "title": {
+            "de": "Das Kreuz im Gebirge (Tetschener Altar)",
+            "fr": "La Croix dans la montagne (Retable de Tetschen)",
+            "en": "The Cross in the Mountains (Tetschen Altar)"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1807,
+            "to": 1808
+          },
+          "museum": "Galerie Neue Meister, Staatliche Kunstsammlungen Dresden",
+          "city": {
+            "fr": "Dresde",
+            "de": "Dresden",
+            "en": "Dresden"
+          },
+          "time": ["dusk"],
+          "season": ["any"],
+          "focus": {
+            "x": 0.6,
+            "y": 0.36
+          },
+          "image": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/9/91/Caspar_David_Friedrich_-_Das_Kreuz_im_Gebirge.jpg",
+            "width": 1600,
+            "height": 1668
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/9/91/Caspar_David_Friedrich_-_Das_Kreuz_im_Gebirge.jpg",
+            "width": 1865,
+            "height": 1944
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Caspar_David_Friedrich_-_Das_Kreuz_im_Gebirge.jpg",
+          "licence": "PD-Art|1=PD-old-auto-1923|deathyear=1840",
+          "text": {
+            "fr": "Un crucifix se dresse au sommet d’un rocher couvert de sapins, à contre-jour, tandis que des rayons fendent un ciel du soir. Friedrich en fit un retable pour la chapelle du château de Tetschen, en Bohême. Un paysage à la place d’une scène religieuse : le choix fit polémique.",
+            "de": "Ein Kruzifix steht im Gegenlicht auf einem tannenbewachsenen Felsen, Strahlen durchziehen den Abendhimmel. Friedrich schuf es als Altarbild für die Kapelle von Schloss Tetschen in Böhmen. Eine Landschaft anstelle einer religiösen Szene: Die Wahl löste einen Streit aus."
+          }
+        },
+        {
+          "id": "zwei-maenner-mond",
+          "title": {
+            "de": "Zwei Männer in Betrachtung des Mondes",
+            "fr": "Deux hommes contemplant la lune",
+            "en": "Two Men Contemplating the Moon"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1819,
+            "to": 1820
+          },
+          "museum": "Galerie Neue Meister, Staatliche Kunstsammlungen Dresden",
+          "city": {
+            "fr": "Dresde",
+            "de": "Dresden",
+            "en": "Dresden"
+          },
+          "time": ["dusk", "moonlight"],
+          "season": ["autumn"],
+          "focus": {
+            "x": 0.27,
+            "y": 0.45
+          },
+          "image": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/ff/Caspar_David_Friedrich_-_Two_Men_Contemplating_the_Moon_-_Google_Art_Project.jpg/1920px-Caspar_David_Friedrich_-_Two_Men_Contemplating_the_Moon_-_Google_Art_Project.jpg",
+            "width": 1920,
+            "height": 1538
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/f/ff/Caspar_David_Friedrich_-_Two_Men_Contemplating_the_Moon_-_Google_Art_Project.jpg",
+            "width": 4457,
+            "height": 3571
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Caspar_David_Friedrich_-_Two_Men_Contemplating_the_Moon_-_Google_Art_Project.jpg",
+          "licence": "PD-art-two-auto|1840",
+          "text": {
+            "fr": "Deux hommes, de dos, se tiennent l’un contre l’autre sur un chemin de forêt et regardent un croissant de lune. Un chêne déraciné aux branches nues encadre le ciel. Friedrich reprit ce sujet plusieurs fois, avec un homme et une femme.",
+            "de": "Zwei Männer stehen in Rückenansicht nebeneinander auf einem Waldweg und betrachten eine Mondsichel. Eine halb entwurzelte Eiche mit kahlen Ästen rahmt den Himmel. Friedrich griff das Motiv mehrmals auf, auch mit Mann und Frau."
+          }
+        },
+        {
+          "id": "mann-und-frau-mond",
+          "title": {
+            "de": "Mann und Frau in Betrachtung des Mondes",
+            "fr": "Homme et femme contemplant la lune",
+            "en": "Man and Woman Contemplating the Moon"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1824,
+            "circa": true
+          },
+          "museum": "Alte Nationalgalerie",
+          "city": {
+            "fr": "Berlin",
+            "de": "Berlin",
+            "en": "Berlin"
+          },
+          "time": ["moonlight", "night"],
+          "season": ["autumn"],
+          "focus": {
+            "x": 0.27,
+            "y": 0.5
+          },
+          "image": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2f/Caspar_David_Friedrich_-_Mann_und_Frau_in_Betrachtung_des_Mondes_%28ca._1824%29.jpg/1920px-Caspar_David_Friedrich_-_Mann_und_Frau_in_Betrachtung_des_Mondes_%28ca._1824%29.jpg",
+            "width": 1920,
+            "height": 1500
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/2/2f/Caspar_David_Friedrich_-_Mann_und_Frau_in_Betrachtung_des_Mondes_%28ca._1824%29.jpg",
+            "width": 5987,
+            "height": 4678
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Caspar_David_Friedrich_-_Mann_und_Frau_in_Betrachtung_des_Mondes_(ca._1824).jpg",
+          "licence": "PD-art-two-auto|1840",
+          "text": {
+            "fr": "Une femme s’appuie sur l’épaule d’un homme ; tous deux, de dos, regardent la lune se lever derrière un grand chêne. Des sapins se perdent dans la brume à droite. C’est l’une des variantes du tableau de Dresde, avec un couple.",
+            "de": "Eine Frau stützt sich auf die Schulter eines Mannes; beide sehen in Rückenansicht den Mond hinter einer großen Eiche aufgehen. Rechts verlieren sich Tannen im Nebel. Es ist eine der Fassungen des Dresdner Bildes, mit einem Paar."
+          }
+        },
+        {
+          "id": "mondaufgang-am-meer",
+          "title": {
+            "de": "Mondaufgang am Meer",
+            "fr": "Lever de lune sur la mer",
+            "en": "Moonrise over the Sea"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1822
+          },
+          "museum": "Alte Nationalgalerie",
+          "city": {
+            "fr": "Berlin",
+            "de": "Berlin",
+            "en": "Berlin"
+          },
+          "time": ["dusk", "moonlight"],
+          "season": ["any"],
+          "focus": {
+            "x": 0.45,
+            "y": 0.48
+          },
+          "image": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/21/Caspar_David_Friedrich_-_Mondaufgang_am_Meer_%281822%29.jpg/1920px-Caspar_David_Friedrich_-_Mondaufgang_am_Meer_%281822%29.jpg",
+            "width": 1920,
+            "height": 1483
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/2/21/Caspar_David_Friedrich_-_Mondaufgang_am_Meer_%281822%29.jpg",
+            "width": 6481,
+            "height": 5005
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Caspar_David_Friedrich_-_Mondaufgang_am_Meer_(1822).jpg",
+          "licence": "PD-Art|PD-old-auto-expired|deathyear=1840",
+          "text": {
+            "fr": "Deux femmes et un homme, assis sur de gros rochers au bord de l’eau, regardent la lune se lever sur la mer. Deux voiliers rentrent vers la côte. Le tableau forme une paire avec « L’Arbre solitaire ».",
+            "de": "Zwei Frauen und ein Mann sitzen auf großen Steinen am Ufer und sehen den Mond über dem Meer aufgehen. Zwei Segelschiffe kehren zur Küste zurück. Das Bild bildet ein Paar mit dem „Einsamen Baum“."
+          }
+        },
+        {
+          "id": "meeresufer-im-mondschein",
+          "title": {
+            "de": "Meeresufer im Mondschein",
+            "fr": "Rivage au clair de lune",
+            "en": "Seashore by Moonlight"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1835,
+            "to": 1836
+          },
+          "museum": "Hamburger Kunsthalle",
+          "city": {
+            "fr": "Hambourg",
+            "de": "Hamburg",
+            "en": "Hamburg"
+          },
+          "time": ["night", "moonlight"],
+          "season": ["any"],
+          "focus": {
+            "x": 0.48,
+            "y": 0.55
+          },
+          "image": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8d/Caspar_David_Friedrich_-_K%C3%BCste_bei_Mondschein_2.jpg/1920px-Caspar_David_Friedrich_-_K%C3%BCste_bei_Mondschein_2.jpg",
+            "width": 1920,
+            "height": 1511
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/8/8d/Caspar_David_Friedrich_-_K%C3%BCste_bei_Mondschein_2.jpg",
+            "width": 4061,
+            "height": 3196
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Caspar_David_Friedrich_-_K%C3%BCste_bei_Mondschein_2.jpg",
+          "licence": "PD-Art|PD-old-100-1923",
+          "text": {
+            "fr": "Une nuit presque noire au bord de la mer : la lune, cachée par les nuages, trace un chemin de lumière sur l’eau. Deux bateaux à voile se découpent dans ce reflet, des pierres affleurent au premier plan. C’est l’une des dernières peintures à l’huile de Friedrich.",
+            "de": "Eine fast schwarze Nacht am Meer: Der von Wolken verdeckte Mond zieht eine Lichtbahn über das Wasser. Zwei Segelboote heben sich gegen den Widerschein ab, im Vordergrund ragen Steine auf. Es ist eines der letzten Ölbilder Friedrichs."
+          }
+        },
+        {
+          "id": "nacht-im-hafen",
+          "title": {
+            "de": "Nacht im Hafen (Schwestern auf dem Söller)",
+            "fr": "Nuit au port (Les Sœurs sur le balcon)",
+            "en": "Night in a Harbour (Sisters on the Balcony)"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1820,
+            "circa": true
+          },
+          "museum": "State Hermitage Museum",
+          "city": {
+            "fr": "Saint-Pétersbourg",
+            "de": "Sankt Petersburg",
+            "en": "Saint Petersburg"
+          },
+          "time": ["night"],
+          "season": ["any"],
+          "focus": {
+            "x": 0.43,
+            "y": 0.66
+          },
+          "image": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/f/f8/Caspar_David_Friedrich_034.jpg",
+            "width": 1020,
+            "height": 1478
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/f/f8/Caspar_David_Friedrich_034.jpg",
+            "width": 1020,
+            "height": 1478
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Caspar_David_Friedrich_034.jpg",
+          "licence": "PD-art|PD-old-100-1923",
+          "text": {
+            "fr": "Deux femmes, de dos, se tiennent sur un balcon au-dessus d’un port, la nuit. Devant elles se dressent les flèches d’une église gothique et les mâts des navires. Une seule étoile brille dans le ciel brun.",
+            "de": "Zwei Frauen stehen nachts in Rückenansicht auf einem Söller über einem Hafen. Vor ihnen ragen die Türme einer gotischen Kirche und die Masten der Schiffe auf. Ein einzelner Stern leuchtet am bräunlichen Himmel."
+          }
+        },
+        {
+          "id": "greifswald-im-mondschein",
+          "title": {
+            "de": "Greifswald im Mondschein",
+            "fr": "Greifswald au clair de lune",
+            "en": "Greifswald in Moonlight"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1816,
+            "to": 1817
+          },
+          "museum": "Nasjonalmuseet",
+          "city": {
+            "fr": "Oslo",
+            "de": "Oslo",
+            "en": "Oslo"
+          },
+          "time": ["night", "moonlight"],
+          "season": ["any"],
+          "focus": {
+            "x": 0.51,
+            "y": 0.5
+          },
+          "image": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/15/Caspar_David_Friedrich_-_Greifswald_in_Moonlight_-_NG.M.00387_-_National_Museum_of_Art%2C_Architecture_and_Design.jpg/1920px-Caspar_David_Friedrich_-_Greifswald_in_Moonlight_-_NG.M.00387_-_National_Museum_of_Art%2C_Architecture_and_Design.jpg",
+            "width": 1920,
+            "height": 1438
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/1/15/Caspar_David_Friedrich_-_Greifswald_in_Moonlight_-_NG.M.00387_-_National_Museum_of_Art%2C_Architecture_and_Design.jpg",
+            "width": 4000,
+            "height": 2995
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Caspar_David_Friedrich_-_Greifswald_in_Moonlight_-_NG.M.00387_-_National_Museum_of_Art,_Architecture_and_Design.jpg",
+          "licence": "Licensed-PD-Art|PD-old-100-expired|cc-by-4.0",
+          "photoCredit": "Photo : Nasjonalmuseet, Oslo (CC BY 4.0)",
+          "text": {
+            "fr": "La silhouette de Greifswald se détache dans une lumière pâle, au-delà d’une baie où sèchent des filets de pêche. Une barque glisse sur l’eau, des voiliers sont amarrés à gauche. Le tableau est aujourd’hui à Oslo.",
+            "de": "Die Silhouette von Greifswald hebt sich in fahlem Licht hinter einer Bucht ab, in der Fischernetze trocknen. Ein Boot gleitet über das Wasser, links liegen Segelboote. Das Bild hängt heute in Oslo."
+          }
+        },
+        {
+          "id": "winterlandschaft-mit-kirche",
+          "title": {
+            "de": "Winterlandschaft mit Kirche",
+            "fr": "Paysage d’hiver avec église",
+            "en": "Winter Landscape with Church"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1811
+          },
+          "museum": "Museum für Kunst und Kulturgeschichte",
+          "city": {
+            "fr": "Dortmund",
+            "de": "Dortmund",
+            "en": "Dortmund"
+          },
+          "time": ["day"],
+          "season": ["winter"],
+          "focus": {
+            "x": 0.58,
+            "y": 0.62
+          },
+          "image": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9f/Caspar_David_Friedrich_-_Winterlandschaft_mit_Kirche_%28Dortmund%29.jpg/1920px-Caspar_David_Friedrich_-_Winterlandschaft_mit_Kirche_%28Dortmund%29.jpg",
+            "width": 1920,
+            "height": 1385
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/9/9f/Caspar_David_Friedrich_-_Winterlandschaft_mit_Kirche_%28Dortmund%29.jpg",
+            "width": 4125,
+            "height": 2975
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Caspar_David_Friedrich_-_Winterlandschaft_mit_Kirche_(Dortmund).jpg",
+          "licence": "PD-art-two-auto|1840",
+          "text": {
+            "fr": "Dans la neige, un homme a laissé ses béquilles pour prier, adossé à un rocher, devant un crucifix entouré de sapins. Derrière lui, la façade d’une église gothique se dessine dans le brouillard. Friedrich en peignit une autre version, aujourd’hui à Londres.",
+            "de": "Im Schnee hat ein Mann seine Krücken liegen lassen und betet, an einen Felsen gelehnt, vor einem Kruzifix zwischen Tannen. Dahinter erscheint im Nebel die Fassade einer gotischen Kirche. Eine zweite Fassung des Bildes hängt heute in London."
+          }
+        },
+        {
+          "id": "nordische-landschaft-fruehling",
+          "title": {
+            "de": "Nordische Landschaft, Frühling",
+            "fr": "Paysage nordique, printemps",
+            "en": "Northern Landscape, Spring"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1825,
+            "circa": true
+          },
+          "museum": "National Gallery of Art",
+          "city": {
+            "fr": "Washington",
+            "de": "Washington",
+            "en": "Washington"
+          },
+          "time": ["day"],
+          "season": ["spring"],
+          "focus": {
+            "x": 0.6,
+            "y": 0.66
+          },
+          "image": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/65/Caspar_David_Friedrich_-_Nordische_Landschaft%2C_Fr%C3%BChling.jpg/1920px-Caspar_David_Friedrich_-_Nordische_Landschaft%2C_Fr%C3%BChling.jpg",
+            "width": 1920,
+            "height": 1382
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/6/65/Caspar_David_Friedrich_-_Nordische_Landschaft%2C_Fr%C3%BChling.jpg",
+            "width": 9655,
+            "height": 6950
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Caspar_David_Friedrich_-_Nordische_Landschaft,_Fr%C3%BChling.jpg",
+          "licence": "PD-art-two-auto|1840",
+          "text": {
+            "fr": "La neige fond par plaques sur une lande vallonnée, sous un ciel bleu-gris très sombre. Deux minuscules personnages se tiennent au bord d’une étendue d’eau encore pâle. Le dégel annonce un printemps du Nord, lent et froid.",
+            "de": "Auf einer hügeligen Heide schmilzt der Schnee in Flecken, unter einem dunklen, blaugrauen Himmel. Zwei winzige Gestalten stehen am Rand einer noch blassen Wasserfläche. Das Tauwetter kündigt einen langsamen, kalten Frühling im Norden an."
+          }
+        },
+        {
+          "id": "eichbaum-im-schnee",
+          "title": {
+            "de": "Eichbaum im Schnee",
+            "fr": "Chêne dans la neige",
+            "en": "Oak Tree in the Snow"
+          },
+          "artist": "Caspar David Friedrich",
+          "year": {
+            "from": 1829
+          },
+          "museum": "Alte Nationalgalerie",
+          "city": {
+            "fr": "Berlin",
+            "de": "Berlin",
+            "en": "Berlin"
+          },
+          "time": ["day"],
+          "season": ["winter"],
+          "focus": {
+            "x": 0.55,
+            "y": 0.4
+          },
+          "image": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3b/Friedrich%2C_Caspar_David_-_Eichbaum_im_Schnee.jpg/1920px-Friedrich%2C_Caspar_David_-_Eichbaum_im_Schnee.jpg",
+            "width": 1920,
+            "height": 2734
+          },
+          "original": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/3/3b/Friedrich%2C_Caspar_David_-_Eichbaum_im_Schnee.jpg",
+            "width": 2809,
+            "height": 4000
+          },
+          "filePage": "https://commons.wikimedia.org/wiki/File:Friedrich,_Caspar_David_-_Eichbaum_im_Schnee.jpg",
+          "licence": "PD-Art|PD-old-100-expired",
+          "text": {
+            "fr": "Un vieux chêne à la cime brisée se dresse seul dans un champ enneigé, quelques feuilles sèches encore accrochées. À ses pieds gît une souche arrachée. Le ciel d’hiver, clair et rosé, laisse voir chaque branche.",
+            "de": "Eine alte Eiche mit abgebrochener Krone steht allein auf einem verschneiten Feld, ein paar trockene Blätter hängen noch daran. An ihrem Fuß liegt ein ausgerissener Stumpf. Der klare, rosige Winterhimmel lässt jeden Ast erkennen."
+          }
+        }
+      ]
+    </script>
+
+    <script>
+      const R = {
+        $: (s) => widget.body.querySelector(s),
+        el(tag, cls, text) {
+          const e = document.createElement(tag);
+          if (cls) e.className = cls;
+          if (text) e.textContent = text;
+          return e;
+        },
+        TIMES: ['dawn', 'morning', 'day', 'dusk', 'night'],
+        SEASONS: ['winter', 'spring', 'summer', 'autumn'],
+
+        // Read defensively, in friedrich.json's shape (an older one too: image a string, timeOfDay, page).
+        read() {
+          let list = [];
+          try {
+            list = JSON.parse(document.getElementById('rw-data').textContent);
+          } catch {
+            list = [];
+          }
+          const tags = (v, from) => (Array.isArray(v) ? v.filter((t) => from.includes(t)) : []);
+          const picture = (v) =>
+            typeof v === 'string'
+              ? { url: v, width: 0, height: 0 }
+              : v && typeof v.url === 'string'
+                ? { url: v.url, width: Number(v.width) || 0, height: Number(v.height) || 0 }
+                : null;
+          const https = (v) => (typeof v === 'string' && /^https:\/\//.test(v) ? v : '');
+          return (Array.isArray(list) ? list : [])
+            .map((p) => p && { ...p, picture: picture(p.image), original: picture(p.original) })
+            .filter((p) => p && p.title && p.picture && /^(https:|data:image\/)/.test(p.picture.url))
+            .map((p) => ({
+              ...p,
+              page: https(p.filePage || p.page),
+              photoCredit: typeof p.photoCredit === 'string' ? p.photoCredit : '',
+              timeOfDay: tags(p.time || p.timeOfDay, R.TIMES),
+              // "any": every season.
+              season: Array.isArray(p.season) && p.season.includes('any') ? R.SEASONS.slice() : tags(p.season, R.SEASONS),
+              focus: {
+                x: Number.isFinite(p.focus && p.focus.x) ? Math.min(1, Math.max(0, p.focus.x)) : 0.5,
+                y: Number.isFinite(p.focus && p.focus.y) ? Math.min(1, Math.max(0, p.focus.y)) : 0.5,
+              },
+            }));
+        },
+
+        // The viewer's moment, by the local clock: the time of day (dawn 5–8, morning 8–12, day 12–17, dusk 17–20,
+        // night 20–5) and the season (the northern one, by month).
+        moment(d = new Date()) {
+          const h = d.getHours();
+          const time = h >= 5 && h < 8 ? 'dawn' : h >= 8 && h < 12 ? 'morning' : h >= 12 && h < 17 ? 'day' : h >= 17 && h < 20 ? 'dusk' : 'night';
+          const m = d.getMonth();
+          const season = m === 11 || m < 2 ? 'winter' : m < 5 ? 'spring' : m < 8 ? 'summer' : 'autumn';
+          // Night after midnight belongs to the evening before: one painting from 20:00 to 5:00.
+          const day = new Date(d.getFullYear(), d.getMonth(), d.getDate() - (time === 'night' && h < 5 ? 1 : 0));
+          const key = day.getFullYear() + '-' + (day.getMonth() + 1) + '-' + day.getDate() + '|' + time;
+          return { time, season, key };
+        },
+        // When the moment's slot ends (the next of 5, 8, 12, 17, 20 o'clock).
+        nextChange(d = new Date()) {
+          const next = [5, 8, 12, 17, 20].map((h) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), h)).find((t) => t > d);
+          return (next || new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 5)) - d;
+        },
+        // A stable choice for the slot: the paintings of its time and season, else its time, else its season, else
+        // all; one of them by a hash of the date and slot, so a reload shows the same.
+        pick(m) {
+          const all = R.paintings;
+          const both = all.filter((p) => p.timeOfDay.includes(m.time) && p.season.includes(m.season));
+          const time = all.filter((p) => p.timeOfDay.includes(m.time));
+          const season = all.filter((p) => p.season.includes(m.season));
+          const pool = both.length ? both : time.length ? time : season.length ? season : all;
+          if (!pool.length) return null;
+          let h = 2166136261;
+          for (const c of m.key) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+          return pool[(h >>> 0) % pool.length];
+        },
+
+        lang() {
+          const l = String(widget.lang || 'fr').slice(0, 2);
+          return l === 'de' ? 'de' : l === 'en' ? 'en' : 'fr';
+        },
+        title: (p) => p.title[R.lang()] || p.title.fr || p.title.de || p.title.en || '',
+        // Its year, in words of the language: { from, to?, circa? } ("vers 1817", "um 1817", "c. 1817"; a span 1810–1811);
+        // an older string as it is.
+        year(p, lang = R.lang()) {
+          const y = p.year;
+          if (y && typeof y === 'object' && Number.isFinite(y.from)) {
+            const span = y.from + (Number.isFinite(y.to) && y.to !== y.from ? '–' + y.to : '');
+            return y.circa ? { fr: 'vers ', de: 'um ', en: 'c. ' }[lang] + span : span;
+          }
+          return typeof y === 'string' || typeof y === 'number' ? String(y) : '';
+        },
+        // Its city in the language ({ fr, de, en }), an older string as it is.
+        city(p, lang = R.lang()) {
+          const c = p.city;
+          return c && typeof c === 'object' ? c[lang] || c.fr || c.de || c.en || '' : typeof c === 'string' ? c : '';
+        },
+        place: (p, lang) => [p.museum, R.city(p, lang)].filter(Boolean).join(', '),
+        meta: (p) => [R.year(p), R.place(p), p.photoCredit].filter(Boolean).join(' · '),
+        // The painting is public domain (Friedrich died in 1840); a photograph with a licence of its own says so too.
+        // `compact`: for a narrow window, the museum without its city and no "via Wikimedia Commons" (its link says it);
+        // the licence and a photograph's own credit always.
+        credit(p, lang, compact = false) {
+          const free = lang === 'de' ? 'Gemeinfrei' : lang === 'en' ? 'Public domain' : 'Domaine public';
+          return [compact ? p.museum : R.place(p, lang), compact ? free : free + ', via Wikimedia Commons', p.photoCredit].filter(Boolean).join(' · ');
+        },
+
+        // Framed on its focus point (its real width and height): the picture covers the window, placed so its focus is
+        // as near the middle as the edges allow; the drift grows from there.
+        frame() {
+          const p = R.shown;
+          const img = R.$('.rw-view img');
+          if (!p) return;
+          const box = R.$('.rw').getBoundingClientRect();
+          const W = p.picture.width || img.naturalWidth;
+          const H = p.picture.height || img.naturalHeight;
+          if (!W || !H || !box.width || !box.height) {
+            const at = Math.round(p.focus.x * 100) + '% ' + Math.round(p.focus.y * 100) + '%';
+            img.style.objectPosition = at;
+            img.style.transformOrigin = at;
+            return;
+          }
+          const scale = Math.max(box.width / W, box.height / H);
+          const w = W * scale;
+          const h = H * scale;
+          const clamp = (v, lo) => Math.min(0, Math.max(lo, v));
+          const x = clamp(box.width / 2 - p.focus.x * w, box.width - w);
+          const y = clamp(box.height / 2 - p.focus.y * h, box.height - h);
+          img.style.objectPosition = x.toFixed(1) + 'px ' + y.toFixed(1) + 'px';
+          img.style.transformOrigin = (x + p.focus.x * w).toFixed(1) + 'px ' + (y + p.focus.y * h).toFixed(1) + 'px';
+        },
+
+        draw(p, announce) {
+          R.shown = p;
+          R.$('.rw-empty').hidden = !!p;
+          if (!p) return;
+          const img = R.$('.rw-view img');
+          const title = R.title(p);
+          if (p.picture.width && p.picture.height) {
+            img.width = p.picture.width;
+            img.height = p.picture.height;
+          }
+          R.frame();
+          if (img.getAttribute('src') !== p.picture.url) {
+            img.classList.remove('ready', 'drift');
+            img.onload = () => {
+              img.classList.add('ready');
+              void img.offsetWidth;
+              img.classList.add('drift');
+            };
+            img.src = p.picture.url;
+          }
+          img.alt = title + ', ' + (p.artist || 'Caspar David Friedrich') + ', ' + R.year(p);
+          R.$('.rw-view').setAttribute('aria-label', 'Agrandir : ' + title);
+          R.$('.rw-title').textContent = title;
+          R.$('.rw-meta').textContent = R.meta(p);
+          R.$('.rw-info').setAttribute('aria-label', 'À propos de ' + title);
+          // The few lines about it, in German or French (fr unless the page is German).
+          const panel = R.$('.rw-panel');
+          const lang = R.lang() === 'de' ? 'de' : 'fr';
+          panel.lang = lang;
+          panel.setAttribute('aria-label', title);
+          // Its title in the panel's language too (an English page: the title bar's caption in English, the lines in French).
+          panel.querySelector('h2').textContent = p.title[lang] || title;
+          panel.querySelector('.rw-meta').textContent =
+            (p.artist || 'Caspar David Friedrich') + ' · ' + [R.year(p, lang), R.place(p, lang)].filter(Boolean).join(' · ');
+          R.fill({ size: R.baseSize(), city: true, sentences: Infinity });
+          R.fit();
+          if (announce) R.$('.rw-said').textContent = title + ', ' + R.meta(p) + '.';
+        },
+        // The moment's painting, drawn again only when the slot changed.
+        update(announce) {
+          const m = R.moment();
+          if (m.key === R.slot) return;
+          R.slot = m.key;
+          R.draw(R.pick(m), announce && R.shown !== undefined);
+        },
+        // One timer, while it can be seen: to the slot's end. Hidden, none; seen again, checked at once.
+        clock() {
+          clearTimeout(R.timer);
+          if (document.visibilityState !== 'visible') return;
+          R.timer = setTimeout(() => {
+            R.update(true);
+            R.clock();
+          }, R.nextChange() + 1000);
+        },
+
+        // Large, in the page's window: the 1920px picture, the original for its zoom, and the credit.
+        open() {
+          const p = R.shown;
+          if (!p || !/^https:\/\//.test(p.picture.url)) return;
+          const big = p.original && /^https:\/\//.test(p.original.url) ? p.original : null;
+          widget.openPhoto({
+            src: p.picture.url,
+            ...(big ? { zoom: big.url } : {}),
+            ...((big || p.picture).width ? { width: (big || p.picture).width, height: (big || p.picture).height } : {}),
+            alt: R.$('.rw-view img').alt,
+            title: R.title(p),
+            credit: {
+              name: R.title(p),
+              creator: p.artist || 'Caspar David Friedrich',
+              creditText: R.place(p, 'en'),
+              copyrightNotice: ['Public domain, via Wikimedia Commons', p.photoCredit].filter(Boolean).join(' · '),
+              ...(p.page ? { url: p.page } : {}),
+            },
+          });
+        },
+        // The panel's text: its paragraphs, each a list of whole sentences.
+        paragraphs(p, lang) {
+          const text = (p.text && (p.text[lang] || p.text.fr || p.text.de)) || '';
+          return text
+            .split(/\n\s*\n/)
+            .map((t) => t.trim())
+            .filter(Boolean)
+            .map((t) => t.split(/(?<=[.!?…»])\s+(?=[«"„A-ZÀ-ÖØ-ÞŒ])/));
+        },
+        // Its text size: 14px in a column, 17px maximized.
+        baseSize: () => (document.documentElement.classList.contains('uwa-full-size') ? 17 : 14),
+        // The panel drawn at a size, its meta line with or without the city, its credit full or compact, its first
+        // `sentences` sentences (the rest left to the Commons link).
+        fill({ size, city, compact = false, sentences }) {
+          const p = R.shown;
+          const panel = R.$('.rw-panel');
+          if (!p) return;
+          const lang = panel.lang === 'de' ? 'de' : 'fr';
+          panel.style.fontSize = size + 'px';
+          panel.classList.toggle('tight', compact);
+          // Compact: the painter goes too (the widget is his).
+          panel.querySelector('.rw-meta').textContent = [
+            compact ? '' : p.artist || 'Caspar David Friedrich',
+            R.year(p, lang),
+            city ? R.place(p, lang) : p.museum,
+          ]
+            .filter(Boolean)
+            .join(' · ');
+          let left = sentences;
+          const shown = [];
+          for (const para of R.paragraphs(p, lang)) {
+            if (left <= 0) break;
+            shown.push(para.slice(0, left).join(' '));
+            left -= para.length;
+          }
+          const total = R.paragraphs(p, lang).reduce((n, para) => n + para.length, 0);
+          panel.querySelector('.rw-text').replaceChildren(...shown.map((t) => R.el('p', '', t)));
+          const credit = panel.querySelector('.rw-credit');
+          credit.replaceChildren(R.credit(p, lang, compact) + (p.page ? '. ' : '.'));
+          if (p.page) {
+            const more = sentences < total;
+            const a = R.el(
+              'a',
+              'ext-link',
+              more
+                ? lang === 'de'
+                  ? 'Weiter auf Wikimedia Commons ↗'
+                  : 'Lire sur Wikimedia Commons ↗'
+                : lang === 'de'
+                  ? 'Auf Wikimedia Commons'
+                  : 'Sur Wikimedia Commons',
+            );
+            a.href = p.page;
+            credit.append(a);
+          }
+        },
+        // Fitted in the window, measured: the text a half pixel smaller at a time down to 12px, then the meta line without
+        // its city, then the meta and credit compact, then one sentence fewer at a time; the title and the credit always.
+        fit() {
+          const panel = R.$('.rw-panel');
+          if (!R.shown || panel.hidden) return;
+          const fits = () => panel.scrollHeight <= panel.clientHeight + 0.5;
+          const total = R.paragraphs(R.shown, panel.lang === 'de' ? 'de' : 'fr').reduce((n, para) => n + para.length, 0);
+          for (let size = R.baseSize(); size >= 12; size -= 0.5) {
+            R.fill({ size, city: true, sentences: total });
+            if (fits()) return;
+          }
+          R.fill({ size: 12, city: false, sentences: total });
+          if (fits()) return;
+          for (let k = total; k >= 0; k--) {
+            R.fill({ size: 12, city: false, compact: true, sentences: k });
+            if (fits()) return;
+          }
+        },
+        info(show) {
+          const panel = R.$('.rw-panel');
+          panel.hidden = !show;
+          R.$('.rw').classList.toggle('reading', show);
+          if (show) R.fit();
+          R.$('.rw-info').setAttribute('aria-expanded', String(show));
+          (show ? panel.querySelector('.rw-close') : R.$('.rw-info')).focus();
+        },
+      };
+
+      widget.addEventListener('load', () => {
+        R.paintings = R.read();
+        R.$('.rw-view').addEventListener('click', R.open);
+        R.$('.rw-info').addEventListener('click', () => R.info(R.$('.rw-panel').hidden));
+        R.$('.rw-close').addEventListener('click', () => R.info(false));
+        R.$('.rw').addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && !R.$('.rw-panel').hidden) {
+            e.preventDefault();
+            R.info(false);
+          }
+        });
+        R.$('.rw-panel').addEventListener('click', (e) => {
+          const a = e.target.closest('a');
+          if (a) (e.preventDefault(), widget.openURL(a.href));
+        });
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') R.update(true);
+          R.clock();
+        });
+        // The window's size changes the framing (a column's width, maximized).
+        new ResizeObserver(() => {
+          R.frame();
+          R.fit();
+        }).observe(R.$('.rw'));
+        R.update(false);
+        R.clock();
+      });
+      widget.addEventListener('refresh', () => R.update(true));
+    </script>
+  </body>
+</html>

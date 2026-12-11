@@ -1,0 +1,436 @@
+<!doctype html>
+<!--
+  Timezone Meeting Planner, ported from Simon Willison's tool: https://tools.simonwillison.net/timezones
+  (https://github.com/simonw/tools/blob/main/timezones.html, Apache License 2.0, © Simon Willison).
+  Ported to SWA 1.0 faithfully: the two timezone fields with every zone the browser knows, the
+  table of 48 hours from the current one (UTC, then each place's local time), its headers named
+  after each zone's city, nothing drawn until both fields hold a known zone. What SWA asked to
+  change:
+  - the two zones are a hidden setting (`zones`, "Zone/One,Zone/Two" as the original's address
+    hash), not the address, which a widget doesn't own;
+  - fields labelled with <label>, the table scrolling in a named region (keyboard and readers).
+  And changes of ours, to make it a widget on a start page:
+  - compact: the host's fonts, fields and table text, the labels at the text's size, cells
+    tighter; its label colour (#4a5568) kept, lighter in the dark;
+  - on the page, the next 6 hours, and "All 48 hours" under them with the maximize corners:
+    maximized, the original's page, the zones kept in view above the whole table; where the
+    widget can't be maximized, the link shows the 48 hours in place, "Fewer hours" to return;
+  - the table drawn as soon as a field holds a known zone, picked or typed (the user: "inputs are
+    a bit funky, you have to quit the select for the view to update": the original waited for
+    `change`, which Firefox fires on leaving the field);
+  - an icon by each place's time hinting at typical hours: 💼 office hours (9:00 to 17:59 on
+    weekdays), 🌑 sleep (23:00 to 06:59), in words too for readers and as a tooltip, a key
+    under the zones maximized (the user: "can we add icons that hint at typical office hours,
+    sleep hours"; then, after 🌃 (night with stars) and 🏢 (office building) were tried: "the new icons are not better, why
+    not a full moon ?", then "the opposite, a dark moon": 🌑 for sleep, 💼 kept for office hours), and the rows coloured by how well they suit both: green, both in office
+    hours; grey, someone asleep; the others neutral; in words too (the user: "and then highlight
+    the best times with different colors", then "yellow color looks like warning, put it
+    neutral. then grey the one that are not great"); the key's hours with am and pm ("9 to 6
+    should specify am, pm");
+  - the hours shown on the page are a setting, Hours (6 at first), set by the widget's corner
+    grip too (the user: "I should be able to grow the widget vertically");
+  - its title the original's, Timezone Meeting Planner (the user: "the widget name is Timezone
+    Meeting Planner no ?");
+  - the table follows the clock: redrawn as the hour turns and on a refresh (the original drew
+    it once, as the page opened or a zone changed).
+-->
+<html lang="en">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>Timezone Meeting Planner</title>
+    <meta name="description" content="Two places' local times side by side over the next 48 hours, to plan a meeting. Simon Willison's tool, as a widget." />
+    <meta name="author" content="Simon Willison, ported by Startside" />
+    <meta name="category" content="From the lab" />
+    <meta name="version" content="1.0" />
+    <meta name="apiVersion" content="1.0" />
+    <meta name="maximizeWidth" content="900" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6.5' fill='%23fff' stroke='%234a5568' stroke-width='1.5'/%3E%3Cpath d='M8 4v4l3 2' fill='none' stroke='%234a5568' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
+    <style>
+      /* The host's fonts and fields; the layout and the label colour are the original's. */
+      /* Positioned: the corner grip sits at its bottom right, the widget's own corner. */
+      .tz {
+        position: relative;
+        padding: 6px 8px;
+      }
+      .tz .timezone-selectors {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      .tz .timezone-label {
+        display: block;
+        color: light-dark(#4a5568, #a9b4c4);
+        font-weight: bold;
+        margin-bottom: 2px;
+      }
+      .tz .timezone-input {
+        width: 100%;
+        box-sizing: border-box;
+      }
+      .tz .table-box {
+        overflow-x: auto;
+      }
+      .tz .comparison-table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      .tz .comparison-table th {
+        text-align: left;
+        padding: 2px 6px;
+        background: light-dark(#f0f0f0, #2a2c30);
+        border: 1px solid light-dark(#ddd, #3a3d42);
+      }
+      .tz .comparison-table td {
+        padding: 2px 6px;
+        border: 1px solid light-dark(#ddd, #3a3d42);
+        white-space: nowrap;
+      }
+      .tz .comparison-table tbody tr:nth-child(even) {
+        background: light-dark(#f8f8f8, #232529);
+      }
+      /* The way to all 48 hours: under the table, where the rest of it was; how many, and the maximize corners. */
+      .tz .more {
+        text-align: center;
+        margin-top: 4px;
+      }
+      .tz .all {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 2px 6px;
+        border: 0;
+        border-radius: 3px;
+        background: none;
+        color: var(--link, #1e5bb8);
+      }
+      .tz .all:hover {
+        text-decoration: underline;
+        background: var(--hover, light-dark(#eef2f7, #2a2f36));
+      }
+      .tz .all svg {
+        width: 12px;
+        height: 12px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.5;
+      }
+      .tz .table-box:focus-visible,
+      .tz .all:focus-visible {
+        outline: 2px solid var(--link, light-dark(#1e5bb8, #8ab4f8));
+        outline-offset: 2px;
+      }
+      /* The best times green, the poor ones grey (someone asleep), the rest neutral: the text on them at 4.5:1. */
+      .tz .comparison-table tbody tr.best {
+        background: light-dark(#d9f2df, #1f4429);
+      }
+      .tz .comparison-table tbody tr.asleep {
+        background: light-dark(#ececec, #1a1b1e);
+        color: light-dark(#666, #8f969e);
+      }
+      .tz .swatch {
+        display: inline-block;
+        width: 0.9em;
+        height: 0.9em;
+        vertical-align: -0.1em;
+        border: 1px solid light-dark(#bbb, #555);
+      }
+      .tz .swatch.best {
+        background: light-dark(#d9f2df, #1f4429);
+      }
+      .tz .swatch.asleep {
+        background: light-dark(#ececec, #1a1b1e);
+      }
+      .tz .hint {
+        display: inline-block;
+        width: 1.4em;
+        font-size: 0.9em;
+      }
+      /* The dark moon kept visible on a dark page: a faint light rim around it. */
+      :root[data-color-scheme='dark'] .tz .hint.sleep,
+      :root[data-color-scheme='dark'] .tz .legend .moon {
+        filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.85));
+      }
+      .tz .legend {
+        margin: 0 0 8px;
+        color: var(--muted, light-dark(#5f6b7a, #a9b4c4));
+      }
+      .tz .visually-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      .tz:not(.full) .legend {
+        display: none;
+      }
+      .tz [hidden] {
+        display: none;
+      }
+
+      /* Maximized: the original's page, the zones kept in view above the whole table. */
+      .tz.full {
+        padding: 12px 16px;
+      }
+      .tz.full .timezone-selectors {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        gap: 20px;
+        padding: 4px 0 12px;
+        margin-bottom: 8px;
+        background: var(--widget-bg, Canvas);
+      }
+      .tz.full .timezone-label {
+        font-size: 1.2em;
+      }
+      .tz.full .comparison-table th,
+      .tz.full .comparison-table td {
+        padding: 6px 10px;
+      }
+      .tz.full .more {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <input type="hidden" name="zones" value="" />
+      <label>Hours <input type="range" name="count" min="1" max="48" step="1" value="6" /></label>
+    </form>
+    <div class="tz">
+      <div class="timezone-selectors">
+        <div>
+          <label class="timezone-label" for="timezone1">First Timezone</label>
+          <input type="text" id="timezone1" class="timezone-input" list="timezone-list" placeholder="Select timezone..." autocomplete="off" />
+        </div>
+        <div>
+          <label class="timezone-label" for="timezone2">Second Timezone</label>
+          <input type="text" id="timezone2" class="timezone-input" list="timezone-list" placeholder="Select timezone..." autocomplete="off" />
+        </div>
+      </div>
+
+      <datalist id="timezone-list"></datalist>
+
+      <p class="legend" aria-hidden="true">
+        💼 office hours (weekdays, 9 am to 6 pm) · <span class="moon">🌑</span> sleep hours (11 pm to 7 am) · <span class="swatch best"></span> best: both in
+        office hours · <span class="swatch asleep"></span> someone asleep
+      </p>
+      <div class="table-box" tabindex="0" role="region" aria-label="Times compared">
+        <table class="comparison-table">
+          <thead>
+            <tr>
+              <th>UTC-time</th>
+              <th class="tz1-header">First Location</th>
+              <th class="tz2-header">Second Location</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="more">
+        <button type="button" class="all" hidden>
+          <span class="label">All 48 hours</span>
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 4V1h3M11 4V1H8M1 8v3h3M11 8v3H8" /></svg>
+        </button>
+      </div>
+    </div>
+    <script>
+      const Tz = {
+        HOURS: 48,
+        timezones: Intl.supportedValuesOf('timeZone'),
+        expanded: false,
+        tick: 0,
+
+        el(selector) {
+          return widget.body.querySelector(selector);
+        },
+
+        // The two zones, kept as the original kept them in its address: "Zone/One,Zone/Two". Read defensively.
+        read() {
+          const [tz1, tz2] = String(widget.settings.get('zones') || '')
+            .split(',')
+            .map((s) => {
+              try {
+                return decodeURIComponent(s);
+              } catch {
+                return '';
+              }
+            });
+          if (Tz.timezones.includes(tz1) && Tz.timezones.includes(tz2)) {
+            Tz.el('#timezone1').value = tz1;
+            Tz.el('#timezone2').value = tz2;
+          }
+        },
+        save(tz1, tz2) {
+          widget.settings.set('zones', `${encodeURIComponent(tz1)},${encodeURIComponent(tz2)}`);
+        },
+
+        // Typical hours, as a hint: office hours 9:00 to 17:59 on weekdays, sleep 23:00 to 06:59 every day, in the place's
+        // own time. Each icon says what it means in words too (a tooltip, and for readers), never by the icon alone.
+        HINTS: { office: ['💼', 'office hours'], sleep: ['🌑', 'sleep hours'] },
+        hintOf(date, timezone) {
+          const parts = new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', weekday: 'short', timeZone: timezone }).formatToParts(date);
+          const hour = Number(parts.find((x) => x.type === 'hour')?.value);
+          const day = parts.find((x) => x.type === 'weekday')?.value;
+          if (hour >= 23 || hour < 7) return 'sleep';
+          if (hour >= 9 && hour < 18 && day !== 'Sat' && day !== 'Sun') return 'office';
+          return null;
+        },
+        timeCell(date, timezone) {
+          const cell = document.createElement('td');
+          const hint = cell.appendChild(document.createElement('span'));
+          hint.className = 'hint';
+          const kind = Tz.hintOf(date, timezone);
+          if (kind) {
+            const [icon, words] = Tz.HINTS[kind];
+            hint.title = words;
+            hint.classList.add(kind);
+            hint.append(icon);
+            const text = hint.appendChild(document.createElement('span'));
+            text.className = 'visually-hidden';
+            text.textContent = `, ${words}`;
+          }
+          cell.append(Tz.formatTime(date, timezone));
+          // The words after the time for readers: the icon itself is hidden from them.
+          if (kind) cell.append(hint.lastChild);
+          hint.setAttribute('aria-hidden', 'true');
+          return cell;
+        },
+
+        formatTime(date, timezone) {
+          return new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: 'numeric', hour12: true, timeZone: timezone, weekday: 'short' }).format(date);
+        },
+
+        updateComparison() {
+          const tz1 = Tz.el('#timezone1').value;
+          const tz2 = Tz.el('#timezone2').value;
+          if (!Tz.timezones.includes(tz1) || !Tz.timezones.includes(tz2)) return;
+          Tz.el('.tz1-header').textContent = tz1.split('/').pop().replace(/_/g, ' ');
+          Tz.el('.tz2-header').textContent = tz2.split('/').pop().replace(/_/g, ' ');
+          Tz.save(tz1, tz2);
+
+          // 48 hourly comparisons, from the current hour.
+          const now = new Date();
+          now.setMinutes(0, 0, 0);
+          const rows = [];
+          for (let i = 0; i < Tz.HOURS; i++) {
+            const row = document.createElement('tr');
+            row.appendChild(document.createElement('td')).textContent = now.toISOString().replace('T', ' at ').slice(0, -5);
+            row.append(Tz.timeCell(now, tz1), Tz.timeCell(now, tz2));
+            // The best times green (both places in office hours), the poor ones grey (someone asleep), the rest as they
+            // were. Said in words too, never by colour alone.
+            const [k1, k2] = [Tz.hintOf(now, tz1), Tz.hintOf(now, tz2)];
+            const fit = k1 === 'office' && k2 === 'office' ? 'best' : k1 === 'sleep' || k2 === 'sleep' ? 'asleep' : null;
+            if (fit) {
+              const words = fit === 'best' ? 'best time: both in office hours' : 'someone asleep';
+              row.classList.add(fit);
+              row.title = words[0].toUpperCase() + words.slice(1);
+              const said = row.firstChild.appendChild(document.createElement('span'));
+              said.className = 'visually-hidden';
+              said.textContent = `, ${words}`;
+            }
+            rows.push(row);
+            now.setHours(now.getHours() + 1);
+          }
+          Tz.rows = rows;
+          Tz.showRows();
+          Tz.nextHour();
+        },
+
+        rows: [],
+        // Maximized or expanded: every row; on the page, the next few and the link to the rest.
+        showRows() {
+          const full = widget.fullSize === true;
+          Tz.el('.tz').classList.toggle('full', full);
+          // Only the rows shown are in the table (the corner grip counts what's there); the others wait in Tz.rows.
+          const rows = Tz.rows;
+          const all = full || Tz.expanded || Tz.growing;
+          const shown = Tz.shown();
+          Tz.el('tbody').replaceChildren(...(all ? rows : rows.slice(0, shown)));
+          const button = Tz.el('.all');
+          button.hidden = full || rows.length <= shown;
+          const maximizes = widget.canFullSize;
+          button.querySelector('.label').textContent = Tz.expanded ? 'Fewer hours' : `All ${rows.length} hours`;
+          button.querySelector('svg').style.display = maximizes && !Tz.expanded ? '' : 'none';
+          button.title = maximizes ? 'Opens the widget maximized: the zones above the whole table' : '';
+        },
+        // On the page, the next hours only (the Hours setting, 6 at first; the corner grip sets it); the rest maximized.
+        shown() {
+          const n = Math.round(Number(widget.settings.get('count')));
+          return Number.isFinite(n) ? Math.min(Math.max(n, 1), Tz.HOURS) : 6;
+        },
+        // The widget's corner grip: dragged, every row is there to show; let go, the rows inside are the new count.
+        grip() {
+          // The widget's own corner: its box the whole widget, the link under the table counted as what's below the rows.
+          widget.countGrip(Tz.el('.tz'), 'tbody tr', {
+            setting: 'count',
+            onStart: () => {
+              Tz.growing = true;
+              Tz.showRows();
+            },
+            onDone: (n) => {
+              Tz.growing = false;
+              const count = Math.min(Math.max(Math.round(Number(n)) || 1, 1), Tz.HOURS);
+              widget.settings.set('count', count);
+              Tz.showRows();
+            },
+          });
+        },
+        toggleAll() {
+          if (!Tz.expanded && widget.canFullSize) return widget.openFull();
+          Tz.expanded = !Tz.expanded;
+          Tz.showRows();
+        },
+
+        // Redrawn as the hour turns, so the first row is always the current hour.
+        nextHour() {
+          clearTimeout(Tz.tick);
+          if (!Tz.rows.length) return;
+          const now = Date.now();
+          Tz.tick = setTimeout(Tz.updateComparison, 3_600_000 - (now % 3_600_000) + 1000);
+        },
+      };
+
+      widget.addEventListener('load', () => {
+        const list = Tz.el('#timezone-list');
+        list.replaceChildren(
+          ...Tz.timezones.map((tz) => {
+            const option = document.createElement('option');
+            option.value = tz;
+            return option;
+          }),
+        );
+        // As soon as a field holds a known zone (picked in the list or typed), not only when it loses the focus: the
+        // original listened for `change` alone, which Firefox fires on leaving the field.
+        for (const id of ['#timezone1', '#timezone2']) {
+          Tz.el(id).addEventListener('input', Tz.updateComparison);
+          Tz.el(id).addEventListener('change', Tz.updateComparison);
+        }
+        Tz.el('.all').addEventListener('click', Tz.toggleAll);
+        Tz.grip();
+        Tz.read();
+        Tz.updateComparison();
+        Tz.showRows();
+      });
+      widget.addEventListener('refresh', () => {
+        Tz.read();
+        Tz.updateComparison();
+      });
+      // Maximized or back: the focus, on what's gone, goes to the table, or back to the link.
+      widget.addEventListener('fullsize', () => {
+        const was = document.activeElement;
+        Tz.showRows();
+        if (!was || was === document.body || was.closest('[hidden]')) {
+          const button = Tz.el('.all');
+          (widget.fullSize || button.hidden ? Tz.el('.table-box') : button).focus();
+        }
+      });
+    </script>
+  </body>
+</html>

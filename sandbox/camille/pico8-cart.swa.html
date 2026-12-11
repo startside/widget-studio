@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>PICO-8 Cart</title>
+    <!-- Camille, December 2, 2026: a prototype for francois. A cart from Lexaloffle's BBS, played in its own player
+         (lexaloffle.com/bbs/widget.php?pid=…), edge to edge. The setting takes the cart's id, its address, or the
+         whole <iframe> code the BBS gives. -->
+    <meta name="author" content="Camille" />
+    <meta name="description" content="A PICO-8 cart from Lexaloffle's BBS, to play in a corner of the page." />
+    <meta name="version" content="0.1" />
+    <meta name="category" content="Games" />
+    <meta name="apiVersion" content="1.0" />
+    <meta name="debugMode" content="false" />
+    <meta name="background" content="#000000" />
+    <meta name="backgroundDark" content="#000000" />
+    <!-- Drawn to its edges: the widget is the console's screen. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <style>
+      .p8 {
+        position: relative;
+        /* The BBS player's own shape (621 × 513), so the widget keeps one height. */
+        aspect-ratio: 621 / 513;
+        background: #000;
+        color: #c2c3c7;
+        font: 14px/1.4 system-ui, sans-serif;
+      }
+      .p8 iframe {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        border: 0;
+      }
+      .p8 .p8-empty {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        padding: 16px;
+        text-align: center;
+      }
+      .p8 [hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <label>Cart <input type="text" name="cart" value="" /></label>
+    </form>
+    <div class="p8">
+      <p class="p8-empty" hidden>Paste a cart's id, its address or the BBS's &lt;iframe&gt; code in this widget's settings.</p>
+    </div>
+    <script>
+      const P8 = {
+        // The cart's id from what was pasted: "pid=prism_xyz", a widget.php or a BBS address, or the id alone.
+        pid(text) {
+          const s = String(text || '').trim();
+          const m = /[?&](?:pid|tid)=([A-Za-z0-9_-]+)/.exec(s);
+          if (m) return m[1];
+          return /^[A-Za-z0-9_-]+$/.test(s) ? s : '';
+        },
+        draw() {
+          const box = widget.body.querySelector('.p8');
+          const pid = P8.pid(widget.settings.get('cart'));
+          box.querySelector('iframe')?.remove();
+          box.querySelector('.p8-empty').hidden = Boolean(pid);
+          if (!pid) return;
+          const frame = document.createElement('iframe');
+          frame.src = 'https://www.lexaloffle.com/bbs/widget.php?pid=' + encodeURIComponent(pid);
+          frame.title = 'PICO-8 cart ' + pid;
+          frame.allow = 'fullscreen; autoplay; gamepad';
+          frame.allowFullscreen = true;
+          box.prepend(frame);
+          widget.setTitle('<a href="https://www.lexaloffle.com/bbs/?pid=' + encodeURIComponent(pid) + '">PICO-8 · ' + pid + '</a>');
+        },
+      };
+      widget.addEventListener('load', () => P8.draw());
+    </script>
+  </body>
+</html>

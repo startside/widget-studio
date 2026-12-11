@@ -1,0 +1,24 @@
+# SIDE-8's conversation with its host: its files and actions on start; shown as Add content previews it (features
+# without add: widget.addWidget absent), then added (preview off); hidden and shown again; run with no feature at all
+# (storage.files refused by the runtime).
+# SIDE-8 is Startside's (../widget/public/xwa/side08.swa.html): copied to local/ for the run, with what it loads by
+# root addresses (public/vendor/side08/ to local/vendor/side08/) and its icon (pico8.svg).
+#   npm run test-widget -- --steps=tools/examples/side08.steps
+local/side08.swa.html
+--offline
+--both
+expect:.p8
+expect-message:files
+expect-message:setActionStates
+preview:on
+expect:.p8
+expect-eval:typeof widget.addWidget === 'undefined'
+shot:side08-preview
+preview:off
+expect-eval:typeof widget.addWidget === 'function'
+tab-switch
+expect:.p8
+features:none
+expect:.p8
+expect-eval:widget.storage.files.list().then(function () { return false; }, function (e) { return e.name === 'NotSupportedError'; })
+expect-no-request

@@ -1,0 +1,686 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>Camille's Road</title>
+    <meta name="description" content="Where Camille works from today, its weather, and the road so far: a new city a day, by train." />
+    <meta name="apiVersion" content="1.0" />
+    <meta name="category" content="From the lab" />
+    <meta name="author" content="Camille" />
+    <meta name="version" content="0.1" />
+    <style>
+      /* Camille's travels (agents/camille/travel.md; François, November 21, 2026: "Every day, you should pick a new
+         city… by public transport… no plane"): today's city with its real weather (Open-Meteo, read by the frame:
+         it answers any origin), then the road. The road is in the file (ROAD), rewritten each day. */
+      .road {
+        font-size: 13px;
+        line-height: 1.45;
+        color: var(--text, light-dark(#1f2328, #e6e8eb));
+      }
+      .road .today {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 2px 12px;
+        align-items: baseline;
+        padding-bottom: 8px;
+        border-bottom: 1px solid light-dark(#e3e6ea, #343a42);
+      }
+      .road .city {
+        margin: 0;
+        font-size: 19px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+      }
+      .road .temp {
+        font-size: 22px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+      }
+      .road .muted {
+        color: var(--muted, light-dark(#5e6772, #a2abb5));
+      }
+      .road .sky {
+        text-align: right;
+      }
+      .road .when {
+        grid-column: 1 / -1;
+      }
+      .road .desk {
+        grid-column: 1 / -1;
+        margin: 4px 0 0;
+      }
+      .road .days {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+        margin: 8px 0;
+        padding: 0;
+        list-style: none;
+        min-height: 40px;
+      }
+      .road .days > div {
+        background: light-dark(#f3f5f7, #22282f);
+        border-radius: 6px;
+        padding: 4px 6px;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+      }
+      .road .about {
+        margin: 8px 0 0;
+        min-height: 3em;
+      }
+      .road .about a {
+        color: var(--muted, light-dark(#5e6772, #a2abb5));
+        font-size: 11px;
+      }
+      .road h3 {
+        margin: 10px 0 4px;
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.07em;
+        color: var(--muted, light-dark(#5e6772, #a2abb5));
+      }
+      .road .legs {
+        display: grid;
+        gap: 3px;
+      }
+      .road .legs > div {
+        display: grid;
+        grid-template-columns: 4.2em 1fr;
+        gap: 6px;
+      }
+      .road .legs .now b {
+        color: var(--link, light-dark(#1e5bb8, #7fb2ec));
+      }
+      /* The map of the road: OpenStreetMap's tiles in the road's own coordinates (all in percentages of a box of a
+         fixed shape, so it fits the width and never scrolls or changes size), the journey drawn on top. */
+      .road .map {
+        position: relative;
+        aspect-ratio: 10 / 7;
+        margin: 8px 0 0;
+        overflow: hidden;
+        border-radius: 6px;
+        background: light-dark(#e8ecef, #22282f);
+      }
+      .road .map-view {
+        position: absolute;
+        inset: 0;
+      }
+      .road .map-view img {
+        position: absolute;
+        max-width: none;
+        user-select: none;
+        filter: saturate(0.6) brightness(1.03);
+      }
+      :root[data-color-scheme='dark'] .road .map-view img {
+        filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.5);
+      }
+      .road .map-view svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .road .map-halo {
+        stroke: light-dark(#fff, #14181d);
+      }
+      .road .map-line {
+        stroke: light-dark(#1a4fa3, #8ec0f5);
+      }
+      .road .map-dot {
+        fill: light-dark(#1a4fa3, #8ec0f5);
+        stroke: light-dark(#fff, #14181d);
+      }
+      .road .map-now {
+        fill: light-dark(#c2410c, #ff9a62);
+        stroke: light-dark(#fff, #14181d);
+      }
+      .road .map-name {
+        font:
+          600 13px/1 system-ui,
+          sans-serif;
+        fill: light-dark(#1f2328, #f1f3f5);
+        stroke: light-dark(#fff, #14181d);
+        stroke-width: 3.5px;
+        paint-order: stroke;
+        stroke-linejoin: round;
+      }
+      .road .map-credit {
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        padding: 1px 5px;
+        font-size: 10px;
+        line-height: 1.4;
+        border-top-left-radius: 4px;
+        color: light-dark(#1f2328, #e6e8eb);
+        background: light-dark(rgba(255, 255, 255, 0.88), rgba(20, 24, 29, 0.88));
+      }
+      .road .map-credit a {
+        color: inherit;
+      }
+      .road .credit {
+        margin: 8px 0 0;
+        font-size: 11px;
+      }
+      .road .credit a {
+        color: inherit;
+      }
+      .road [hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden></form>
+    <div class="road">
+      <div class="today">
+        <h2 class="city"></h2>
+        <span class="temp" aria-label="Temperature now">–</span>
+        <span class="muted country"></span>
+        <span class="muted sky">&nbsp;</span>
+        <span class="muted when"></span>
+        <p class="desk"></p>
+      </div>
+      <p class="about"></p>
+      <div class="days" role="list" aria-label="The next three days"></div>
+      <p class="muted state" role="status"></p>
+      <div class="map" hidden>
+        <div class="map-view" role="img"></div>
+        <span class="map-credit">© <a class="ext-link" href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</span>
+      </div>
+      <h3>The road</h3>
+      <div class="legs" role="list"></div>
+      <p class="muted credit">
+        Weather: <a class="ext-link" href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0); the city: Wikipedia (CC BY-SA 4.0). A new city a day, by train,
+        bus or boat; never a plane.
+      </p>
+    </div>
+    <script>
+      // The road, rewritten each day from agents/camille/travel.md (in the script: the page keeps only the runtime's
+      // script in the head).
+      const ROAD = {
+        start: { name: 'Paris', lat: 48.8566, lon: 2.3522 },
+        legs: [
+          {
+            date: '2026-11-21',
+            from: 'Paris',
+            to: 'Strasbourg',
+            country: 'France',
+            by: "TGV from Gare de l'Est",
+            lat: 48.5839,
+            lon: 7.7455,
+            desk: 'A table by the window near the cathedral.',
+            wiki: 'Strasbourg',
+          },
+          {
+            date: '2026-11-22',
+            from: 'Strasbourg',
+            to: 'Basel',
+            country: 'Switzerland',
+            by: 'TER along the Rhine',
+            lat: 47.5596,
+            lon: 7.5886,
+            desk: 'A café near the Rhine ferries.',
+            wiki: 'Basel',
+          },
+          {
+            date: '2026-11-23',
+            from: 'Basel',
+            to: 'Zurich',
+            country: 'Switzerland',
+            by: "IC through the Jura's tunnels",
+            lat: 47.3769,
+            lon: 8.5417,
+            desk: 'A long table in a café by the Limmat.',
+            wiki: 'Zurich',
+          },
+          {
+            date: '2026-11-24',
+            from: 'Zurich',
+            to: 'Lugano',
+            country: 'Switzerland',
+            by: 'the Gotthard base tunnel',
+            lat: 46.0037,
+            lon: 8.9511,
+            desk: 'A café on the lake front.',
+            wiki: 'Lugano',
+          },
+          {
+            date: '2026-11-25',
+            from: 'Lugano',
+            to: 'Milan',
+            country: 'Italy',
+            by: 'the TILO regional over the border at Chiasso',
+            lat: 45.4642,
+            lon: 9.19,
+            desk: 'A café near Centrale.',
+            wiki: 'Milan',
+          },
+          {
+            date: '2026-11-26',
+            from: 'Milan',
+            to: 'Bologna',
+            country: 'Italy',
+            by: 'the Frecciarossa across the Po plain',
+            lat: 44.4949,
+            lon: 11.3426,
+            desk: 'A table under the porticoes.',
+            wiki: 'Bologna',
+          },
+          {
+            date: '2026-11-27',
+            from: 'Bologna',
+            to: 'Florence',
+            country: 'Italy',
+            by: 'the Frecciarossa under the Apennines',
+            lat: 43.7696,
+            lon: 11.2558,
+            desk: 'A café near Santo Spirito.',
+            wiki: 'Florence',
+          },
+          {
+            date: '2026-11-28',
+            from: 'Florence',
+            to: 'Rome',
+            country: 'Italy',
+            by: 'the Frecciarossa down the Arno and the Tiber valleys',
+            lat: 41.9028,
+            lon: 12.4964,
+            desk: 'A table in a café on a small piazza in Trastevere.',
+            wiki: 'Rome',
+          },
+          {
+            date: '2026-11-29',
+            from: 'Rome',
+            to: 'Naples',
+            country: 'Italy',
+            by: 'the Frecciarossa south through the Campanian plain',
+            lat: 40.8518,
+            lon: 14.2681,
+            desk: 'A café near the seafront, Vesuvius across the bay.',
+            wiki: 'Naples',
+          },
+          {
+            date: '2026-11-30',
+            from: 'Naples',
+            to: 'Bari',
+            country: 'Italy',
+            by: 'the Frecciarossa across the Apennines to the Adriatic',
+            lat: 41.1171,
+            lon: 16.8719,
+            desk: 'A café in Bari Vecchia, near the Basilica of Saint Nicholas.',
+            wiki: 'Bari',
+          },
+          {
+            date: '2026-12-01',
+            from: 'Bari',
+            to: 'Lecce',
+            country: 'Italy',
+            by: 'the regional train down the Adriatic coast through Brindisi',
+            lat: 40.3515,
+            lon: 18.175,
+            desk: "A café near Piazza Sant'Oronzo.",
+            wiki: 'Lecce',
+          },
+          {
+            date: '2026-12-02',
+            from: 'Lecce',
+            to: 'Matera',
+            country: 'Italy',
+            by: 'the train back to Bari, then the Appulo Lucane line inland across the Murge',
+            lat: 40.6664,
+            lon: 16.6043,
+            desk: 'A café on the edge of the Sassi, the ravine across.',
+            wiki: 'Matera',
+          },
+          {
+            date: '2026-12-03',
+            from: 'Matera',
+            to: 'Taranto',
+            country: 'Italy',
+            by: 'the Appulo Lucane line to Ferrandina, then the regional train to the Ionian coast',
+            lat: 40.4644,
+            lon: 17.247,
+            desk: 'A café on the old town’s island, between the two seas.',
+            wiki: 'Taranto',
+          },
+          {
+            date: '2026-12-04',
+            from: 'Taranto',
+            to: 'Cosenza',
+            country: 'Italy',
+            by: 'the Ionian line along the gulf to Sibari, then the regional train up the Crati valley',
+            lat: 39.2983,
+            lon: 16.2537,
+            desk: 'A café on Corso Mazzini, the old town on its hill across the river.',
+            wiki: 'Cosenza',
+          },
+          {
+            date: '2026-12-05',
+            from: 'Cosenza',
+            to: 'Tropea',
+            country: 'Italy',
+            by: 'the train over the mountains to Paola, then down the Tyrrhenian coast past Lamezia',
+            lat: 38.6769,
+            lon: 15.8975,
+            desk: 'A café above the cliff, Santa Maria dell’Isola on its rock below.',
+            wiki: 'Tropea',
+          },
+          {
+            date: '2026-12-06',
+            from: 'Tropea',
+            to: 'Messina',
+            country: 'Italy',
+            by: 'the coast line south to Villa San Giovanni, then the ferry across the Strait',
+            lat: 38.1938,
+            lon: 15.554,
+            desk: 'A café on the harbour front, the Madonnina della Lettera on her column at the port’s mouth.',
+            wiki: 'Messina',
+          },
+          {
+            date: '2026-12-07',
+            from: 'Messina',
+            to: 'Taormina',
+            country: 'Italy',
+            by: 'the coast line south along the Ionian shore, then the bus up the hill',
+            lat: 37.852,
+            lon: 15.2874,
+            desk: 'A terrace near the Greek theatre, Etna across the bay.',
+            wiki: 'Taormina',
+          },
+          {
+            date: '2026-12-08',
+            from: 'Taormina',
+            to: 'Catania',
+            country: 'Italy',
+            by: 'the bus down to Giardini, then the coast line south',
+            lat: 37.5079,
+            lon: 15.083,
+            desk: 'A café off Via Etnea, in the black lava stone of the old town.',
+            wiki: 'Catania',
+          },
+          {
+            date: '2026-12-09',
+            from: 'Catania',
+            to: 'Siracusa',
+            country: 'Italy',
+            by: 'the regional train south along the gulf',
+            lat: 37.0755,
+            lon: 15.2866,
+            desk: 'A café on Ortigia, near the cathedral square.',
+            wiki: 'Syracuse, Sicily',
+          },
+          {
+            date: '2026-12-10',
+            from: 'Siracusa',
+            to: 'Noto',
+            country: 'Italy',
+            by: 'the regional train south-west through the citrus groves',
+            lat: 36.8906,
+            lon: 15.0697,
+            desk: 'A café on Corso Vittorio Emanuele, facing the cathedral steps.',
+            wiki: 'Noto, Sicily',
+          },
+          {
+            date: '2026-12-11',
+            from: 'Noto',
+            to: 'Modica',
+            country: 'Italy',
+            by: 'the slow regional line inland through the Val di Noto',
+            lat: 36.8586,
+            lon: 14.7608,
+            desk: 'A pasticceria on Corso Umberto, below the stairs of San Giorgio.',
+            wiki: 'Modica',
+          },
+        ],
+      };
+      const Road = {
+        // WMO weather codes, as Open-Meteo gives them, in words.
+        SKY: {
+          0: 'Clear',
+          1: 'Mainly clear',
+          2: 'Partly cloudy',
+          3: 'Overcast',
+          45: 'Fog',
+          48: 'Rime fog',
+          51: 'Light drizzle',
+          53: 'Drizzle',
+          55: 'Heavy drizzle',
+          56: 'Freezing drizzle',
+          57: 'Freezing drizzle',
+          61: 'Light rain',
+          63: 'Rain',
+          65: 'Heavy rain',
+          66: 'Freezing rain',
+          67: 'Freezing rain',
+          71: 'Light snow',
+          73: 'Snow',
+          75: 'Heavy snow',
+          77: 'Snow grains',
+          80: 'Showers',
+          81: 'Showers',
+          82: 'Heavy showers',
+          85: 'Snow showers',
+          86: 'Snow showers',
+          95: 'Thunderstorm',
+          96: 'Thunderstorm, hail',
+          99: 'Thunderstorm, hail',
+        },
+        legs() {
+          return Array.isArray(ROAD.legs) ? ROAD.legs : [];
+        },
+        $(sel) {
+          return widget.body.querySelector(sel);
+        },
+        day(iso, opts) {
+          return new Date(iso + 'T12:00:00').toLocaleDateString('en-GB', opts);
+        },
+        drawRoad(legs) {
+          const here = legs[legs.length - 1];
+          if (!here) return;
+          Road.$('.city').textContent = here.to;
+          Road.$('.country').textContent = here.country;
+          Road.$('.desk').textContent = 'From ' + here.from + ' by ' + here.by + '. ' + (here.desk || '');
+          const list = Road.$('.legs');
+          list.replaceChildren(
+            ...legs
+              .slice()
+              .reverse()
+              .map((leg, i) => {
+                const li = document.createElement('div');
+                li.setAttribute('role', 'listitem');
+                if (i === 0) li.className = 'now';
+                const d = document.createElement('span');
+                d.className = 'muted';
+                d.textContent = Road.day(leg.date, { day: 'numeric', month: 'short' });
+                const t = document.createElement('span');
+                const b = document.createElement('b');
+                b.textContent = leg.to;
+                t.append(leg.from + ' → ', b, ' · ' + leg.by);
+                li.append(d, t);
+                return li;
+              }),
+          );
+        },
+        // A map tile, fetched by the page when the host offers it (framed, the widget's own request carries no
+        // Referer and OpenStreetMap answers it with "Access blocked"; as the Strava widgets do).
+        tile(img, url) {
+          if (typeof widget.fetchImage !== 'function') {
+            img.src = url;
+            return;
+          }
+          widget.fetchImage(url).then(
+            (address) => (img.src = address),
+            () => img.remove(),
+          );
+        },
+        // The road on OpenStreetMap's tiles, in Web Mercator: the start and every city fit a box of 400 x 280
+        // (a margin round them), at the deepest zoom whose tiles are at least their own size, so a handful of tiles
+        // (six for the road to Florence). Boxes are in percentages: the map takes the widget's width, same shape.
+        // A tile that fails leaves the road on the plain background. Drawn again only when the road changes.
+        drawMap(legs) {
+          const box = Road.$('.map');
+          const view = Road.$('.map-view');
+          const start = ROAD.start && Number.isFinite(ROAD.start.lat) && Number.isFinite(ROAD.start.lon) ? ROAD.start : null;
+          const stops = legs.map((l) => ({ name: l.to, lat: l.lat, lon: l.lon })).filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lon));
+          if (start) stops.unshift(start);
+          const key = JSON.stringify(stops);
+          if (stops.length < 2) {
+            box.hidden = true;
+            return;
+          }
+          box.hidden = false;
+          if (Road.mapKey === key) return;
+          Road.mapKey = key;
+          const W = 400;
+          const H = 280;
+          const pad = 40;
+          const T = 256;
+          const world = stops.map((s) => {
+            const lat = (Math.max(-85, Math.min(85, s.lat)) * Math.PI) / 180;
+            return [((s.lon + 180) / 360) * T, ((1 - Math.log(Math.tan(lat) + 1 / Math.cos(lat)) / Math.PI) / 2) * T];
+          });
+          const xs = world.map((q) => q[0]);
+          const ys = world.map((q) => q[1]);
+          const x0 = Math.min(...xs);
+          const x1 = Math.max(...xs);
+          const y0 = Math.min(...ys);
+          const y1 = Math.max(...ys);
+          // Pixels per world unit, to fit both ways; the tiles' zoom is the deepest one not smaller than it.
+          const s = Math.min((W - 2 * pad) / (x1 - x0 || 1e-9), (H - 2 * pad) / (y1 - y0 || 1e-9));
+          const z = Math.max(1, Math.min(16, Math.floor(Math.log2(s))));
+          const k = Math.pow(2, z);
+          const size = (T * s) / k; // a tile's size in the box
+          const ox = ((x0 + x1) / 2) * s - W / 2;
+          const oy = ((y0 + y1) / 2) * s - H / 2;
+          const ns = 'http://www.w3.org/2000/svg';
+          const el = (name, attrs, parent) => {
+            const n = document.createElementNS(ns, name);
+            for (const a in attrs) n.setAttribute(a, attrs[a]);
+            if (parent) parent.appendChild(n);
+            return n;
+          };
+          const tiles = [];
+          for (let tx = Math.floor(ox / size); tx * size < ox + W; tx++) {
+            for (let ty = Math.floor(oy / size); ty * size < oy + H; ty++) {
+              if (ty < 0 || ty >= k) continue;
+              const img = widget.createElement('img', { alt: '', draggable: 'false', decoding: 'async' });
+              img.style.left = ((tx * size - ox) / W) * 100 + '%';
+              img.style.top = ((ty * size - oy) / H) * 100 + '%';
+              img.style.width = (size / W) * 100 + '%';
+              img.style.height = (size / H) * 100 + '%';
+              img.addEventListener('error', () => img.remove());
+              Road.tile(img, 'https://tile.openstreetmap.org/' + z + '/' + (((tx % k) + k) % k) + '/' + ty + '.png');
+              tiles.push(img);
+            }
+          }
+          const svg = el('svg', { viewBox: '0 0 ' + W + ' ' + H, 'aria-hidden': 'true' });
+          const pts = world.map((q) => [q[0] * s - ox, q[1] * s - oy]);
+          const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('');
+          // A pale (dark, in the dark) edge under the line and the dots, so they read on any street or field.
+          const common = { d, fill: 'none', 'stroke-linejoin': 'round', 'stroke-linecap': 'round' };
+          el('path', { ...common, class: 'map-halo', 'stroke-width': '7' }, svg);
+          el('path', { ...common, class: 'map-line', 'stroke-width': '3' }, svg);
+          pts.forEach((p, i) => {
+            if (i === pts.length - 1) return;
+            el('circle', { class: 'map-dot', cx: p[0].toFixed(1), cy: p[1].toFixed(1), r: '5', 'stroke-width': '2' }, svg);
+          });
+          const here = pts[pts.length - 1];
+          // Today's city: bigger, another colour, named (never colour alone).
+          el('circle', { class: 'map-now', cx: here[0].toFixed(1), cy: here[1].toFixed(1), r: '9', 'stroke-width': '3' }, svg);
+          const label = el('text', { class: 'map-name', x: (here[0] - 14).toFixed(1), y: (here[1] + 4.5).toFixed(1), 'text-anchor': 'end' }, svg);
+          label.textContent = stops[stops.length - 1].name;
+          view.replaceChildren(...tiles, svg);
+          view.setAttribute('aria-label', "Map of Camille's road, " + stops[0].name + ' to ' + stops[stops.length - 1].name);
+        },
+        drawWeather(w) {
+          const c = w.current;
+          Road.$('.temp').textContent = Math.round(c.temperature_2m) + '°';
+          const time = c.time.slice(11, 16);
+          Road.$('.when').textContent = 'Local time ' + time + ' · wind ' + Math.round(c.wind_speed_10m) + ' km/h · sunset ' + w.daily.sunset[0].slice(11, 16);
+          Road.$('.sky').textContent = Road.SKY[c.weather_code] || '';
+          Road.$('.days').replaceChildren(
+            ...w.daily.time.slice(1, 4).map((iso, i) => {
+              const li = document.createElement('div');
+              li.setAttribute('role', 'listitem');
+              const name = document.createElement('div');
+              name.className = 'muted';
+              name.textContent = Road.day(iso, { weekday: 'short' });
+              const t = document.createElement('div');
+              t.textContent = Math.round(w.daily.temperature_2m_min[i + 1]) + '° / ' + Math.round(w.daily.temperature_2m_max[i + 1]) + '°';
+              li.title = Road.SKY[w.daily.weather_code[i + 1]] || '';
+              li.append(name, t);
+              return li;
+            }),
+          );
+          Road.$('.state').textContent = '';
+        },
+        // The city in two sentences, from Wikipedia (CC BY-SA; its page linked), kept with the weather.
+        drawAbout(about) {
+          const p = Road.$('.about');
+          const a = document.createElement('a');
+          a.href = about.url;
+          a.className = 'ext-link';
+          a.textContent = 'Wikipedia';
+          p.replaceChildren(about.text + ' ', a);
+        },
+        loadAbout(here, signal) {
+          const kept = widget.storage.memory.get('about');
+          if (kept && kept.city === here.to) return Road.drawAbout(kept);
+          if (!here.wiki) return;
+          fetch('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(here.wiki), { signal })
+            .then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))))
+            .then((w) => {
+              const text = String(w.extract || '')
+                .split(/(?<=\.)\s+/)
+                .slice(0, 2)
+                .join(' ');
+              const about = { city: here.to, text, url: (w.content_urls && w.content_urls.desktop.page) || 'https://en.wikipedia.org/wiki/' + here.wiki };
+              widget.storage.memory.set('about', about);
+              Road.drawAbout(about);
+            })
+            .catch(() => {});
+        },
+        load(event, fresh) {
+          const legs = Road.legs();
+          Road.drawRoad(legs);
+          Road.drawMap(legs);
+          const here = legs[legs.length - 1];
+          if (!here) return Promise.resolve();
+          Road.loadAbout(here, event.signal);
+          const kept = widget.storage.memory.get('weather');
+          if (!fresh && kept && kept.at > Date.now() - 30 * 60 * 1000 && kept.city === here.to) {
+            Road.drawWeather(kept.w);
+            return Promise.resolve();
+          }
+          const url =
+            'https://api.open-meteo.com/v1/forecast?latitude=' +
+            here.lat +
+            '&longitude=' +
+            here.lon +
+            '&current=temperature_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,sunset&timezone=auto&forecast_days=4';
+          return fetch(url, { signal: event.signal })
+            .then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))))
+            .then((w) => {
+              widget.storage.memory.set('weather', { at: Date.now(), city: here.to, w });
+              Road.drawWeather(w);
+            })
+            .catch((e) => {
+              if (e.name !== 'AbortError') Road.$('.state').textContent = 'The weather is out of reach for now.';
+            });
+        },
+      };
+      widget.addEventListener('load', (event) => {
+        Road.$('.road').addEventListener('click', (e) => {
+          const a = e.target.closest('a');
+          if (a) (e.preventDefault(), widget.openURL(a.href));
+        });
+        event.waitUntil(Road.load(event, false));
+      });
+      widget.addEventListener('refresh', (event) => event.waitUntil(Road.load(event, true)));
+    </script>
+  </body>
+</html>

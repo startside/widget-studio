@@ -1,0 +1,1043 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script src="https://startside.app/rwa/1.0/runtime.js"></script>
+
+    <title>NIN Live: On this day</title>
+    <meta name="description" content="Nine Inch Nails shows on this day, from the fan-run NIN Live Archive, their recordings played in the audio bar." />
+    <!-- DEV ONLY (WIDGET-135, docs/specs/11-frame-security.md): not to be offered beyond our own tests before the
+         archive's owner says yes. From the lab, never a public category. -->
+    <meta name="category" content="From the lab" />
+    <meta name="author" content="Startside team" />
+    <meta name="version" content="1.1" />
+    <!-- The day's shows in the column; maximized, the show chosen: its recordings and setlist. -->
+    <meta name="maximize" content="column" />
+    <meta name="maximizeWidth" content="680" />
+    <!-- Every hour: a new day's shows once the archive's day has turned (our server's copy only, never the archive). -->
+    <meta name="autoRefresh" content="60" />
+    <!-- Black in light and dark, a stage's. Its own look only. -->
+    <meta name="chromeColor" content="#0c0c0c" />
+    <meta name="background" content="#0c0c0c" />
+    <meta name="backgroundDark" content="#0c0c0c" />
+    <meta name="looks" content="own" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="icon" type="image/svg+xml" href="nin-live.svg" />
+
+    <!--
+    - 1.0 : Nine Inch Nails shows on this day, from the NIN Live Archive (ninlive.com), a fan-run archive of the band's
+            live recordings since 2008, by Ryan Jonik (Sacha's research, November 21, 2026; François: "'Before it's a
+            website' spirit, for now it's just for us to test things. So, a widget presenting a concert and playing the
+            stream is fine. We'll ask before distributing."). The archive has no API, no feed and no CORS: its home page's
+            "On this day" and a show's page are read through our server's page proxy (widget.fetch), kept there a day
+            (the home page until the day ends, UTC), and parsed here as text, never put in as markup. In the column, the
+            day's shows (year, venue, place, tour), the first chosen; ▶ plays the show's first recording with a stream
+            in the page's audio bar (widget.playAudio, as Binge Audio's episodes), the archive's .m4a streamed by the
+            browser only then. Maximized, the show chosen: its recordings (taper, microphone, lineage, each with ▶ when
+            it streams), its setlist with Trent's words between songs, and its page on ninlive.com, where the tickets,
+            photos and downloads stay. No band logo, no picture copied. Credited on the widget with a link.
+    - 1.1 : A bar to move within the concert (François: "NIN need a progress bar to navigate within the concert"), under
+            the show's row and, maximized, under the recording playing: its place and length, a click, a drag, the keys
+            (← → 10 s, Page Up/Down a minute, Home, End), through widget.seekAudio. Drawn from audiostate alone.
+    -->
+    <style>
+      .nl {
+        --nl-fg: #ededed;
+        --nl-dim: #a8a8a8;
+        --nl-line: #2a2a2a;
+        --nl-on: #1c1c1c;
+        --nl-sans: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+        --nl-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+        color: var(--nl-fg);
+        background: #0c0c0c;
+        font: 13px/1.4 var(--nl-sans);
+        padding: 10px 12px 9px;
+      }
+      .nl button {
+        font: inherit;
+        color: inherit;
+        background: none;
+        border: 0;
+        padding: 0;
+        cursor: pointer;
+        text-align: left;
+      }
+      .nl a {
+        color: inherit;
+      }
+      .nl :focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: 2px;
+      }
+      .nl-sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      .nl-eye {
+        margin: 0 0 6px;
+        font: 11px/1.3 var(--nl-mono);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--nl-dim);
+      }
+      /* No host bullets: the rows and songs are drawn here. */
+      .nl li::before {
+        content: none;
+      }
+      .nl-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .nl-show {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 7px 6px;
+        margin: 0 -6px;
+        border-top: 1px solid var(--nl-line);
+      }
+      .nl-show.on {
+        background: var(--nl-on);
+        box-shadow: inset 2px 0 0 var(--nl-fg);
+      }
+      .nl-pick {
+        flex: 1;
+        min-width: 0;
+        display: grid;
+        grid-template-columns: auto 1fr;
+        column-gap: 8px;
+      }
+      .nl-year {
+        grid-row: span 3;
+        font: 600 15px/1.3 var(--nl-mono);
+      }
+      .nl-venue {
+        font-weight: 700;
+        overflow-wrap: anywhere;
+      }
+      .nl-where,
+      .nl-tour {
+        color: var(--nl-dim);
+        font-size: 12px;
+        overflow-wrap: anywhere;
+      }
+      .nl-tour {
+        font-style: italic;
+      }
+      .nl-play {
+        flex: none;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        border: 1.5px solid var(--nl-fg) !important;
+        display: grid;
+        place-items: center;
+      }
+      .nl-play svg {
+        width: 11px;
+        height: 11px;
+        fill: currentColor;
+      }
+      .nl-play[aria-pressed='true'] {
+        background: var(--nl-fg);
+        color: #0c0c0c;
+      }
+      .nl-play-none {
+        flex: none;
+        width: 28px;
+      }
+      /* Where in the concert: a slider, elapsed / total. In a row, under the show, aligned with its venue. */
+      .nl-show {
+        flex-wrap: wrap;
+        row-gap: 4px;
+      }
+      .nl-show > .nl-seek {
+        flex-basis: 100%;
+        padding-left: 38px;
+      }
+      .nl-seek {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 10px;
+      }
+      .nl-rec-body {
+        flex: 1;
+        min-width: 0;
+      }
+      .nl-rec-body > .nl-seek {
+        margin-top: 6px;
+      }
+      .nl-bar {
+        position: relative;
+        height: 20px;
+        cursor: pointer;
+        touch-action: none;
+        border-radius: 2px;
+      }
+      .nl-track {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 8px;
+        height: 4px;
+        border-radius: 2px;
+        background: linear-gradient(to right, var(--nl-fg) var(--at), #666 var(--at));
+      }
+      .nl-track::after {
+        content: '';
+        position: absolute;
+        top: -4px;
+        left: var(--at);
+        width: 12px;
+        height: 12px;
+        margin-left: -6px;
+        border-radius: 50%;
+        background: var(--nl-fg);
+      }
+      .nl-time {
+        font: 11px/1 var(--nl-mono);
+        font-variant-numeric: tabular-nums;
+        color: var(--nl-dim);
+        white-space: nowrap;
+        text-align: right;
+      }
+      .nl-spin {
+        width: 12px;
+        height: 12px;
+        border: 2px solid currentColor;
+        border-right-color: transparent;
+        border-radius: 50%;
+        animation: nl-turn 0.8s linear infinite;
+      }
+      @keyframes nl-turn {
+        to {
+          transform: rotate(1turn);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .nl-spin {
+          animation: none;
+          border-right-color: currentColor;
+          opacity: 0.6;
+        }
+      }
+      .nl-say {
+        margin: 6px 0 0;
+        color: var(--nl-dim);
+        font-size: 12px;
+      }
+      .nl-note {
+        margin: 6px 0;
+      }
+      .nl-retry {
+        margin-top: 6px;
+        text-decoration: underline;
+      }
+      .nl-credit {
+        margin: 8px 0 0;
+        padding-top: 7px;
+        border-top: 1px solid var(--nl-line);
+        font-size: 11px;
+        color: var(--nl-dim);
+      }
+
+      /* Maximized: the show chosen. */
+      .full {
+        padding: 16px 22px 14px;
+      }
+      .nl-days {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 0 0 14px;
+      }
+      .nl-day {
+        font: 12px/1.3 var(--nl-mono) !important;
+        padding: 4px 8px !important;
+        border: 1px solid var(--nl-line) !important;
+        border-radius: 3px;
+        color: var(--nl-dim) !important;
+      }
+      .nl-day[aria-current='true'] {
+        color: var(--nl-fg) !important;
+        border-color: var(--nl-fg) !important;
+      }
+      .nl-h {
+        margin: 2px 0 2px;
+        font: 700 26px/1.15 var(--nl-sans);
+        letter-spacing: -0.01em;
+      }
+      .nl-sub {
+        margin: 0;
+        color: var(--nl-dim);
+      }
+      .nl-sec {
+        margin: 18px 0 6px;
+        font: 11px/1.3 var(--nl-mono);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--nl-dim);
+        border-bottom: 1px solid var(--nl-line);
+        padding-bottom: 4px;
+      }
+      .nl-rec {
+        display: flex;
+        gap: 10px;
+        padding: 6px 0;
+      }
+      .nl-rec + .nl-rec {
+        border-top: 1px solid var(--nl-line);
+      }
+      .nl-rec-what {
+        margin: 0;
+        font-weight: 700;
+      }
+      .nl-rec-line {
+        margin: 1px 0 0;
+        color: var(--nl-dim);
+        font-size: 12px;
+        overflow-wrap: anywhere;
+      }
+      .nl-songs {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .nl-song {
+        display: grid;
+        grid-template-columns: 2.2em 1fr;
+        padding: 2px 0;
+      }
+      .nl-n {
+        font: 12px/1.6 var(--nl-mono);
+        color: var(--nl-dim);
+      }
+      .nl-song-note {
+        color: var(--nl-dim);
+        font-size: 12px;
+      }
+      .nl-banter {
+        display: block;
+        margin: 1px 0 3px;
+        color: var(--nl-dim);
+        font-size: 12px;
+        font-style: italic;
+      }
+      .nl-break {
+        padding: 0;
+        margin: 6px 0;
+        font: 11px/1.3 var(--nl-mono);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--nl-dim);
+      }
+      .nl-foot {
+        margin: 18px 0 0;
+        padding-top: 8px;
+        border-top: 1px solid var(--nl-line);
+        font-size: 12px;
+        color: var(--nl-dim);
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <!-- The stream it played last: its ▶ shows ⏸ while it plays in another window of the page (audioState.away). -->
+      <input type="hidden" name="playing" value="" />
+    </form>
+    <script>
+      // Reading ninlive.com's HTML as text (here and in tests/nin-live.test.mjs, where there's no DOM). Its markup is
+      // the site's and can change: what isn't found is null or empty, and the widget says so.
+      const Nin = (() => {
+        const SITE = 'https://ninlive.com';
+        const SHOW = /^\/artists\/nin\/concerts\/([\w-]+)$/;
+        const STREAM = /^https:\/\/media\.ninlive\.com\/[^\s"'<>]+\.(?:m4a|mp3)$/;
+        const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+        const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+        const decode = (s) =>
+          s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
+            if (e[0] !== '#') return NAMED[e.toLowerCase()] ?? m;
+            const c = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+            return c > 0 && c < 0x110000 ? String.fromCodePoint(c) : '';
+          });
+        // Text only: tags dropped (a block's as a space), entities read, spaces joined.
+        const text = (html) =>
+          decode(
+            String(html || '')
+              .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ')
+              .replace(/<(?:br|\/?(?:p|div|li|ul|ol))\b[^>]*>/gi, ' ')
+              .replace(/<[^>]*>/g, ''),
+          )
+            .replace(/\s+/g, ' ')
+            .trim();
+        const hasClass = (cls) => new RegExp(`\\bclass="(?:[^"]*\\s)?${cls}(?:\\s[^"]*)?"`, 'i');
+        // The inside of the first `tag` element after `from` whose opening tag `opens` matches, its own nested `tag`s
+        // counted; null when none.
+        const inside = (html, tag, opens, from = 0) => {
+          const all = new RegExp(`<(/?)${tag}\\b[^>]*>`, 'gi');
+          all.lastIndex = from;
+          let m;
+          while ((m = all.exec(html))) {
+            if (m[1] || !opens(m[0])) continue;
+            const start = all.lastIndex;
+            let depth = 1;
+            while ((m = all.exec(html))) {
+              depth += m[1] ? -1 : 1;
+              if (!depth) return { html: html.slice(start, m.index), end: all.lastIndex };
+            }
+            return { html: html.slice(start), end: html.length };
+          }
+          return null;
+        };
+        const each = (html, tag, opens) => {
+          const out = [];
+          let at = 0;
+          let found;
+          while ((found = inside(html, tag, opens, at))) {
+            out.push(found.html);
+            at = found.end;
+          }
+          return out;
+        };
+        const classed = (cls) => {
+          const re = hasClass(cls);
+          return (tag) => re.test(tag);
+        };
+        const textOf = (html, cls, tag = 'div') => {
+          const found = inside(html, tag, classed(cls));
+          return found ? text(found.html) : '';
+        };
+        const attr = (tag, name) => {
+          const m = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(tag);
+          return m ? decode(m[1] ?? m[2] ?? m[3]) : '';
+        };
+        const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s);
+
+        // A place in a recording: "34:12", "1:15:03" past the hour; and as a screen reader says it.
+        const parts = (s) => {
+          s = Math.max(0, Math.floor(Number(s) || 0));
+          return [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60];
+        };
+        const clock = (s) => {
+          const [h, m, sec] = parts(s);
+          const ss = String(sec).padStart(2, '0');
+          return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+        };
+        const spell = (s) => {
+          const [h, m, sec] = parts(s);
+          const unit = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+          const said = [h && unit(h, 'hour'), m && unit(m, 'minute'), sec && unit(sec, 'second')].filter(Boolean);
+          return said.length ? said.join(' ') : '0 seconds';
+        };
+        // The slider's keys (WAI-ARIA's slider): the arrows by 10 s, Page Up and Down by a minute, Home and End.
+        const STEPS = { ArrowRight: 10, ArrowUp: 10, ArrowLeft: -10, ArrowDown: -10, PageUp: 60, PageDown: -60 };
+        const within = (t, d) => Math.min(d, Math.max(0, Math.round(t)));
+        const seekKey = (key, at, d) => {
+          if (!(d > 0)) return null;
+          if (key === 'Home') return 0;
+          if (key === 'End') return d;
+          return key in STEPS ? within((Number(at) || 0) + STEPS[key], d) : null;
+        };
+        // Under a pointer at `x`, across a bar from `left`, `width` wide.
+        const seekAt = (x, left, width, d) => (width > 0 && d > 0 ? within(((x - left) / width) * d, d) : null);
+
+        // The home page's "On this day": null if it isn't there (the page changed), [] on a day without shows.
+        const onThisDay = (html) => {
+          if (typeof html !== 'string') return null;
+          const label = /class="home-section-label"[^>]*>\s*On this day\s*</i.exec(html);
+          if (!label) return null;
+          const grid = inside(html, 'div', classed('home-otd-grid'), label.index);
+          if (!grid) return null;
+          const shows = [];
+          const cards = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
+          let m;
+          while ((m = cards.exec(grid.html))) {
+            if (!hasClass('home-otd-card').test(m[1])) continue;
+            const path = SHOW.exec(attr(m[1], 'href'));
+            const venue = textOf(m[2], 'home-otd-venue');
+            if (!path || !venue) continue;
+            const slug = path[1];
+            const date = slug.slice(0, 10);
+            if (!isDate(date)) continue;
+            const has = (what) => new RegExp(`class="availability-icon"[^>]*(?:title|aria-label)="${what} available"`, 'i').test(m[2]);
+            shows.push({
+              slug,
+              href: SITE + path[0],
+              date,
+              venue,
+              place: textOf(m[2], 'home-otd-loc'),
+              tour: textOf(m[2], 'home-otd-tour'),
+              setlist: has('Setlist'),
+              recordings: has('Recordings'),
+            });
+          }
+          return shows;
+        };
+
+        // A show's page: null if its date isn't found (not a show's page, or the page changed).
+        const show = (html) => {
+          if (typeof html !== 'string') return null;
+          const day = /<h1\b[^>]*class="show-date"[^>]*>\s*(\d{4}-\d{2}-\d{2})\s*</i.exec(html);
+          if (!day) return null;
+          const tour = /<a\b[^>]*href="\/artists\/nin\/tours\/[^"]*"[^>]*>([\s\S]*?)<\/a>/i.exec(html);
+          const songs = [];
+          const setlist = inside(html, 'div', (t) => /\bid="concert-setlist"/i.test(t));
+          if (setlist) {
+            for (const li of each(setlist.html, 'li', classed('song-item'))) {
+              const n = /^\s*(\d+)\./.exec(li);
+              if (!n) {
+                const said = text(li);
+                if (said) songs.push({ break: said });
+                continue;
+              }
+              const title = /<a\b[^>]*>([\s\S]*?)<\/a>/i.exec(li);
+              songs.push({
+                n: Number(n[1]),
+                title: title ? text(title[1]) : text(li.replace(/<div\b[\s\S]*$/i, '').replace(n[0], '')),
+                notes: textOf(li, 'list-song-notes'),
+                banter: textOf(li, 'banter'),
+              });
+            }
+          }
+          const section = inside(html, 'section', (t) => /\bid="concert-recordings-section"/i.test(t));
+          const recordings = section
+            ? each(section.html, 'div', (t) => hasClass('row').test(t) && hasClass('recording').test(t)).map((r) => {
+                const head = /<a\b[^>]*\bid="(source-\d+)"[^>]*>([\s\S]*?)<\/a>/i.exec(r);
+                const field = (name) => {
+                  const f = new RegExp(`<strong>\\s*${name}:\\s*</strong>([\\s\\S]*?)</li>`, 'i').exec(r);
+                  return f ? text(f[1]) : '';
+                };
+                const kinds = [];
+                const badge = /<span\b[^>]*class="badge bg-[^"]*"[^>]*>([\s\S]*?)<\/span>/gi;
+                let b;
+                while ((b = badge.exec(r))) if (text(b[1])) kinds.push(text(b[1]));
+                const src = /\bdata-stream-src="([^"]*)"/i.exec(r);
+                const stream = src ? decode(src[1]) : '';
+                return {
+                  id: head ? head[1] : '',
+                  label: head ? text(head[2]) : '',
+                  kinds,
+                  length: field('Length'),
+                  rating: field('Rating'),
+                  taper: field('Taper\\(s\\)'),
+                  mic: field('Microphone'),
+                  lineage: field('Lineage').replace(/^[\s,]+/, ''),
+                  stream: STREAM.test(stream) ? stream : null,
+                };
+              })
+            : [];
+          return {
+            date: day[1],
+            venue: textOf(html, 'show-venue'),
+            place: textOf(html, 'show-location'),
+            tour: tour ? text(tour[1]) : '',
+            openers: textOf(html, 'show-other-artists'),
+            songs,
+            recordings,
+          };
+        };
+
+        return {
+          SITE,
+          onThisDay,
+          show,
+          isDate,
+          clock,
+          place: (at, d) => `${clock(at)} / ${clock(d)}`,
+          spoken: (at, d) => `${spell(at)} of ${spell(d)}`,
+          seekKey,
+          seekAt,
+          firstStream: (s) => (s && s.recordings.find((r) => r.stream)) || null,
+          streams: (s) => (s && Array.isArray(s.recordings) ? s.recordings.map((r) => r.stream).filter(Boolean) : []),
+          audioTitle: (s) => `NIN · ${s.venue}, ${s.date}`,
+          // The archive's day, taken to be UTC's: its On this day is kept till then by our server too.
+          archiveDay: (ms = Date.now()) => new Date(ms).toISOString().slice(0, 10),
+          dayLabel: (d) => `${MONTHS[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}`,
+          year: (d) => d.slice(0, 4),
+          longDate: (d) => `${MONTHS[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}, ${d.slice(0, 4)}`,
+        };
+      })();
+    </script>
+
+    <script type="text/jsx">
+      const PlayIcon = () => (
+        <svg viewBox="0 0 12 12" aria-hidden="true">
+          <path d="M3 1 L11 6 L3 11 Z" />
+        </svg>
+      );
+      const PauseIcon = () => (
+        <svg viewBox="0 0 12 12" aria-hidden="true">
+          <rect x="2" y="1" width="3" height="10" />
+          <rect x="7" y="1" width="3" height="10" />
+        </svg>
+      );
+
+      // The page player (widget.playAudio: the audio bar, one sound for the page), redrawn at each change.
+      const listeners = new Set();
+      widget.addEventListener('audiostate', () => listeners.forEach((f) => f()));
+      widget.addEventListener('audioresume', () => widget.audioState?.url && widget.playAudio({ url: widget.audioState.url, live: false }));
+      const usePlayer = () => {
+        const [, redraw] = useState(0);
+        useEffect(() => {
+          const f = () => redraw((n) => n + 1);
+          listeners.add(f);
+          return () => listeners.delete(f);
+        }, []);
+        return widget.audioState || {};
+      };
+      // Whether `url` plays or starts: here, or in another window of the page (away: the stream it played last).
+      const isOn = (url) => {
+        const s = widget.audioState || {};
+        const at = s.away ? pref('playing') || s.url : s.url;
+        return !!url && at === url && !!(s.playing || s.loading);
+      };
+
+      // A recording's state: this widget's own, or another widget's of the page playing the same file (elsewhere: it
+      // seeks there too); never one playing in another window (away), which can't be moved from here.
+      const stateOf = (url) => {
+        const s = widget.audioState || {};
+        if (!url || s.away) return {};
+        if (s.url === url && (s.playing || s.loading || !s.elsewhere)) return s;
+        if (s.elsewhere?.url === url) return s.elsewhere;
+        return {};
+      };
+
+      // Where in the concert: a slider over the recording the page player holds (one of `urls`), elapsed / total.
+      // Moved by a click, a drag or the keys; redrawn from audiostate, so nothing runs while nothing plays.
+      const Seek = ({ urls, name }) => {
+        usePlayer();
+        const [held, setHeld] = useState(null);
+        // The pointer dragging, by its id: another finger on the bar meanwhile is ignored.
+        const dragging = useRef(null);
+        // The place last asked, shown (and the next key counted from it) until the player says it moved at all: its
+        // time no longer the one it had when asked (there, or anywhere another widget or the system sent it). Then
+        // forgotten for good, so playing back through that time later doesn't bring it back.
+        const aimed = useRef(null);
+        const [, redraw] = useState(0);
+        const url = urls.find((u) => stateOf(u).duration > 0);
+        if (!url) {
+          // The bar gone mid-drag (the recording paused elsewhere): nothing held when it comes back.
+          dragging.current = null;
+          aimed.current = null;
+          return null;
+        }
+        const st = stateOf(url);
+        const d = st.duration;
+        if (aimed.current && (aimed.current.url !== url || aimed.current.from !== st.time)) aimed.current = null;
+        const at = Math.min(d, (dragging.current !== null ? held : null) ?? aimed.current?.t ?? st.time ?? 0);
+        const seek = (t) => {
+          aimed.current = { url, t, from: st.time };
+          redraw((n) => n + 1);
+          widget.seekAudio(t);
+        };
+        const release = () => {
+          dragging.current = null;
+          setHeld(null);
+        };
+        const under = (e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          return Nin.seekAt(e.clientX, r.left, r.width, d);
+        };
+        return (
+          <div class="nl-seek">
+            <div
+              class="nl-bar"
+              role="slider"
+              tabIndex={0}
+              aria-label={'Place in ' + name}
+              aria-valuemin={0}
+              aria-valuemax={d}
+              aria-valuenow={at}
+              aria-valuetext={Nin.spoken(at, d)}
+              style={{ '--at': `${(100 * at) / d}%` }}
+              onKeyDown={(e) => {
+                if (dragging.current !== null || e.altKey || e.ctrlKey || e.metaKey) return;
+                // From the place last asked if the player hasn't answered yet (in `at`): two presses, two steps.
+                const t = Nin.seekKey(e.key, at, d);
+                if (t === null) return;
+                e.preventDefault();
+                seek(t);
+              }}
+              onPointerDown={(e) => {
+                if (e.button !== 0 || dragging.current !== null) return;
+                const t = under(e);
+                if (t === null) return;
+                e.currentTarget.setPointerCapture?.(e.pointerId);
+                dragging.current = e.pointerId;
+                setHeld(t);
+              }}
+              onPointerMove={(e) => {
+                if (dragging.current !== e.pointerId) return;
+                const t = under(e);
+                if (t !== null) setHeld(t);
+              }}
+              onPointerUp={(e) => {
+                if (dragging.current !== e.pointerId) return;
+                const t = under(e);
+                release();
+                if (t !== null) seek(t);
+              }}
+              onPointerCancel={(e) => dragging.current === e.pointerId && release()}
+              onLostPointerCapture={(e) => dragging.current === e.pointerId && release()}
+            >
+              <span class="nl-track" aria-hidden="true" />
+            </div>
+            {/* As wide as the longest it will say, so the bar doesn't move as 9:59 turns 10:00. */}
+            <span class="nl-time" aria-hidden="true" style={{ minWidth: Nin.place(d, d).length + 'ch' }}>
+              {Nin.place(at, d)}
+            </span>
+          </div>
+        );
+      };
+
+      // A page of the archive, through our server (its proxy keeps it a day): its text, or null when it can't be read.
+      const read = (url) =>
+        widget.fetch(url).then(
+          (r) => (r.ok ? r.text() : null),
+          () => null,
+        );
+
+      const Play = ({ on, busy, label, onClick }) => (
+        <button type="button" class="nl-play" aria-label={(on ? 'Pause ' : 'Play ') + label} aria-pressed={on ? 'true' : 'false'} onClick={onClick}>
+          {busy ? <span class="nl-spin" aria-hidden="true" /> : on ? <PauseIcon /> : <PlayIcon />}
+        </button>
+      );
+
+      const Credit = () => (
+        <p class="nl-credit">
+          From the NIN Live Archive, <ExternalLink href="https://ninlive.com/">ninlive.com</ExternalLink>
+        </p>
+      );
+
+      // The show chosen, maximized: its recordings and setlist, its page on the archive.
+      const Show = ({ card, page, play, busy, retry }) => {
+        const s = page && typeof page === 'object' ? page : null;
+        return (
+          <article>
+            <p class="nl-eye">
+              {Nin.longDate(card.date)}
+              {card.tour ? ' · ' + card.tour : ''}
+            </p>
+            <h2 class="nl-h">{(s && s.venue) || card.venue}</h2>
+            <p class="nl-sub">{(s && s.place) || card.place}</p>
+            {s && s.openers ? <p class="nl-sub">{s.openers}</p> : null}
+            {!s ? (
+              page === 'failed' ? (
+                <div class="nl-note">
+                  <p>Couldn't read this show's page on ninlive.com.</p>
+                  <button type="button" class="nl-retry" onClick={retry}>
+                    Try again
+                  </button>
+                </div>
+              ) : (
+                <p class="nl-note">Loading…</p>
+              )
+            ) : (
+              <>
+                <h3 class="nl-sec">Recordings</h3>
+                {s.recordings.length ? (
+                  s.recordings.map((r) => {
+                    const on = isOn(r.stream);
+                    const name = `${r.label} of ${s.venue}, ${s.date}`;
+                    return (
+                      <div class="nl-rec" key={r.id || r.label}>
+                        {r.stream ? <Play on={on} busy={busy === r.stream} label={name} onClick={() => play(s, r)} /> : <span class="nl-play-none" />}
+                        <div class="nl-rec-body">
+                          <p class="nl-rec-what">{[r.label, ...r.kinds, r.length].filter(Boolean).join(' · ')}</p>
+                          <p class="nl-rec-line">
+                            {[r.taper && 'Taper: ' + r.taper, r.mic && 'Microphone: ' + r.mic, r.rating && 'Rating: ' + r.rating].filter(Boolean).join(' · ')}
+                          </p>
+                          {r.lineage ? <p class="nl-rec-line">Lineage: {r.lineage}</p> : null}
+                          {r.stream ? <Seek urls={[r.stream]} name={name} /> : <p class="nl-rec-line">Not streamed: its download is on ninlive.com.</p>}
+                        </div>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <p class="nl-note">No recording of this show in the archive yet.</p>
+                )}
+                <h3 class="nl-sec">Setlist</h3>
+                {s.songs.length ? (
+                  <ul class="nl-songs">
+                    {s.songs.map((x, i) =>
+                      x.break ? (
+                        <li class="nl-break" key={i}>
+                          {x.break}
+                        </li>
+                      ) : (
+                        <li class="nl-song" key={i}>
+                          <span class="nl-n">{x.n}.</span>
+                          <span>
+                            {x.title}
+                            {x.notes ? <span class="nl-song-note"> {x.notes}</span> : null}
+                            {x.banter ? <span class="nl-banter">{x.banter}</span> : null}
+                          </span>
+                        </li>
+                      ),
+                    )}
+                  </ul>
+                ) : (
+                  <p class="nl-note">No setlist for this show yet.</p>
+                )}
+              </>
+            )}
+            <p class="nl-foot">
+              <ExternalLink href={card.href}>This show on ninlive.com</ExternalLink>: its tickets, photos and downloads. From the NIN Live Archive, a fan-run
+              archive.
+            </p>
+          </article>
+        );
+      };
+
+      // The widget: the day's shows (kept in its memory for a tab switch), the one chosen, its page once read.
+      const Today = () => {
+        const [st, setSt] = useState({ day: '', shows: undefined, failed: '', chosen: '', pages: {} });
+        const [full, setFull] = useState(!!widget.fullSize);
+        const [busy, setBusy] = useState('');
+        const [said, setSaid] = useState('');
+        const now = useRef(st);
+        now.current = st;
+        usePlayer();
+
+        useEffect(() => {
+          if (!st.day || !Array.isArray(st.shows)) return;
+          const pages = {};
+          for (const s of st.shows) if (st.pages[s.slug] && typeof st.pages[s.slug] === 'object') pages[s.slug] = st.pages[s.slug];
+          widget.storage.memory.set('nin', { day: st.day, shows: st.shows, chosen: st.chosen, pages }).catch(() => {});
+        }, [st.day, st.shows, st.chosen, st.pages]);
+
+        // The day's shows: asked again only when the archive's day has turned (or nothing was read).
+        const loadDay = () => {
+          const s = now.current;
+          const day = Nin.archiveDay();
+          if (s.day === day && Array.isArray(s.shows)) return Promise.resolve();
+          return read(Nin.SITE + '/').then((html) => {
+            const shows = html === null ? null : Nin.onThisDay(html);
+            // Unread: today's shows already drawn stay; another day's give way to the error.
+            if (!shows) {
+              setSt((x) => (x.day === day && Array.isArray(x.shows) ? x : { ...x, day: '', shows: undefined, failed: html === null ? 'net' : 'markup' }));
+              return;
+            }
+            // Shows of another day than the archive's today (a page asked across midnight, or an archive whose day isn't
+            // UTC's): drawn, not kept as today's, so asked again.
+            const fits = shows.every((c) => c.date.slice(5) === day.slice(5));
+            setSt((x) => ({
+              day: fits ? day : '',
+              shows,
+              failed: '',
+              chosen: shows.some((c) => c.slug === x.chosen) ? x.chosen : shows[0] ? shows[0].slug : '',
+              pages: x.day === day ? x.pages : {},
+            }));
+          });
+        };
+
+        // A show's page, read once (the one chosen as it's chosen, another as its ▶ is pressed).
+        const pageOf = (card) => {
+          const had = now.current.pages[card.slug];
+          if (had && typeof had === 'object') return Promise.resolve(had);
+          return read(card.href).then((html) => {
+            const page = html === null ? null : Nin.show(html);
+            setSt((x) => ({ ...x, pages: { ...x.pages, [card.slug]: page || 'failed' } }));
+            return page;
+          });
+        };
+
+        useEffect(() => {
+          widget.storage.memory
+            .get('nin')
+            .catch(() => null)
+            .then((m) => {
+              if (m && m.day === Nin.archiveDay() && Array.isArray(m.shows) && m.shows.every((c) => c && Nin.isDate(c.date) && typeof c.venue === 'string')) {
+                const pages = {};
+                if (m.pages && typeof m.pages === 'object')
+                  for (const [k, p] of Object.entries(m.pages)) if (p && Array.isArray(p.songs) && Array.isArray(p.recordings)) pages[k] = p;
+                const chosen = m.shows.some((c) => c.slug === m.chosen) ? m.chosen : m.shows[0] ? m.shows[0].slug : '';
+                setSt({ day: m.day, shows: m.shows, failed: '', chosen, pages });
+                return;
+              }
+              return loadDay();
+            });
+          const onFull = (ev) => setFull(!!ev.detail);
+          widget.addEventListener('fullsize', onFull);
+          return () => widget.removeEventListener('fullsize', onFull);
+        }, []);
+
+        // The refresh button, every hour, settings saved.
+        // A refresh retries the chosen show's page too, if it couldn't be read.
+        const retryChosen = () => {
+          const x = now.current;
+          const c = Array.isArray(x.shows) ? x.shows.find((s) => s.slug === x.chosen) : null;
+          return c && x.pages[c.slug] === 'failed' ? pageOf(c) : undefined;
+        };
+        useRefresh(() => loadDay().then(retryChosen));
+
+        // The show chosen: its page read, for its ▶ and its setlist.
+        const card = Array.isArray(st.shows) ? st.shows.find((c) => c.slug === st.chosen) : null;
+        useEffect(() => {
+          if (card && !st.pages[card.slug]) pageOf(card);
+        }, [st.chosen, st.shows]);
+
+        // The show whose page is being read for its ▶: a second press waits for it, only the last show pressed plays,
+        // and any other press (a pause, a recording) drops it.
+        const pressed = useRef('');
+        const heard = useRef(false);
+        const drop = () => {
+          pressed.current = '';
+          setBusy('');
+        };
+        useEffect(() => {
+          const f = () => {
+            const a = widget.audioState || {};
+            if (pressed.current && heard.current && !a.playing && !a.loading) drop();
+          };
+          listeners.add(f);
+          return () => listeners.delete(f);
+        }, []);
+        const pause = () => {
+          drop();
+          widget.pauseAudio();
+        };
+        const playRecording = (page, r) => {
+          if (isOn(r.stream)) return pause();
+          drop();
+          widget.playAudio({ url: r.stream, live: false });
+          widget.audioInfo?.({ source: 'NIN Live Archive', title: Nin.audioTitle(page), artist: [r.label, r.taper].filter(Boolean).join(' · ') });
+          widget.settings.set('playing', r.stream);
+        };
+        // ▶ on a show: its first recording that streams; ⏸ while one of its recordings plays.
+        const playShow = (c) => {
+          const page = now.current.pages[c.slug];
+          const playing = Nin.streams(page).find(isOn);
+          if (playing) return pause();
+          if (pressed.current === c.slug) return;
+          pressed.current = c.slug;
+          // Something playing as it was pressed, then paused (the bar, the media keys): the pending ▶ is dropped.
+          heard.current = !!(widget.audioState?.playing || widget.audioState?.loading);
+          setSaid('');
+          setBusy(c.slug);
+          pageOf(c).then((p) => {
+            if (pressed.current !== c.slug) return;
+            pressed.current = '';
+            setBusy('');
+            const r = Nin.firstStream(p);
+            if (r) return playRecording(p, r);
+            setSaid(
+              p
+                ? `No recording of ${c.venue}, ${Nin.year(c.date)} streams: see it on ninlive.com.`
+                : `Couldn't read the page of ${c.venue}, ${Nin.year(c.date)}.`,
+            );
+          });
+        };
+        const choose = (c) => {
+          // A page that couldn't be read is asked again as its show is chosen.
+          setSt((x) => ({ ...x, chosen: c.slug, pages: x.pages[c.slug] === 'failed' ? { ...x.pages, [c.slug]: undefined } : x.pages }));
+          if (widget.canFullSize && !full) widget.openFull();
+        };
+
+        const s = widget.audioState || {};
+        const loading = (c) => busy === c.slug || Nin.streams(st.pages[c.slug]).some((u) => s.url === u && s.loading);
+
+        let body;
+        if (Array.isArray(st.shows) && st.shows.length && full && card) {
+          body = (
+            <>
+              {st.shows.length > 1 ? (
+                <nav class="nl-days" aria-label="Shows on this day">
+                  {st.shows.map((c) => (
+                    <button type="button" class="nl-day" key={c.slug} aria-current={c.slug === st.chosen ? 'true' : undefined} onClick={() => choose(c)}>
+                      {Nin.year(c.date)} · {c.venue}
+                    </button>
+                  ))}
+                </nav>
+              ) : null}
+              <Show card={card} page={st.pages[card.slug]} play={playRecording} busy={s.loading ? s.url : ''} retry={retryChosen} />
+            </>
+          );
+        } else if (Array.isArray(st.shows) && st.shows.length) {
+          body = (
+            <>
+              <p class="nl-eye">On this day · {Nin.dayLabel(st.shows[0].date)}</p>
+              <ul class="nl-list">
+                {st.shows.map((c) => {
+                  const on = Nin.streams(st.pages[c.slug]).some(isOn);
+                  const label = `${c.venue}, ${c.date}`;
+                  return (
+                    <li class={'nl-show' + (c.slug === st.chosen ? ' on' : '')} key={c.slug}>
+                      {c.recordings ? <Play on={on} busy={loading(c)} label={label} onClick={() => playShow(c)} /> : <span class="nl-play-none" />}
+                      {widget.canFullSize ? (
+                        <button
+                          type="button"
+                          class="nl-pick"
+                          aria-current={c.slug === st.chosen ? 'true' : undefined}
+                          title="Setlist and recordings"
+                          onClick={() => choose(c)}
+                        >
+                          <span class="nl-year">{Nin.year(c.date)}</span>
+                          <span class="nl-venue">{c.venue}</span>
+                          <span class="nl-where">{c.place}</span>
+                          {c.tour ? <span class="nl-tour">{c.tour}</span> : null}
+                        </button>
+                      ) : (
+                        <ExternalLink class="nl-pick" href={c.href}>
+                          <span class="nl-year">{Nin.year(c.date)}</span>
+                          <span class="nl-venue">{c.venue}</span>
+                          <span class="nl-where">{c.place}</span>
+                          {c.tour ? <span class="nl-tour">{c.tour}</span> : null}
+                        </ExternalLink>
+                      )}
+                      <Seek urls={Nin.streams(st.pages[c.slug])} name={label} />
+                    </li>
+                  );
+                })}
+              </ul>
+              {said ? (
+                <p class="nl-say" role="status">
+                  {said}
+                </p>
+              ) : null}
+            </>
+          );
+        } else if (Array.isArray(st.shows)) {
+          body = <p class="nl-note">No show on this day in the archive.</p>;
+        } else if (st.failed === 'markup') {
+          body = (
+            <p class="nl-note">
+              The archive's page has changed and its shows can't be read here. <ExternalLink href="https://ninlive.com/">See them on ninlive.com</ExternalLink>
+            </p>
+          );
+        } else if (st.failed) {
+          body = (
+            <div class="nl-note">
+              <p>Couldn't reach the NIN Live Archive.</p>
+              <button type="button" class="nl-retry" onClick={() => loadDay()}>
+                Try again
+              </button>
+            </div>
+          );
+        } else {
+          body = <p class="nl-note">Loading…</p>;
+        }
+
+        return (
+          <div class={'nl' + (full ? ' full' : '')}>
+            {body}
+            {full ? null : <Credit />}
+          </div>
+        );
+      };
+    </script>
+
+    <script type="text/jsx">
+      <>
+        <Title href="https://ninlive.com/">NIN Live: On this day</Title>
+        <Today />
+      </>;
+    </script>
+  </body>
+</html>

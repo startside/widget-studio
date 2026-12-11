@@ -1,0 +1,1117 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>Devine mon mot</title>
+    <meta
+      name="description"
+      content="Choisis n’importe quel mot, de 3 à 10 lettres, et envoie-le : on le devine, avec un essai par lettre (six au moins, à toi de changer)."
+    />
+    <meta name="apiVersion" content="1.0" />
+    <meta name="category" content="Games" />
+    <meta name="version" content="1.1" />
+    <meta name="author" content="Camille" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='1' y='5' width='4' height='6' rx='1' fill='%236aaa64'/%3E%3Crect x='6' y='5' width='4' height='6' rx='1' fill='%23787c7e'/%3E%3Crect x='11' y='5' width='4' height='6' rx='1' fill='%23c9b458'/%3E%3C/svg%3E"
+    />
+    <style>
+      /* Mon mot du jour's colours (and Daily Word's): green, yellow, grey, nudged toward the page's accent; a blue of its
+         own for what isn't an answer. Each is painted twice (see .dmm-tile.hit): --hit-0, a plain colour, under --hit,
+         the nudged one, so a tile keeps its colour wherever the nudged one can't be computed (issue #350: blank white
+         tiles for correct letters). */
+      .dmm {
+        /* The dark green a shade deeper than Daily Word's #4a8a45 (4.19:1 under white): 4.66:1, for the keys' letters. */
+        --hit-0: light-dark(#3d7d38, #44823f);
+        --near-0: light-dark(#e3c443, #d4b43a);
+        --miss-0: light-dark(#6c7073, #4b4d50);
+        --hit: var(--hit-0);
+        --near: var(--near-0);
+        --miss: var(--miss-0);
+        --hit-ink: #fff;
+        --near-ink: #1a1a1b;
+        --miss-ink: #fff;
+        --blue: light-dark(#2b59c3, #8fb0ff);
+        --key: light-dark(#d3d6da, #8e9093);
+        --muted: light-dark(#5f6366, #a8abad);
+        --edge: light-dark(#d3d6da, #3a3a3c);
+        position: relative;
+        padding: 8px 8px 10px;
+        background: light-dark(#fff, #121213);
+        color: light-dark(#1a1a1b, #f8f8f8);
+        font: 12px/1.35 var(--font-body, 'Helvetica Neue', Arial, sans-serif);
+        outline: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      /* The test is the formula itself (with red for the accent): an engine that knows relative colours and mod() apart
+         may still refuse a channel keyword inside mod() or clamp() (one that reads h as an angle, as relative colours
+         first did), and testing the two apart let such an engine take these, then drop them at computed time. */
+      @supports (color: oklch(from red 0.5 clamp(0.1, c, 0.15) calc(145 + (mod(h - 145 + 180, 360) - 180) * 0.08))) {
+        .dmm {
+          --hit: light-dark(
+            oklch(from var(--accent, #1877d2) 0.5 clamp(0.1, c, 0.15) calc(145 + (mod(h - 145 + 180, 360) - 180) * 0.08)),
+            oklch(from var(--accent, #1877d2) 0.52 clamp(0.1, c, 0.14) calc(145 + (mod(h - 145 + 180, 360) - 180) * 0.08))
+          );
+          --near: light-dark(
+            oklch(from var(--accent, #1877d2) 0.84 clamp(0.13, c, 0.17) calc(95 + (mod(h - 95 + 180, 360) - 180) * 0.05)),
+            oklch(from var(--accent, #1877d2) 0.8 clamp(0.12, c, 0.16) calc(95 + (mod(h - 95 + 180, 360) - 180) * 0.05))
+          );
+          --miss: light-dark(oklch(from var(--accent, #1877d2) 0.5 0.012 h), oklch(from var(--accent, #1877d2) 0.4 0.012 h));
+        }
+      }
+      /* High contrast (a setting): orange and blue, dark ink on both. */
+      .dmm.contrast {
+        --hit-0: #f5793a;
+        --near-0: #85c0f9;
+        --hit: #f5793a;
+        --near: #85c0f9;
+        --hit-ink: #1a1a1b;
+        --near-ink: #1a1a1b;
+      }
+      .dmm:focus-visible {
+        outline: 2px solid light-dark(#1a1a1b, #f8f8f8);
+        outline-offset: -2px;
+      }
+      .dmm [hidden] {
+        display: none !important;
+      }
+      .dmm .vh {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      .dmm .dmm-text {
+        margin: 0 auto 8px;
+        max-width: 280px;
+        text-align: center;
+      }
+      .dmm .dmm-text small {
+        display: block;
+        color: var(--muted);
+        font-size: 11px;
+      }
+
+      /* Tiles: as many columns as the word has letters (3 to 10), each square, at most 40px; the letter half the tile. */
+      .dmm .dmm-row {
+        display: grid;
+        grid-template-columns: repeat(var(--n, 5), 1fr);
+        gap: 4px;
+        width: min(100%, calc(var(--n, 5) * 44px - 4px));
+        margin: 0 auto;
+        container-type: inline-size;
+      }
+      /* The board never grows with the tries: its tiles shrink so that rows and gaps fit in 260px (six rows of 40px, as
+         before), and in the width for the word's letters. --t: the tries, --n: the letters. */
+      .dmm .dmm-board {
+        display: grid;
+        gap: 4px;
+        container-type: inline-size;
+      }
+      .dmm .dmm-board .dmm-row {
+        --s: min(40px, calc((100cqw - (var(--n, 5) - 1) * 4px) / var(--n, 5)), calc((260px - (var(--t, 6) - 1) * 4px) / var(--t, 6)));
+        width: calc(var(--n, 5) * var(--s) + (var(--n, 5) - 1) * 4px);
+      }
+      .dmm .dmm-board .dmm-tile {
+        border-width: clamp(1px, calc(var(--s) / 20), 2px);
+      }
+      .dmm .dmm-board .dmm-tile.miss {
+        box-shadow: inset 0 0 0 clamp(2px, calc(var(--s) / 10), 4px) light-dark(#fff, #121213);
+      }
+      .dmm .dmm-tries {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        margin: 8px 0 0;
+      }
+      .dmm .dmm-tile {
+        display: grid;
+        place-items: center;
+        aspect-ratio: 1;
+        border: 2px solid var(--edge);
+        box-sizing: border-box;
+        font: bold calc((100cqi + 4px) / var(--n, 5) * 0.5) / 1 var(--font-body, 'Helvetica Neue', Arial, sans-serif);
+      }
+      .dmm .dmm-tile.filled {
+        border-color: light-dark(#878a8c, #565758);
+      }
+      .dmm .dmm-tile.hit,
+      .dmm .dmm-tile.near,
+      .dmm .dmm-tile.miss,
+      .dmm .dmm-tile.chosen {
+        border-color: transparent;
+      }
+      /* Two layers: the plain colour, and the nudged one as an image over it. A nudged colour that fails at computed time
+         takes only its layer (background-image: none), the plain one stays: never a blank tile (issue #350). */
+      .dmm .dmm-tile.hit {
+        color: var(--hit-ink);
+        background-color: var(--hit-0);
+        background-image: linear-gradient(var(--hit), var(--hit));
+      }
+      .dmm .dmm-tile.near {
+        color: var(--near-ink);
+        background-color: var(--near-0);
+        background-image: linear-gradient(var(--near), var(--near));
+      }
+      .dmm .dmm-tile.miss {
+        color: var(--miss-ink);
+        background-color: var(--miss-0);
+        background-image: linear-gradient(var(--miss), var(--miss));
+      }
+      /* Not by colour alone (WCAG 1.4.1): in its place, a full square; elsewhere in the word, a round; not in it, a
+         smaller square (an inset ring of the background); on the keys, a letter not in the word struck through. */
+      .dmm .dmm-tile.near,
+      .dmm .dmm-mini-row .near,
+      :root .dmm .dmm-key.near {
+        border-radius: 50%;
+      }
+      .dmm .dmm-tile.miss {
+        box-shadow: inset 0 0 0 4px light-dark(#fff, #121213);
+      }
+      .dmm .dmm-mini-row .miss {
+        box-shadow: inset 0 0 0 3px light-dark(#fff, #121213);
+      }
+      :root .dmm .dmm-key.miss {
+        text-decoration: line-through;
+      }
+      .dmm .dmm-tile.chosen {
+        color: #fff;
+        background: light-dark(#2b59c3, #3a63c9);
+      }
+      /* The word hidden: a dot per letter, so its length shows and its letters don't. */
+      .dmm .dmm-tile.masked {
+        border-color: light-dark(#878a8c, #565758);
+        color: var(--muted);
+      }
+      /* The box the next letter goes in, while the widget has the keyboard: its edge in blue, no text cursor (people
+         found Daily Word's blinking one tiring). None without the focus: one sees to click first. */
+      .dmm:focus .dmm-tile[data-caret] {
+        border-color: var(--blue);
+      }
+      /* Daily Word's reveal: a guess's tiles turn one after another, the colour shown at mid-turn; found, they bounce. */
+      .dmm .dmm-tile.flip {
+        animation: dmm-flip 0.5s ease-in both;
+      }
+      .dmm .dmm-tile.bounce {
+        animation: dmm-bounce 0.8s;
+      }
+      @keyframes dmm-flip {
+        0% {
+          transform: rotateX(0);
+        }
+        50% {
+          transform: rotateX(-90deg);
+        }
+        100% {
+          transform: rotateX(0);
+        }
+      }
+      @keyframes dmm-bounce {
+        0%,
+        20% {
+          transform: translateY(0);
+        }
+        40% {
+          transform: translateY(-14px);
+        }
+        50% {
+          transform: translateY(2px);
+        }
+        60% {
+          transform: translateY(-6px);
+        }
+        80% {
+          transform: translateY(1px);
+        }
+        100% {
+          transform: translateY(0);
+        }
+      }
+      .dmm .dmm-row.shake {
+        animation: dmm-shake 0.4s;
+      }
+      @keyframes dmm-shake {
+        20%,
+        60% {
+          transform: translateX(-4px);
+        }
+        40%,
+        80% {
+          transform: translateX(4px);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .dmm .dmm-tile,
+        .dmm .dmm-row {
+          animation: none !important;
+        }
+      }
+
+      /* The keyboard, AZERTY, coloured by what's known. */
+      .dmm .dmm-keys {
+        margin-top: 10px;
+      }
+      .dmm .dmm-keys-row {
+        display: flex;
+        justify-content: center;
+        gap: 4px;
+        margin-bottom: 5px;
+      }
+      :root .dmm .dmm-key {
+        flex: 0 1 30px;
+        min-width: 0;
+        height: 36px;
+        padding: 0;
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+        font: bold 13px var(--font-body, 'Helvetica Neue', Arial, sans-serif);
+        color: #1a1a1b;
+        background: var(--key);
+      }
+      :root .dmm .dmm-key.wide {
+        flex-basis: 52px;
+        font-size: 11px;
+      }
+      :root .dmm .dmm-key.hit {
+        color: var(--hit-ink);
+        background-color: var(--hit-0);
+        background-image: linear-gradient(var(--hit), var(--hit));
+      }
+      :root .dmm .dmm-key.near {
+        color: var(--near-ink);
+        background-color: var(--near-0);
+        background-image: linear-gradient(var(--near), var(--near));
+      }
+      :root .dmm .dmm-key.miss {
+        color: var(--miss-ink);
+        background-color: var(--miss-0);
+        background-image: linear-gradient(var(--miss), var(--miss));
+      }
+      .dmm .dmm-key:focus-visible,
+      .dmm .dmm-button:focus-visible,
+      .dmm .dmm-num:focus-visible,
+      .dmm .dmm-input:focus-visible {
+        outline: 2px solid var(--blue);
+        outline-offset: 2px;
+      }
+      /* The end takes the keyboard's place at the keyboard's height: the widget keeps its size as the game ends. */
+      .dmm .dmm-end {
+        min-height: 123px;
+        margin-top: 10px;
+      }
+      @media (hover: none) {
+        :root .dmm .dmm-key {
+          flex: 1 1 0;
+          max-width: 43px;
+          height: 44px;
+        }
+        :root .dmm .dmm-key.wide {
+          flex-grow: 1.5;
+          max-width: 64px;
+        }
+        .dmm .dmm-end {
+          min-height: 147px;
+        }
+      }
+
+      /* Choosing: one field, the word hidden as typed. */
+      .dmm .dmm-form {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 6px;
+        margin: 0 auto;
+        max-width: 280px;
+      }
+      :root .dmm .dmm-input {
+        flex: 1 1 140px;
+        min-width: 0;
+        box-sizing: border-box;
+        height: 32px;
+        padding: 0 10px;
+        border: 2px solid light-dark(#878a8c, #565758);
+        border-radius: 6px;
+        color: inherit;
+        background: light-dark(#fff, #1e1e1f);
+        font: bold 16px var(--font-body, 'Helvetica Neue', Arial, sans-serif);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        user-select: text;
+        -webkit-user-select: text;
+      }
+      :root .dmm .dmm-num {
+        flex: none;
+        width: 64px;
+        text-align: center;
+        letter-spacing: 0;
+        text-transform: none;
+      }
+      .dmm .dmm-count {
+        margin: 6px 0 0;
+        text-align: center;
+        color: var(--muted);
+        font-size: 11px;
+      }
+
+      .dmm .dmm-actions {
+        display: flex;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 10px 0 0;
+      }
+      .dmm .dmm-actions:not(:has(button:not([hidden]))) {
+        display: none;
+      }
+      /* :root first: the host's glossy dark buttons outweigh a class pair. */
+      :root .dmm .dmm-button {
+        padding: 6px 16px;
+        border: none;
+        border-radius: 16px;
+        cursor: pointer;
+        color: #fff;
+        background: light-dark(#2b59c3, #8fb0ff);
+        font: bold 12px var(--font-body, 'Helvetica Neue', Arial, sans-serif);
+      }
+      :root[data-color-scheme='dark'] .dmm .dmm-button {
+        color: #121213;
+      }
+      :root .dmm .dmm-button.quiet,
+      :root[data-color-scheme='dark'] .dmm .dmm-button.quiet {
+        color: inherit;
+        background: none;
+        box-shadow: inset 0 0 0 1.5px light-dark(#c9cbcd, #565758);
+      }
+      .dmm .dmm-end .dmm-text {
+        margin: 0 auto;
+        font-weight: bold;
+        font-size: 13px;
+      }
+      .dmm .dmm-end .dmm-text small {
+        font-weight: normal;
+      }
+      .dmm .dmm-msg {
+        min-height: 1.35em;
+        margin: 8px 0 0;
+        text-align: center;
+        font-weight: bold;
+      }
+
+      /* A result, small: the colours of each try. */
+      .dmm .dmm-results {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 16px;
+        margin: 10px 0 0;
+        padding: 0;
+        list-style: none;
+      }
+      .dmm .dmm-results:empty {
+        display: none;
+      }
+      .dmm .dmm-result::before {
+        content: none;
+      }
+      .dmm .dmm-result {
+        padding: 0;
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+        font-size: 11px;
+        font-weight: bold;
+      }
+      .dmm .dmm-mini {
+        display: grid;
+        gap: 3px;
+      }
+      .dmm .dmm-mini-row {
+        display: flex;
+        gap: 3px;
+      }
+      .dmm .dmm-mini-row span {
+        width: 18px;
+        height: 18px;
+        display: grid;
+        place-items: center;
+        font: bold 10px var(--font-body, 'Helvetica Neue', Arial, sans-serif);
+      }
+      .dmm .dmm-mini-row .hit {
+        color: var(--hit-ink);
+        background-color: var(--hit-0);
+        background-image: linear-gradient(var(--hit), var(--hit));
+      }
+      .dmm .dmm-mini-row .near {
+        color: var(--near-ink);
+        background-color: var(--near-0);
+        background-image: linear-gradient(var(--near), var(--near));
+      }
+      .dmm .dmm-mini-row .miss {
+        color: var(--miss-ink);
+        background-color: var(--miss-0);
+        background-image: linear-gradient(var(--miss), var(--miss));
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <!-- Orange and blue instead of green and yellow (for colour-blind players). -->
+      <label><input type="checkbox" name="contrast" /> High contrast</label>
+      <!-- The word and the results that came back, sent with the widget (data-send):
+           {"by":"Alex","w":"ÉLÈVE","t":6,"r":{"Sam":{"g":["ARBRE","ELEVE"],"w":true}}}.
+           by: who chose it (people.me; null without conversations); w: the word as typed, in capitals, accents kept (they
+           are folded only to compare: É is E); t: the tries, 3 to 12 (a word saved without it has max(6, its letters));
+           r: the results by name, guesses folded. The word is hidden from view, not
+           secret: nothing a receiver sees shows it before they've played, but it's in the widget's data for whoever
+           looks. No dictionary: any letters, 3 to 10 of them. -->
+      <input type="hidden" name="word" value="" data-send />
+      <!-- A game in progress on this copy, never sent: {"k":"Alex|ELEVE","g":["ARBRE"]}. -->
+      <input type="hidden" name="progress" value="" />
+      <!-- The word this copy chose, never sent: its key ("Alex|ELEVE"). One's own word stays one's own when the page
+           doesn't say who plays (environment.people null, the name changed): issue #350, a name alone isn't enough. -->
+      <input type="hidden" name="mine" value="" />
+    </form>
+
+    <!-- The widget's own element takes the typed letters while playing (it has the focus once clicked). -->
+    <div class="dmm" tabindex="0" role="group" aria-label="Devine mon mot" aria-describedby="dmm-help" autofocus>
+      <!-- Choosing the word: typed like a password, so someone looking can't read it. -->
+      <section class="dmm-choose" hidden>
+        <p class="dmm-text">Choisis un mot à faire deviner.<small>N’importe lequel, de 3 à 10 lettres (5 d’habitude).</small></p>
+        <form class="dmm-form" novalidate>
+          <label class="vh" for="dmm-secret">Ton mot</label>
+          <input
+            id="dmm-secret"
+            class="dmm-input"
+            type="password"
+            maxlength="20"
+            autocomplete="off"
+            autocapitalize="characters"
+            spellcheck="false"
+            data-1p-ignore
+            data-lpignore="true"
+            aria-describedby="dmm-count"
+          />
+          <button type="button" class="dmm-button quiet dmm-eye" aria-pressed="false">Voir</button>
+        </form>
+        <p class="dmm-count" id="dmm-count">0 lettre</p>
+        <!-- The tries: a word's length (6 at least) until changed here, 3 to 12. -->
+        <p class="dmm-tries">
+          <label for="dmm-tries">Essais</label>
+          <input id="dmm-tries" class="dmm-input dmm-num" type="number" min="3" max="12" step="1" inputmode="numeric" value="6" />
+        </p>
+        <p class="dmm-actions">
+          <button type="button" class="dmm-button dmm-ok">Choisir</button>
+          <button type="button" class="dmm-button quiet dmm-cancel" hidden>Annuler</button>
+        </p>
+      </section>
+
+      <!-- The word chosen: its length shown, its letters hidden (Voir shows them to the chooser), and what came back. -->
+      <section class="dmm-mine" hidden>
+        <p class="dmm-text dmm-mine-text"></p>
+        <div class="dmm-row dmm-mine-row" role="img"></div>
+        <ul class="dmm-results dmm-mine-results" aria-label="Résultats"></ul>
+        <p class="dmm-actions">
+          <button type="button" class="dmm-button dmm-send" hidden>Envoyer à…</button>
+          <button type="button" class="dmm-button quiet dmm-show" aria-pressed="false">Voir</button>
+          <button type="button" class="dmm-button quiet dmm-change" hidden>Changer</button>
+          <button type="button" class="dmm-button quiet dmm-try" hidden>Essayer</button>
+        </p>
+      </section>
+
+      <!-- Playing someone's word: its tries (6 at least), any letters. -->
+      <section class="dmm-play" hidden>
+        <div class="dmm-board" role="group" aria-label="Essais"></div>
+        <div class="dmm-keys"></div>
+        <!-- The game done: the board stays, the result under it, in the keyboard's place. -->
+        <div class="dmm-end" hidden>
+          <p class="dmm-text dmm-end-text"></p>
+          <p class="dmm-actions">
+            <button type="button" class="dmm-button dmm-send-end" hidden>Envoyer à…</button>
+            <button type="button" class="dmm-button quiet dmm-again" hidden>Recommencer</button>
+          </p>
+        </div>
+      </section>
+
+      <!-- A copy sent, or one without a word. -->
+      <section class="dmm-back" hidden>
+        <p class="dmm-text dmm-back-text"></p>
+        <ul class="dmm-results dmm-back-results" aria-label="Résultats"></ul>
+      </section>
+
+      <p class="dmm-msg" role="status"></p>
+      <!-- Each guess's colours, said to a screen reader only (on screen, the tiles say it). -->
+      <p class="vh dmm-said" role="status"></p>
+      <p id="dmm-help" class="vh">Tape les lettres au clavier ; Entrée valide, Retour arrière efface.</p>
+    </div>
+
+    <script>
+      const D = {
+        typed: '',
+        busy: false,
+        trying: false,
+        editing: false,
+        showing: false,
+
+        $: (s) => widget.body.querySelector(s),
+        people: () => (widget.environment && widget.environment.people) || null,
+        el(tag, cls, text) {
+          const e = document.createElement(tag);
+          if (cls) e.className = cls;
+          if (text) e.textContent = text;
+          return e;
+        },
+        // A short message, seen and heard; `heard`: said to a screen reader only.
+        say(text, heard) {
+          D.$(heard ? '.dmm-said' : '.dmm-msg').textContent = text;
+          if (!heard) D.$('.dmm-said').textContent = '';
+        },
+        // Accents and ligatures folded, in capitals: "élève" is ELEVE, "cœur" COEUR, "ça" CA.
+        fold: (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').replace(/[œŒ]/g, 'OE').replace(/[æÆ]/g, 'AE').replace(/ß/g, 'SS').toUpperCase(),
+        // A key typed while playing: one letter, folded, or ''.
+        letter(key) {
+          if (typeof key !== 'string' || [...key].length !== 1) return '';
+          const l = D.fold(key);
+          return /^[A-Z]$/.test(l) ? l : '';
+        },
+        plural: (n) => n + (n > 1 ? ' lettres' : ' lettre'),
+        // The tries a word of `n` letters has unless its chooser says otherwise: one a letter, six at least.
+        defaultTries: (n) => Math.max(6, Math.min(n, 10)),
+        isTries: (t) => Number.isInteger(t) && t >= 3 && t <= 12,
+
+        // ------------------------------------------------------------ saved data, read defensively (it may come from anyone)
+
+        name: (v) => (typeof v === 'string' && v.length > 0 && v.length <= 80 ? v : null),
+        // A word as kept: 3 to 10 letters once folded, at most 20 characters as typed.
+        isWord: (w) => typeof w === 'string' && w.length <= 20 && /^[A-Z]{3,10}$/.test(D.fold(w)),
+        word() {
+          try {
+            const o = JSON.parse(widget.settings.get('word') || 'null');
+            if (!o || !D.isWord(o.w)) return null;
+            const key = D.fold(o.w);
+            const t = D.isTries(o.t) ? o.t : D.defaultTries(key.length);
+            const fits = (g) => typeof g === 'string' && g.length === key.length && /^[A-Z]+$/.test(g);
+            // Keyed by people's names, which are anyone's: no prototype, so "constructor" is just a name.
+            const r = Object.create(null);
+            if (o.r && typeof o.r === 'object') {
+              for (const [n, res] of Object.entries(o.r).slice(0, 50)) {
+                const g = res && Array.isArray(res.g) ? res.g.filter(fits).slice(0, t) : [];
+                // A result is a game finished (found, or all its tries): anything less would show the word as if played.
+                const w = g[g.length - 1] === key;
+                if (D.name(n) && (w || g.length === t)) r[n] = { g, w };
+              }
+            }
+            return { by: D.name(o.by), w: o.w.toUpperCase(), key, t, r };
+          } catch {
+            return null;
+          }
+        },
+        saveWord: (o) => widget.settings.set('word', JSON.stringify({ by: o.by, w: o.w, t: o.t, r: o.r })),
+        // This copy's game of this word: another word starts afresh.
+        pkey: (o) => (o.by || '') + '|' + o.key,
+        progress(o) {
+          try {
+            const p = JSON.parse(widget.settings.get('progress') || 'null');
+            if (!p || p.k !== D.pkey(o) || !Array.isArray(p.g)) return [];
+            return p.g.filter((g) => typeof g === 'string' && g.length === o.key.length && /^[A-Z]+$/.test(g)).slice(0, o.t);
+          } catch {
+            return [];
+          }
+        },
+        saveProgress: (o, g) => widget.settings.set('progress', JSON.stringify({ k: D.pkey(o), g })),
+        // Results from someone other than the chooser.
+        others: (o) => Object.keys(o.r).filter((n) => n !== o.by),
+        // One's own word: chosen in this copy (`mine`), or under one's name, or, on one's page, under no name (chosen
+        // where no one was named). Never the name alone: on one's own page environment.people may be null (issue #350:
+        // one's own word shown as "Le mot de <own name>" to guess, no longer to change or send).
+        isMine(o) {
+          const p = D.people();
+          if (widget.settings.get('mine') === D.pkey(o)) return true;
+          if (o.by) return !!(p && p.me && o.by === p.me);
+          return !(p && p.from);
+        },
+        // A word saved before 1.1, or chosen while no one was named, marked as this copy's own once the page names who
+        // plays: its name given to a word without one (a copy of it sent comes back as the chooser's), and the mark.
+        claim(o) {
+          const p = D.people();
+          if (!o || !p || !p.me || p.to) return;
+          if (!o.by && !p.from) {
+            o.by = p.me;
+            D.saveWord(o);
+          }
+          if (o.by === p.me && widget.settings.get('mine') !== D.pkey(o)) widget.settings.set('mine', D.pkey(o));
+        },
+
+        // ------------------------------------------------------------ what this copy is
+
+        // 'choose', 'mine' (one's own word, chosen), 'play' and 'end' (someone's word), 'sent' (a copy one sent),
+        // 'none' (a copy with no word in it).
+        mode() {
+          const p = D.people();
+          const o = D.word();
+          const me = p && p.me;
+          if (p && p.to) return o ? 'sent' : 'none';
+          if (p && p.from) {
+            // A blank copy received is chosen right here, and goes to its sender with ↩ Send back.
+            if (!o) return me ? 'choose' : 'none';
+            if (D.isMine(o)) return D.editing && !D.others(o).length ? 'choose' : 'mine';
+            return D.playMode(o);
+          }
+          // One's own page, or standalone.
+          if (!o || D.editing) return 'choose';
+          if (!D.isMine(o)) return D.playMode(o);
+          return D.trying ? D.playMode(o) : 'mine';
+        },
+        playMode(o) {
+          const g = D.progress(o);
+          const done = g.length === o.t || g[g.length - 1] === o.key;
+          const me = (D.people() || {}).me;
+          return done || (me && !D.trying && o.r[me]) ? 'end' : 'play';
+        },
+
+        // ------------------------------------------------------------ drawing
+
+        shown: null,
+        render(announce) {
+          D.$('.dmm').classList.toggle('contrast', widget.settings.get('contrast') === true);
+          D.claim(D.word());
+          const mode = D.mode();
+          if (mode !== D.shown) D.say('');
+          D.shown = mode;
+          const o = D.word();
+          const section = mode === 'sent' || mode === 'none' ? 'back' : mode === 'end' ? 'play' : mode;
+          for (const s of ['choose', 'mine', 'play', 'back']) D.$('.dmm-' + s).hidden = s !== section;
+          D.setTitle(o);
+          if (mode === 'choose') D.drawChoose(o);
+          else if (mode === 'mine') D.drawMine(o);
+          else if (mode === 'play') D.drawPlay(o);
+          else if (mode === 'end') D.drawEnd(o, announce);
+          else D.drawBack(mode, o);
+        },
+
+        // The title bar says whose word it is: "Le mot de Sam"; one's own, the widget's name.
+        titled: null,
+        setTitle(o) {
+          const theirs = o && o.by && !D.isMine(o);
+          const title = theirs ? 'Le mot de ' + o.by : 'Devine mon mot';
+          if (title === D.titled || !widget.setTitle) return;
+          D.titled = title;
+          widget.setTitle(title.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
+        },
+
+        // A row of `n` tiles: `letters` in them, `cls` one class or one per tile; `caret` the tile typed next, or -1.
+        tiles(row, n, letters, cls, caret = -1) {
+          row.style.setProperty('--n', n);
+          row.replaceChildren(
+            ...Array.from({ length: n }, (_, i) => {
+              const c = Array.isArray(cls) ? cls[i] : letters[i] ? cls : '';
+              const t = D.el('div', 'dmm-tile' + (c ? ' ' + c : ''), letters[i] || '');
+              t.setAttribute('aria-hidden', 'true');
+              if (i === caret) t.setAttribute('data-caret', '');
+              return t;
+            }),
+          );
+        },
+
+        // A result, small: colours, and letters only when they may be seen.
+        mini(name, res, key, letters, tries) {
+          const li = D.el('li', 'dmm-result', name + ' · ' + (res.w ? 'trouvé en ' + res.g.length + '/' + tries : 'pas trouvé'));
+          const grid = D.el('div', 'dmm-mini');
+          grid.setAttribute('role', 'img');
+          const said = [];
+          for (const g of res.g) {
+            const row = D.el('div', 'dmm-mini-row');
+            const marks = D.score(g, key);
+            marks.forEach((m, i) => row.append(D.el('span', m, letters ? g[i] : '')));
+            said.push(marks.map((m, i) => (letters ? g[i] + ' ' : '') + D.SAID[m]).join(', '));
+            grid.append(row);
+          }
+          grid.setAttribute('aria-label', said.join(' ; '));
+          li.append(grid);
+          return li;
+        },
+        SAID: { hit: 'bien placée', near: 'mal placée', miss: 'absente' },
+
+        // ------------------------------------------------------------ choosing
+
+        drawChoose(o) {
+          D.$('.dmm-cancel').hidden = !o;
+          D.count();
+        },
+        // The letters typed, counted as they'll be played; a character that isn't a letter said at once.
+        count() {
+          const f = D.fold(D.$('.dmm-input').value.trim());
+          const bad = /[^A-Z]/.test(f);
+          // The tries follow the letters until the chooser sets them.
+          if (!D.triesSet) D.$('.dmm-tries input').value = D.defaultTries(f.length);
+          D.$('.dmm-count').textContent = bad ? 'Des lettres seulement.' : D.plural(f.length) + (f.length < 3 || f.length > 10 ? ' (de 3 à 10)' : '');
+        },
+        // The field emptied and hidden again: a word is never typed in clear unless Voir is pressed for it.
+        clearField() {
+          const input = D.$('.dmm-input');
+          input.value = '';
+          input.type = 'password';
+          D.$('.dmm-eye').setAttribute('aria-pressed', 'false');
+          D.triesSet = false;
+          D.$('.dmm-tries input').value = D.defaultTries(0);
+        },
+        triesSet: false,
+        choose() {
+          const input = D.$('.dmm-input');
+          const typed = input.value.trim();
+          const f = D.fold(typed);
+          const wrong = !f
+            ? 'Écris un mot.'
+            : /[^A-Z]/.test(f)
+              ? 'Des lettres seulement : pas d’espace, de tiret ni de chiffre.'
+              : f.length < 3
+                ? 'Trois lettres au moins.'
+                : f.length > 10 || typed.length > 20
+                  ? 'Dix lettres au plus.'
+                  : '';
+          if (wrong) {
+            D.say(wrong);
+            return input.focus();
+          }
+          const triesInput = D.$('.dmm-tries input');
+          const t = Number(triesInput.value.trim());
+          if (!D.isTries(t)) {
+            D.say('Entre 3 et 12 essais.');
+            return triesInput.focus();
+          }
+          const p = D.people();
+          const o = { by: (p && p.me) || null, w: typed.toUpperCase(), t, r: Object.create(null) };
+          D.saveWord(o);
+          // This copy's own word, as read back (its key folded as every reader folds it).
+          widget.settings.set('mine', D.pkey(D.word()));
+          widget.settings.set('progress', '');
+          D.clearField();
+          D.editing = false;
+          D.trying = false;
+          D.showing = false;
+          D.render();
+          D.say('Mot choisi : ' + D.plural(f.length) + ', ' + t + ' essais.');
+          const send = D.$('.dmm-send');
+          (send.hidden ? D.$('.dmm') : send).focus();
+        },
+
+        // ------------------------------------------------------------ one's own word, chosen
+
+        drawMine(o) {
+          const p = D.people();
+          const from = p && p.from;
+          const others = D.others(o);
+          D.$('.dmm-mine-text').replaceChildren(
+            (others.length ? 'Ton mot, ' : 'Ton mot est prêt : ') + D.plural(o.key.length) + ', ' + o.t + ' essais.',
+            D.el(
+              'small',
+              '',
+              others.length
+                ? ''
+                : from
+                  ? '↩ Send back pour l’envoyer à ' + from + '.'
+                  : p
+                    ? 'Envoie-le : on le devine, et on te renvoie le résultat.'
+                    : 'Envoie ce widget : on le devine en ' + o.t + ' essais.',
+            ),
+          );
+          const row = D.$('.dmm-mine-row');
+          D.tiles(row, o.key.length, D.showing ? o.key : '•'.repeat(o.key.length), D.showing ? 'chosen' : 'masked');
+          row.setAttribute('aria-label', D.showing ? 'Ton mot : ' + o.w.split('').join(' ') : 'Ton mot, caché, ' + D.plural(o.key.length));
+          D.$('.dmm-show').textContent = D.showing ? 'Cacher' : 'Voir';
+          D.$('.dmm-show').setAttribute('aria-pressed', String(D.showing));
+          const list = D.$('.dmm-mine-results');
+          list.replaceChildren(...others.map((n) => D.mini(n, o.r[n], o.key, false, o.t)));
+          D.$('.dmm-send').hidden = !(p && !from && widget.sendTo);
+          // Changed only before anyone played it: a result keeps the word it was played on.
+          D.$('.dmm-change').hidden = others.length > 0;
+          // Without conversations (standalone), one's own word to play, to try the game.
+          D.$('.dmm-try').hidden = !!p;
+        },
+
+        // ------------------------------------------------------------ playing
+
+        // Daily Word's colours: the right place first, then each letter left in the word once.
+        score(guess, key) {
+          const n = key.length;
+          const out = Array(n).fill('miss');
+          const left = {};
+          for (let i = 0; i < n; i++) {
+            if (guess[i] === key[i]) out[i] = 'hit';
+            else left[key[i]] = (left[key[i]] || 0) + 1;
+          }
+          for (let i = 0; i < n; i++) {
+            if (out[i] !== 'hit' && left[guess[i]]) {
+              out[i] = 'near';
+              left[guess[i]]--;
+            }
+          }
+          return out;
+        },
+        // The board (`g`: the guesses shown), and the keys or the end under it.
+        drawPlay(o, g = D.progress(o), over = false) {
+          const n = o.key.length;
+          D.$('.dmm-keys').hidden = over;
+          D.$('.dmm-end').hidden = !over;
+          const board = D.$('.dmm-board');
+          // As many rows as the word has tries (its tiles shrink to the same board height: see --t in the style).
+          if (board.children.length !== o.t) {
+            board.style.setProperty('--t', o.t);
+            board.replaceChildren(
+              ...Array.from({ length: o.t }, () => {
+                const row = D.el('div', 'dmm-row');
+                row.setAttribute('role', 'img');
+                row.style.setProperty('--t', o.t);
+                return row;
+              }),
+            );
+          }
+          const rows = board.children;
+          for (let i = 0; i < o.t; i++) {
+            const row = rows[i];
+            if (i < g.length) {
+              const marks = D.score(g[i], o.key);
+              D.tiles(row, n, g[i], marks);
+              row.setAttribute('aria-label', 'Essai ' + (i + 1) + ' : ' + marks.map((m, k) => g[i][k] + ' ' + D.SAID[m]).join(', '));
+            } else if (i === g.length && !over) {
+              D.tiles(row, n, D.typed, 'filled', D.typed.length < n ? D.typed.length : -1);
+              row.setAttribute('aria-label', 'Essai ' + (i + 1) + (D.typed ? ' : ' + D.typed.split('').join(' ') : ', vide'));
+            } else {
+              D.tiles(row, n, '', '');
+              row.setAttribute('aria-label', 'Essai ' + (i + 1) + ', vide');
+            }
+          }
+          const known = {};
+          const rank = { miss: 1, near: 2, hit: 3 };
+          for (const guess of g) D.score(guess, o.key).forEach((m, i) => (known[guess[i]] = rank[m] > (rank[known[guess[i]]] || 0) ? m : known[guess[i]]));
+          for (const k of D.$('.dmm-keys').querySelectorAll('[data-k]')) {
+            const l = k.dataset.k;
+            if (l.length !== 1) continue;
+            k.className = 'dmm-key' + (known[l] ? ' ' + known[l] : '');
+            k.setAttribute('aria-label', l + (known[l] ? ', ' + D.SAID[known[l]] : ''));
+          }
+        },
+        // Any letters are a guess: no dictionary, only the word's length.
+        guess(k) {
+          const o = D.word();
+          if (!o) return;
+          const n = o.key.length;
+          const g = D.progress(o);
+          if (k !== 'Enter' && D.$('.dmm-msg').textContent) D.say('');
+          if (k === 'Backspace') D.typed = D.typed.slice(0, -1);
+          else if (k === 'Enter') {
+            if (D.typed.length < n) {
+              D.say('Il faut ' + D.plural(n) + '.');
+              const row = D.$('.dmm-board').children[g.length];
+              row.classList.remove('shake');
+              void row.offsetWidth;
+              row.classList.add('shake');
+              return;
+            }
+            g.push(D.typed);
+            D.typed = '';
+            D.saveProgress(o, g);
+            const done = g[g.length - 1] === o.key || g.length === o.t;
+            if (done) D.keepResult(o, g);
+            return D.reveal(o, g, done);
+          } else if (D.typed.length < n) D.typed += k;
+          D.drawPlay(o);
+        },
+        // Daily Word's reveal: the row turns tile by tile, each coloured halfway; the keys wait meanwhile.
+        reveal(o, g, done) {
+          const i = g.length - 1;
+          const word = g[i];
+          const n = word.length;
+          const marks = D.score(word, o.key);
+          const row = D.$('.dmm-board').children[i];
+          const tiles = Array.from(row.children);
+          tiles.forEach((t) => t.removeAttribute('data-caret'));
+          D.busy = true;
+          tiles.forEach((t, j) => {
+            t.style.animationDelay = j * 0.25 + 's';
+            t.classList.add('flip');
+            setTimeout(
+              () => {
+                t.classList.remove('filled');
+                t.classList.add(marks[j]);
+              },
+              j * 250 + 250,
+            );
+          });
+          const won = word === o.key;
+          setTimeout(
+            () => {
+              if (won)
+                tiles.forEach((t, j) => {
+                  t.style.animationDelay = j * 0.1 + 's';
+                  t.classList.remove('flip');
+                  void t.offsetWidth;
+                  t.classList.add('bounce');
+                });
+              setTimeout(
+                () => {
+                  D.busy = false;
+                  if (done) return D.render(true);
+                  D.drawPlay(o);
+                  D.say(marks.map((m, k) => word[k] + ' ' + D.SAID[m]).join(', ') + '.', true);
+                },
+                won ? 1200 : 0,
+              );
+            },
+            (n - 1) * 250 + 600,
+          );
+        },
+        // The result kept by name: it goes back with ↩ Send back.
+        keepResult(o, g) {
+          const p = D.people();
+          if (p && p.me && !D.trying) {
+            o.r[p.me] = { g, w: g[g.length - 1] === o.key };
+            D.saveWord(o);
+          }
+        },
+        played(o) {
+          const me = (D.people() || {}).me;
+          return (me && !D.trying && o.r[me] && o.r[me].g) || D.progress(o);
+        },
+        drawEnd(o, announce) {
+          const p = D.people();
+          const g = D.played(o);
+          D.drawPlay(o, g, true);
+          const won = g[g.length - 1] === o.key;
+          const small = p && p.from ? '↩ Send back pour le renvoyer à ' + p.from + '.' : D.trying ? 'C’était ton propre mot.' : '';
+          D.$('.dmm-end-text').replaceChildren(
+            (won ? 'Trouvé en ' + g.length + '/' + o.t + ' · ' : 'Pas trouvé · ') + o.w,
+            small ? D.el('small', '', small) : '',
+          );
+          D.$('.dmm-send-end').hidden = !(p && !p.from && !p.to && widget.sendTo);
+          D.$('.dmm-again').hidden = !D.trying;
+          if (announce) D.say(won ? 'Trouvé en ' + g.length + ' sur ' + o.t + '.' : 'Pas trouvé. Le mot était ' + o.w + '.', true);
+        },
+
+        // ------------------------------------------------------------ copies sent, copies without a word
+
+        drawBack(mode, o) {
+          const p = D.people() || {};
+          const text = D.$('.dmm-back-text');
+          const list = D.$('.dmm-back-results');
+          list.replaceChildren();
+          if (mode === 'none') {
+            text.replaceChildren(
+              p.from
+                ? 'Pas encore de mot : ajoute ce widget à ta page avec le ＋ pour choisir le tien.'
+                : 'Envoyé sans mot' + (p.to ? ', pour que ' + p.to + ' choisisse le sien.' : '.'),
+            );
+            return;
+          }
+          if (o.by && D.isMine(o)) {
+            text.replaceChildren('Envoyé à ' + p.to + '.', D.el('small', '', 'Son résultat revient quand ' + p.to + ' te renvoie le mot.'));
+          } else {
+            text.replaceChildren('Renvoyé à ' + p.to + '.');
+            if (o.r[p.me]) list.append(D.mini('Toi', o.r[p.me], o.key, true, o.t));
+          }
+        },
+
+        // ------------------------------------------------------------ keys
+
+        press(k) {
+          if (D.busy) return;
+          if (D.mode() === 'play') D.guess(k);
+        },
+        onKey(e) {
+          if (e.metaKey || e.ctrlKey || e.altKey) return;
+          // The word's field and the buttons keep their own keys.
+          if (e.target.closest('input, button') && (e.key === 'Enter' || e.key === ' ' || e.target.closest('input'))) return;
+          const l = D.letter(e.key);
+          if (D.shown === 'play' && (e.key === 'Enter' || e.key === 'Backspace' || l)) {
+            e.preventDefault();
+            D.press(l || e.key);
+          }
+        },
+        keyboard(box, rows) {
+          for (const r of rows) {
+            const row = D.el('div', 'dmm-keys-row');
+            for (const k of r) {
+              const b = D.el('button', 'dmm-key' + (k.length > 1 ? ' wide' : ''), k === 'Backspace' ? '⌫' : k === 'Enter' ? 'Entrée' : k);
+              b.type = 'button';
+              b.dataset.k = k;
+              if (k === 'Backspace') b.setAttribute('aria-label', 'Effacer');
+              row.append(b);
+            }
+            box.append(row);
+          }
+        },
+      };
+
+      widget.addEventListener('load', () => {
+        const root = D.$('.dmm');
+        const AZERTY = ['AZERTYUIOP'.split(''), 'QSDFGHJKLM'.split(''), ['Enter', ...'WXCVBN'.split(''), 'Backspace']];
+        D.keyboard(D.$('.dmm-keys'), AZERTY);
+        root.addEventListener('keydown', D.onKey);
+        D.$('.dmm-keys').addEventListener('click', (e) => {
+          const key = e.target.closest('[data-k]');
+          if (!key) return;
+          D.press(key.dataset.k);
+          root.focus();
+        });
+        const input = D.$('.dmm-input');
+        input.addEventListener('input', D.count);
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') (e.preventDefault(), D.choose());
+        });
+        const triesInput = D.$('.dmm-tries input');
+        triesInput.addEventListener('input', () => (D.triesSet = true));
+        triesInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') (e.preventDefault(), D.choose());
+        });
+        D.$('.dmm-form').addEventListener('submit', (e) => (e.preventDefault(), D.choose()));
+        D.$('.dmm-ok').addEventListener('click', D.choose);
+        D.$('.dmm-eye').addEventListener('click', (e) => {
+          const show = input.type === 'password';
+          input.type = show ? 'text' : 'password';
+          e.currentTarget.setAttribute('aria-pressed', String(show));
+        });
+        D.$('.dmm-cancel').addEventListener('click', () => {
+          D.clearField();
+          D.editing = false;
+          D.render();
+          root.focus();
+        });
+        D.$('.dmm-show').addEventListener('click', () => {
+          D.showing = !D.showing;
+          D.render();
+        });
+        D.$('.dmm-change').addEventListener('click', () => {
+          D.editing = true;
+          D.showing = false;
+          D.clearField();
+          D.render();
+          input.focus();
+        });
+        for (const b of [D.$('.dmm-send'), D.$('.dmm-send-end')]) b.addEventListener('click', () => widget.sendTo && widget.sendTo());
+        D.$('.dmm-try').addEventListener('click', () => {
+          D.trying = true;
+          D.showing = false;
+          D.typed = '';
+          D.render();
+          root.focus();
+        });
+        D.$('.dmm-again').addEventListener('click', () => {
+          const o = D.word();
+          if (o) D.saveProgress(o, []);
+          D.typed = '';
+          D.render();
+          root.focus();
+        });
+        D.render(false);
+      });
+      // Settings changed (High contrast) or a copy updated: drawn again.
+      widget.addEventListener('refresh', () => D.render(false));
+    </script>
+  </body>
+</html>

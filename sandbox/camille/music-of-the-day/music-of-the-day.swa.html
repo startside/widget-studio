@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>Une œuvre par jour</title>
+    <meta name="description" content="Une œuvre classique chaque jour, dans un enregistrement libre de Wikimedia Commons." />
+    <meta name="apiVersion" content="1.0" />
+    <meta name="category" content="Music &amp; Radio" />
+    <meta name="version" content="1.0" />
+    <meta name="author" content="Lou, for Camille" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23efe9f6'/%3E%3Cpath d='M6 11.5V4l6-1.5v7.5' fill='none' stroke='%234a3a6b' stroke-width='1.3'/%3E%3Ccircle cx='4.6' cy='11.6' r='1.6' fill='%234a3a6b'/%3E%3Ccircle cx='10.6' cy='10.1' r='1.6' fill='%234a3a6b'/%3E%3C/svg%3E"
+    />
+    <style>
+      /* A concert programme: the composer in small capitals, the work in a serif italic, the player under it; the same
+         system serif as Un poème par jour. */
+      .mod {
+        --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', 'Georgia', 'Times New Roman', serif;
+        --ink: var(--text, light-dark(#24212a, #ebe7f0));
+        --soft: var(--muted, light-dark(#635d6e, #aaa3b5));
+        --rule: light-dark(#e4dfeb, #3a3640);
+        /* The play button's disc: the page's accent, deepened in the light and lightened in the dark so its icon (white,
+           or near black) reads at 3:1 and more under every accent. */
+        --play: light-dark(color-mix(in oklch, var(--accent, #4a3a6b) 62%, black), color-mix(in oklch, var(--accent, #b9a6e6) 55%, white));
+        --play-ink: light-dark(#fff, #16131b);
+        padding: 12px 16px 14px;
+        color: var(--ink);
+        font: 15px/1.5 var(--serif);
+      }
+      .mod [hidden] {
+        display: none !important;
+      }
+      .mod .mod-said {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      .mod .mod-nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 12px;
+        font: 12px/1.3 var(--font-body, system-ui, sans-serif);
+        color: var(--soft);
+      }
+      .mod .mod-day {
+        display: inline-block;
+      }
+      .mod .mod-day::first-letter {
+        text-transform: uppercase;
+      }
+      :root .mod .mod-step {
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border: 1px solid var(--rule);
+        border-radius: 50%;
+        background: none;
+        color: var(--ink);
+        font: 16px/1 var(--font-body, system-ui, sans-serif);
+        cursor: pointer;
+      }
+      :root .mod .mod-step:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+      .mod .mod-composer {
+        margin: 0;
+        font: 13px/1.4 var(--serif);
+        font-variant: small-caps;
+        letter-spacing: 0.06em;
+        color: var(--soft);
+      }
+      .mod h2 {
+        margin: 2px 0 4px;
+        font: italic 600 20px/1.3 var(--serif);
+      }
+      .mod .mod-performer {
+        margin: 0 0 14px;
+        font-size: 14px;
+      }
+      .mod .mod-player {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      /* The play button: the accent's disc, a triangle or two bars in the page's background colour. */
+      :root .mod .mod-play {
+        flex: none;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        border: none;
+        border-radius: 50%;
+        background: var(--play);
+        color: var(--play-ink);
+        cursor: pointer;
+        display: grid;
+        place-items: center;
+      }
+      :root .mod .mod-play:disabled {
+        background: var(--rule);
+        color: var(--soft);
+        cursor: default;
+      }
+      .mod .mod-play svg {
+        width: 18px;
+        height: 18px;
+        fill: currentColor;
+      }
+      .mod .mod-play.busy svg {
+        opacity: 0.6;
+      }
+      .mod .mod-step:focus-visible,
+      .mod .mod-play:focus-visible,
+      .mod a:focus-visible {
+        outline: 2px solid var(--accent, #1877d2);
+        outline-offset: 2px;
+      }
+      .mod .mod-time {
+        font: 13px/1.3 var(--font-body, system-ui, sans-serif);
+        font-variant-numeric: tabular-nums;
+        color: var(--soft);
+      }
+      .mod .mod-error {
+        margin: 8px 0 0;
+        font: 12px/1.4 var(--font-body, system-ui, sans-serif);
+        color: light-dark(#a3261e, #ff8a80);
+      }
+      .mod .mod-credits {
+        margin: 14px 0 0;
+        padding-top: 8px;
+        border-top: 1px solid var(--rule);
+        font: 11.5px/1.5 var(--font-body, system-ui, sans-serif);
+        color: var(--soft);
+      }
+      .mod .mod-credits a {
+        color: var(--link, light-dark(#1e5bb8, #8ab4f8));
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden></form>
+
+    <article class="mod" aria-labelledby="mod-title">
+      <nav class="mod-nav" aria-label="Jours">
+        <button type="button" class="mod-step mod-prev" aria-label="Œuvre de la veille">‹</button>
+        <span class="mod-day"></span>
+        <button type="button" class="mod-step mod-next" aria-label="Œuvre du lendemain" disabled>›</button>
+      </nav>
+      <p class="mod-composer"></p>
+      <h2 id="mod-title"></h2>
+      <p class="mod-performer"></p>
+      <div class="mod-player">
+        <button type="button" class="mod-play" aria-label="Écouter">
+          <svg viewBox="0 0 18 18" aria-hidden="true"><path class="mod-icon" d="M5 3l10 6-10 6z" /></svg>
+        </button>
+        <span class="mod-time"></span>
+      </div>
+      <p class="mod-error" role="alert"></p>
+      <p class="mod-credits"></p>
+      <p class="mod-said" role="status"></p>
+    </article>
+
+    <!-- The works, in the file (a widget file dropped on a page has nothing beside it). Filled from
+         agents/camille/widgets/data/music.json (tools/music-shortlist.mjs, from Sacha's Commons candidates) by
+         tools/inline-data.mjs, in its shape:
+         { composer, title, performer, url (the MP3 on upload.wikimedia.org, https), page (its Commons file page),
+           licence ("Public domain", "CC0", "CC BY 3.0", "CC BY-SA 4.0"…), licenceUrl?, duration (seconds) }.
+         The works are public domain; each recording carries its own licence, credited as it requires. An entry
+         without a recording (url "") has its play button off. -->
+    <script type="application/json" id="mod-data">
+      [
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "Suite pour orchestre nº 4, BWV 1069 : Réjouissance",
+          "performer": "Adolf Busch (1937)",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/6/6e/BWV_1069_R%C3%A9jouissance_%28Adolf_Busch_1937%29.ogg/BWV_1069_R%C3%A9jouissance_%28Adolf_Busch_1937%29.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:BWV_1069_R%C3%A9jouissance_(Adolf_Busch_1937).ogg",
+          "licence": "Public domain",
+          "duration": 157
+        },
+        {
+          "composer": "Claude Debussy",
+          "title": "Préludes, livre I : La Cathédrale engloutie",
+          "performer": "Marcelle Meyer (1956)",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/9/9f/Claude_Debussy_-_Pr%C3%A9ludes_%28Livre_I%29_-_X._La_Cath%C3%A9drale_engloutie_%28Marcelle_Meyer%2C_1956%29.flac/Claude_Debussy_-_Pr%C3%A9ludes_%28Livre_I%29_-_X._La_Cath%C3%A9drale_engloutie_%28Marcelle_Meyer%2C_1956%29.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Claude_Debussy_-_Pr%C3%A9ludes_(Livre_I)_-_X._La_Cath%C3%A9drale_engloutie_(Marcelle_Meyer,_1956).flac",
+          "licence": "Public domain",
+          "duration": 340
+        },
+        {
+          "composer": "Erik Satie",
+          "title": "Gymnopédie nº 1",
+          "performer": "Michael Laucke",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/a/a6/Satie_Gymnopedie_No_1_performed_by_Michael_Laucke.flac/Satie_Gymnopedie_No_1_performed_by_Michael_Laucke.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Satie_Gymnopedie_No_1_performed_by_Michael_Laucke.flac",
+          "licence": "Public domain",
+          "duration": 172
+        },
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "Concerto pour deux violons, BWV 1043 (extrait)",
+          "performer": "Fritz Kreisler (1915)",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/8/89/Concerto_for_two_violins_Part_1_%281915_recording%29.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Concerto_for_two_violins_Part_1_(1915_recording).mp3",
+          "licence": "Public domain",
+          "duration": 215
+        },
+        {
+          "composer": "Claude Debussy",
+          "title": "Préludes, livre I : La Fille aux cheveux de lin",
+          "performer": "Marcelle Meyer (1956)",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/6/62/Claude_Debussy_-_Pr%C3%A9ludes_%28Livre_I%29_-_VIII._La_Fille_aux_cheveux_de_lin_%28Marcelle_Meyer%2C_1956%29.flac/Claude_Debussy_-_Pr%C3%A9ludes_%28Livre_I%29_-_VIII._La_Fille_aux_cheveux_de_lin_%28Marcelle_Meyer%2C_1956%29.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Claude_Debussy_-_Pr%C3%A9ludes_(Livre_I)_-_VIII._La_Fille_aux_cheveux_de_lin_(Marcelle_Meyer,_1956).flac",
+          "licence": "Public domain",
+          "duration": 120
+        },
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "Cantate BWV 82 : air « Ich habe genung »",
+          "performer": "Hans Hotter, Philharmonia",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/3/3b/BWV_82_Aria_Ich_habe_genung_Hotter_Philharmonia.oga/BWV_82_Aria_Ich_habe_genung_Hotter_Philharmonia.oga.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:BWV_82_Aria_Ich_habe_genung_Hotter_Philharmonia.oga",
+          "licence": "Public domain",
+          "duration": 478
+        },
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "L’Art de la fugue, BWV 1080 : Contrapunctus 8",
+          "performer": "Kimiko Ishizaka",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/6/61/Kimiko_Ishizaka_-_J.S._Bach%2C_The_Art_of_Fugue%2C_BWV_1080_-_08_Contrapunctus_8_a_3.flac/Kimiko_Ishizaka_-_J.S._Bach%2C_The_Art_of_Fugue%2C_BWV_1080_-_08_Contrapunctus_8_a_3.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Kimiko_Ishizaka_-_J.S._Bach,_The_Art_of_Fugue,_BWV_1080_-_08_Contrapunctus_8_a_3.flac",
+          "licence": "CC0",
+          "duration": 247
+        },
+        {
+          "composer": "Claude Debussy",
+          "title": "Images, 2ᵉ série : Poissons d’or",
+          "performer": "Marcelle Meyer (1957)",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/8/83/Claude_Debussy%2C_Images_-_06_Poissons_d%27or_%28Marcelle_Meyer%2C_1957%29.flac/Claude_Debussy%2C_Images_-_06_Poissons_d%27or_%28Marcelle_Meyer%2C_1957%29.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Claude_Debussy,_Images_-_06_Poissons_d%27or_(Marcelle_Meyer,_1957).flac",
+          "licence": "Public domain",
+          "duration": 220
+        },
+        {
+          "composer": "Erik Satie",
+          "title": "Gymnopédie nº 2",
+          "performer": "Michael Laucke",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/3/3d/Satie_Gymnopedie_No_2_performed_by_Michael_Laucke.flac/Satie_Gymnopedie_No_2_performed_by_Michael_Laucke.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Satie_Gymnopedie_No_2_performed_by_Michael_Laucke.flac",
+          "licence": "Public domain",
+          "duration": 147
+        },
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "Variations Goldberg, BWV 988 : variation 21",
+          "performer": "Kimiko Ishizaka",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/a/ad/Goldberg_Variations_BWV_988_22_Variatio_21_Canone_alla_Settima.flac/Goldberg_Variations_BWV_988_22_Variatio_21_Canone_alla_Settima.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Goldberg_Variations_BWV_988_22_Variatio_21_Canone_alla_Settima.flac",
+          "licence": "CC0",
+          "duration": 235
+        },
+        {
+          "composer": "Claude Debussy",
+          "title": "Quatuor à cordes, op. 10 : Animé et très décidé",
+          "performer": "Quatuor de Budapest (1940)",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/0/0a/Claude_Debussy%2C_Quatuor_a_cordes%2C_op.10_-_I._Anim%C3%A9_et_tr%C3%A8s_d%C3%A9cid%C3%A9_%28Quatuor_de_Budapest%2C_1940%29.flac/Claude_Debussy%2C_Quatuor_a_cordes%2C_op.10_-_I._Anim%C3%A9_et_tr%C3%A8s_d%C3%A9cid%C3%A9_%28Quatuor_de_Budapest%2C_1940%29.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Claude_Debussy,_Quatuor_a_cordes,_op.10_-_I._Anim%C3%A9_et_tr%C3%A8s_d%C3%A9cid%C3%A9_(Quatuor_de_Budapest,_1940).flac",
+          "licence": "Public domain",
+          "duration": 380
+        },
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "Concerto en ré majeur d’après Vivaldi, BWV 972 : Larghetto",
+          "performer": "Wanda Landowska",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/2/25/VIVALDI-BACH%3B_Concerto_in_D_Major_2._Larghetto%2C_BWV._972.ogg/VIVALDI-BACH%3B_Concerto_in_D_Major_2._Larghetto%2C_BWV._972.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:VIVALDI-BACH;_Concerto_in_D_Major_2._Larghetto,_BWV._972.ogg",
+          "licence": "Public domain",
+          "duration": 215
+        },
+        {
+          "composer": "Erik Satie",
+          "title": "Gymnopédie nº 3 (arr. saxophone soprano et cordes)",
+          "performer": "David Hernando Vitores",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/2/25/Erik_Satie_-_Gymnopedie_No.3_-_Arr_for_soprano_saxophone_and_strings_-_David_Hernando_Vitores.ogg/Erik_Satie_-_Gymnopedie_No.3_-_Arr_for_soprano_saxophone_and_strings_-_David_Hernando_Vitores.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Erik_Satie_-_Gymnopedie_No.3_-_Arr_for_soprano_saxophone_and_strings_-_David_Hernando_Vitores.ogg",
+          "licence": "CC BY-SA 4.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+          "duration": 161
+        },
+        {
+          "composer": "Claude Debussy",
+          "title": "Beau Soir",
+          "performer": "Giuseppe De Luca",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/7/75/Debussy%3B_Beau_Soir%2CGiuseppe_De_Luca%2C_Victor_64934.ogg/Debussy%3B_Beau_Soir%2CGiuseppe_De_Luca%2C_Victor_64934.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Debussy;_Beau_Soir,Giuseppe_De_Luca,_Victor_64934.ogg",
+          "licence": "Public domain",
+          "duration": 128
+        },
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "Petite fugue en sol mineur, BWV 578 (pour vents)",
+          "performer": "Huffman Prairie Winds, US Air Force Band of Flight",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/5/54/Bach%27s_%22Little%22_Fugue_in_G_Minor%2C_BWV_578_-_Huffman_Winds_-_United_States_Air_Force_Band_of_Flight.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Bach%27s_%22Little%22_Fugue_in_G_Minor,_BWV_578_-_Huffman_Winds_-_United_States_Air_Force_Band_of_Flight.mp3",
+          "licence": "Public domain",
+          "duration": 228
+        },
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "Cantate BWV 147 : « Jesus bleibet meine Freude »",
+          "performer": "Orchestra Gli Armonici",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/2/27/Bach%2C_BWV_147%2C_10._Jesus_bleibet_meine_Freude.ogg/Bach%2C_BWV_147%2C_10._Jesus_bleibet_meine_Freude.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Bach,_BWV_147,_10._Jesus_bleibet_meine_Freude.ogg",
+          "licence": "CC0",
+          "duration": 202
+        },
+        {
+          "composer": "Claude Debussy",
+          "title": "Romance (« L’âme évaporée »)",
+          "performer": "Nellie Melba (1913)",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/b/b1/Debussy_-_Melba_-_Romance_%28L%27%C3%A2me_%C3%A9vapor%C3%A9e%29_-_1913.ogg/Debussy_-_Melba_-_Romance_%28L%27%C3%A2me_%C3%A9vapor%C3%A9e%29_-_1913.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Debussy_-_Melba_-_Romance_(L%27%C3%A2me_%C3%A9vapor%C3%A9e)_-_1913.ogg",
+          "licence": "Public domain",
+          "duration": 129
+        },
+        {
+          "composer": "Erik Satie",
+          "title": "Gnossienne nº 1",
+          "performer": "La Pianista",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/9/91/Satie_-_Gnossienne_1.ogg/Satie_-_Gnossienne_1.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Satie_-_Gnossienne_1.ogg",
+          "licence": "Public domain",
+          "duration": 218
+        },
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "Prélude en si mineur (arr. Siloti, d’après BWV 855a)",
+          "performer": "Felipe Sarro",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/e/e0/Bach-Siloti%2C_Prelude_in_B_minor_%28J._S._Bach%2C_arranged_Siloti%29%2C_arrangement_of_Prelude_in_E_minor_BWV_855a.ogg/Bach-Siloti%2C_Prelude_in_B_minor_%28J._S._Bach%2C_arranged_Siloti%29%2C_arrangement_of_Prelude_in_E_minor_BWV_855a.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Bach-Siloti,_Prelude_in_B_minor_(J._S._Bach,_arranged_Siloti),_arrangement_of_Prelude_in_E_minor_BWV_855a.ogg",
+          "licence": "CC0",
+          "duration": 266
+        },
+        {
+          "composer": "Claude Debussy",
+          "title": "Syrinx, pour flûte seule",
+          "performer": "Sarah Bassingthwaite",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/4/4e/Debussy_-_Syrinx.ogg/Debussy_-_Syrinx.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Debussy_-_Syrinx.ogg",
+          "licence": "Public domain",
+          "duration": 146
+        },
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "Suite pour orchestre nº 2, BWV 1067 : Rondeau, Sarabande, Bourrée",
+          "performer": "Chicago Symphony Orchestra, Frederick Stock",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/f/f4/PDP-CH_-_Chicago_Symphony_Orchestra%2C_Frederick_Stock_-_Orchestral_Suite_No._2_in_B_minor%2C_BWV_1067%2C_Rondeau%2C_Sarabande%2C_Bourree_-_Bach_-_Hmv-d1674-6-0654.flac/PDP-CH_-_Chicago_Symphony_Orchestra%2C_Frederick_Stock_-_Orchestral_Suite_No._2_in_B_minor%2C_BWV_1067%2C_Rondeau%2C_Sarabande%2C_Bourree_-_Bach_-_Hmv-d1674-6-0654.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:PDP-CH_-_Chicago_Symphony_Orchestra,_Frederick_Stock_-_Orchestral_Suite_No._2_in_B_minor,_BWV_1067,_Rondeau,_Sarabande,_Bourree_-_Bach_-_Hmv-d1674-6-0654.flac",
+          "licence": "Public domain",
+          "duration": 272
+        },
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "Suite française nº 5, BWV 816 : Gigue",
+          "performer": "Joel Mayes",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/e/e3/French-suite-5-gigue-BWV_816.ogg/French-suite-5-gigue-BWV_816.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:French-suite-5-gigue-BWV_816.ogg",
+          "licence": "Public domain",
+          "duration": 170
+        },
+        {
+          "composer": "Claude Debussy",
+          "title": "Première Arabesque",
+          "performer": "Patrizia Prati",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/0/0f/Claude_Debussy_-_Premi%C3%A8re_Arabesque_-_Patrizia_Prati.ogg/Claude_Debussy_-_Premi%C3%A8re_Arabesque_-_Patrizia_Prati.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Claude_Debussy_-_Premi%C3%A8re_Arabesque_-_Patrizia_Prati.ogg",
+          "licence": "CC BY-SA 4.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+          "duration": 293
+        },
+        {
+          "composer": "Erik Satie",
+          "title": "Gnossienne nº 3",
+          "performer": "La Pianista",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/1/10/Gnossienne_3_%28Satie%29.ogg/Gnossienne_3_%28Satie%29.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Gnossienne_3_(Satie).ogg",
+          "licence": "Public domain",
+          "duration": 163
+        },
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "Toccata et fugue en ré mineur, BWV 565",
+          "performer": "Norbert Schenk",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/4/4d/Bach%2C_Toccata_und_Fuge_d-moll_BWV_565%2C_Norbert_Schenk.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Bach,_Toccata_und_Fuge_d-moll_BWV_565,_Norbert_Schenk.mp3",
+          "licence": "CC BY 4.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by/4.0",
+          "duration": 464
+        },
+        {
+          "composer": "Claude Debussy",
+          "title": "Pour le piano : Sarabande",
+          "performer": "La Pianista",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/d/da/Debussy_-_Sarabande_from_Pour_le_piano.ogg/Debussy_-_Sarabande_from_Pour_le_piano.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Debussy_-_Sarabande_from_Pour_le_piano.ogg",
+          "licence": "CC BY-SA 3.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+          "duration": 333
+        },
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "Suite pour luth nº 2, BWV 997 : Sarabande (flûte et clavecin)",
+          "performer": "Alex Murray, Martha Goldstein",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/a/aa/Johann_Sebastian_Bach_-_BWV_997_-_Lute_Suite_No._2_in_C_minor_-_3._Sarabande_-_Flute_and_Harpsichord.ogg/Johann_Sebastian_Bach_-_BWV_997_-_Lute_Suite_No._2_in_C_minor_-_3._Sarabande_-_Flute_and_Harpsichord.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Johann_Sebastian_Bach_-_BWV_997_-_Lute_Suite_No._2_in_C_minor_-_3._Sarabande_-_Flute_and_Harpsichord.ogg",
+          "licence": "CC BY-SA 2.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+          "duration": 256
+        },
+        {
+          "composer": "Erik Satie",
+          "title": "Gnossienne nº 6",
+          "performer": "La Pianista",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/2/2b/Gnossienne_6_%28Satie%29.ogg/Gnossienne_6_%28Satie%29.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Gnossienne_6_(Satie).ogg",
+          "licence": "Public domain",
+          "duration": 123
+        },
+        {
+          "composer": "Claude Debussy",
+          "title": "Petite Suite : Menuet",
+          "performer": "Wasei Duo (David Hernando Vitores, Kayoko Morimoto)",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/7/7a/Claude_Debussy_-_Menuet_N%C2%BA3_de_la_petite_Suite_-_David_Hernando_Vitores_-_Kayoko_Morimoto_%28Wasei_Duo%29.ogg/Claude_Debussy_-_Menuet_N%C2%BA3_de_la_petite_Suite_-_David_Hernando_Vitores_-_Kayoko_Morimoto_%28Wasei_Duo%29.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Claude_Debussy_-_Menuet_N%C2%BA3_de_la_petite_Suite_-_David_Hernando_Vitores_-_Kayoko_Morimoto_(Wasei_Duo).ogg",
+          "licence": "CC BY-SA 4.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+          "duration": 161
+        },
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "Suite pour violoncelle nº 1, BWV 1007 : Prélude",
+          "performer": "Darrell Jacobi",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/2/2c/IMSLP173147-PMLP164349-Bach_BWV1007_CelloSuite1_01_darjac.ogg/IMSLP173147-PMLP164349-Bach_BWV1007_CelloSuite1_01_darjac.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:IMSLP173147-PMLP164349-Bach_BWV1007_CelloSuite1_01_darjac.ogg",
+          "licence": "CC BY 3.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by/3.0",
+          "duration": 174
+        }
+      ]
+    </script>
+
+    <script>
+      const O = {
+        offset: 0,
+        $: (s) => widget.body.querySelector(s),
+        el(tag, cls, text) {
+          const e = document.createElement(tag);
+          if (cls) e.className = cls;
+          if (text) e.textContent = text;
+          return e;
+        },
+        https: (v) => typeof v === 'string' && /^https:\/\//.test(v),
+
+        read() {
+          let list = [];
+          try {
+            list = JSON.parse(document.getElementById('mod-data').textContent);
+          } catch {
+            list = [];
+          }
+          const text = (v) => typeof v === 'string' && v.trim() !== '';
+          return (Array.isArray(list) ? list : []).filter((w) => w && text(w.composer) && text(w.title));
+        },
+
+        // A day's number: whole local days since 1 January 2026, the same work everywhere that day.
+        dayNumber(d) {
+          return Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(2026, 0, 1)) / 86400000);
+        },
+        dateOf(offset) {
+          const d = new Date();
+          return new Date(d.getFullYear(), d.getMonth(), d.getDate() + offset);
+        },
+        work() {
+          const n = O.dayNumber(O.dateOf(O.offset));
+          return O.works.length ? O.works[((n % O.works.length) + O.works.length) % O.works.length] : null;
+        },
+
+        clock(s) {
+          if (!Number.isFinite(s) || s <= 0) return '';
+          s = Math.round(s);
+          return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+        },
+
+        // ------------------------------------------------------------ sound: the page's player (Startside's audio bar)
+
+        // Played by the page (widget.playAudio), so a tab switch or the widget rebuilt never cuts it, and it shows in the
+        // audio bar with its title. Never on its own: only a press on ▶.
+        // The page's sound as it concerns this work, whichever copy started it: this copy's own (audioState.url), or one
+        // another widget plays in the page (Startside's audioState.elsewhere: a file another copy of this widget, or the
+        // conversation's copy before it was added to the page, started). Not in SWA 1.0's AudioState: read if there.
+        // Pause pauses it there; Play goes on with it there, from its place (the host's playAudio for a file it holds).
+        sound() {
+          const w = O.work();
+          if (!w || !O.https(w.url)) return null;
+          const st = widget.audioState || {};
+          if (st.url === w.url) return st;
+          const away = st.elsewhere;
+          return away && typeof away === 'object' && away.url === w.url ? away : null;
+        },
+        playing() {
+          const s = O.sound();
+          return !!s && !!(s.playing || s.loading);
+        },
+        toggle() {
+          const w = O.work();
+          if (!w || !O.https(w.url)) return;
+          O.$('.mod-error').textContent = '';
+          if (O.playing()) return widget.pauseAudio();
+          // A file, not a stream (live: false): paused, it goes on from where it was.
+          widget.playAudio({ url: w.url, live: false });
+          widget.audioInfo({ source: 'Une œuvre par jour', title: w.title, artist: w.composer + (w.performer ? ' · ' + w.performer : '') });
+          O.button();
+        },
+        button() {
+          const w = O.work();
+          const s = O.sound();
+          const play = O.$('.mod-play');
+          const can = !!w && O.https(w.url);
+          const on = O.playing();
+          play.disabled = !can;
+          play.classList.toggle('busy', on && !!s.loading);
+          play.setAttribute('aria-label', !can ? 'Pas encore d’enregistrement' : on ? 'Pause' : 'Écouter ' + w.title);
+          play.setAttribute('aria-pressed', String(on));
+          play.querySelector('.mod-icon').setAttribute('d', on ? 'M4 3h3.5v12H4zM10.5 3H14v12h-3.5z' : 'M5 3l10 6-10 6z');
+          // Its length, and where it is while it's this work that plays (or is paused somewhere in it).
+          const total = (s && s.duration) || (w && w.duration);
+          const at = s && s.time ? O.clock(s.time) + ' / ' : '';
+          O.$('.mod-time').textContent = !can ? 'Enregistrement à venir' : at + O.clock(total);
+          if (s && s.error === 'blocked') O.$('.mod-error').textContent = 'Le navigateur a bloqué la lecture : appuyez encore sur ▶.';
+          else if (s && s.error === 'failed') O.$('.mod-error').textContent = 'L’enregistrement n’a pas pu être lu.';
+        },
+
+        // ------------------------------------------------------------ drawing
+
+        link(href, text) {
+          const a = O.el('a', 'ext-link', text);
+          a.href = href;
+          return a;
+        },
+        draw(announce) {
+          const date = O.dateOf(O.offset);
+          const w = O.work();
+          O.$('.mod-day').textContent = new Intl.DateTimeFormat('fr', { weekday: 'long', day: 'numeric', month: 'long' }).format(date);
+          O.$('.mod-next').disabled = O.offset >= 0;
+          O.$('.mod-error').textContent = '';
+          O.$('.mod-composer').textContent = w ? w.composer : '';
+          O.$('#mod-title').textContent = w ? w.title : 'Pas d’œuvre';
+          O.$('.mod-performer').textContent = w && w.performer ? 'par ' + w.performer : '';
+          // The recording's credit, as its licence asks: performer, licence (linked), the file on Commons (linked).
+          const credits = O.$('.mod-credits');
+          credits.replaceChildren();
+          if (w) {
+            const free = /^(public domain|pd|cc0)/i.test(w.licence || '');
+            credits.append('Enregistrement : ' + (w.performer || 'interprète inconnu') + ', ');
+            if (free) credits.append(/cc0/i.test(w.licence) ? 'CC0' : 'domaine public');
+            else if (O.https(w.licenceUrl)) credits.append(O.link(w.licenceUrl, w.licence || 'licence'));
+            else credits.append(w.licence || 'licence non indiquée');
+            if (O.https(w.page)) credits.append(', via ', O.link(w.page, 'Wikimedia Commons'));
+            credits.append('. L’œuvre est dans le domaine public.');
+          }
+          O.button();
+          if (announce && w) O.$('.mod-said').textContent = O.$('.mod-day').textContent + ' : ' + w.composer + ', ' + w.title + '.';
+        },
+        step(by) {
+          O.offset = Math.min(0, O.offset + by);
+          O.draw(true);
+        },
+        today: null,
+        seen() {
+          const n = O.dayNumber(new Date());
+          if (O.today !== null && n !== O.today && O.offset === 0) O.draw(false);
+          O.today = n;
+        },
+      };
+
+      widget.addEventListener('load', () => {
+        O.works = O.read();
+        O.$('.mod-prev').addEventListener('click', () => O.step(-1));
+        O.$('.mod-next').addEventListener('click', () => {
+          O.step(1);
+          if (O.$('.mod-next').disabled) O.$('.mod-prev').focus();
+        });
+        O.$('.mod-play').addEventListener('click', O.toggle);
+        O.$('.mod').addEventListener('keydown', (e) => {
+          if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest('a')) return;
+          if (e.key === 'ArrowLeft' || (e.key === 'ArrowRight' && O.offset < 0)) {
+            e.preventDefault();
+            O.step(e.key === 'ArrowLeft' ? -1 : 1);
+          }
+        });
+        O.$('.mod').addEventListener('click', (e) => {
+          const a = e.target.closest('a');
+          if (a) (e.preventDefault(), widget.openURL(a.href));
+        });
+        // The page's player says what it does; nothing here runs on a timer.
+        widget.addEventListener('audiostate', O.button);
+        widget.addEventListener('audioresume', () => O.sound() && !O.playing() && O.toggle());
+        document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && O.seen());
+        O.draw(false);
+        O.seen();
+      });
+      widget.addEventListener('refresh', () => {
+        O.seen();
+        O.draw(false);
+      });
+    </script>
+  </body>
+</html>

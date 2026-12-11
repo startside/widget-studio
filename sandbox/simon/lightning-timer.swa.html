@@ -1,0 +1,404 @@
+<!doctype html>
+<!--
+  Lightning Timer, ported from Simon Willison's tool: https://tools.simonwillison.net/lightning-timer
+  (https://github.com/simonw/tools/blob/main/lightning-timer.html, Apache License 2.0, © Simon Willison).
+  Ported to SWA 1.0 faithfully: "Start" in big bold type on black; a click starts the countdown
+  (M:SS), a click pauses it and shows Resume and Reset, a click at 0:00 resets it; pink with black
+  type from the warning time, red at the deadline; the gear at the top right, hidden while it runs
+  or is paused; 5 minutes and a warning at 1 minute at first, 0 for no warning. Its quirk kept: a
+  click on the paused time does nothing (Resume or Reset do). What SWA asked to change, or what
+  broke on a start page:
+  - the duration and the warning are the widget's settings, ranges the host draws as sliders
+    (the user: "Range settings?"): Duration in minutes, 1 to 60 (the original's seconds, a
+    slider too fine for them: 90 seconds is gone), Warning in seconds, 0 to 300 by 10; not the
+    address's hash; the gear opens them where the host keeps them (openPreferences), in place of
+    the original's own Configure Timer box and its Cancel and Save (the host's settings apply as
+    they change);
+  - the countdown counts from when it ends, not by a second taken off each second: a start page's
+    timers are slowed in a background tab and the count drifted; and that end, or the time left
+    when paused, is kept (a hidden setting), so a tab switch or a reload doesn't stop it;
+  - the page's title showed the time left: a widget doesn't own the page's title;
+  - the time is a button (Enter, Space), the gear named; the warning and the deadline said in
+    words for readers, as the colours say them;
+  - its whole box is the timer: black, pink, red as the widget's own background (setChromeColor),
+    the time sized by its box (the original's 20vmin of a whole window);
+  - Resume (#4A90E2), Reset (#E74C3C) a shade darker for white text at 4.5:1.
+  And, the original being a whole window's timer for lightning talks: maximized, it fills the
+  window; a full-screen button beside the gear, there while it runs too; the time as big as the
+  box lets it be, by its width on the page, by its width and height maximized or full screen
+  Resume, Reset and the corner's buttons growing with the box maximized; Resume and Reset over the bottom of the box, the widget's size the same paused or not (the
+  user: "buttons should not be below content but aside or hover"). (The user: "exceptionally I think this one should be designed for full maximized view and have
+  a full screen, and font size should fill the space", "now that I understand the purpose").
+-->
+<html lang="en">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>Lightning Timer</title>
+    <meta
+      name="description"
+      content="A big countdown: click to start and pause; pink at the warning, red at the deadline. Simon Willison's tool, as a widget."
+    />
+    <meta name="author" content="Simon Willison, ported by Startside" />
+    <meta name="category" content="From the lab" />
+    <meta name="version" content="1.0" />
+    <meta name="apiVersion" content="1.0" />
+    <!-- Its own look only: black, pink and red are what it says; flattened to the page's, they'd be gone. -->
+    <meta name="looks" content="own" />
+    <meta name="background" content="#000000" />
+    <meta name="backgroundDark" content="#000000" />
+    <!-- Made for the whole window, as the original (the user: "exceptionally I think this one should be designed for full
+         maximized view and have a full screen, and font size should fill the space"): maximized, it fills the window. -->
+    <meta name="maximize" content="fill" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23000'/%3E%3Cpath d='M9 1.5 4 9h3.5L6.5 14.5 12 6.5H8.5z' fill='%23ffd23f'/%3E%3C/svg%3E"
+    />
+    <style>
+      /* The timer is its whole box: black, pink, red painted here too, so alone over the window it's all colour. */
+      .lt {
+        position: relative;
+        container-type: inline-size;
+        background: #000;
+        transition: background-color 0.5s ease;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-height: 140px;
+        padding: 16px 12px;
+        box-sizing: border-box;
+        font-family: Arial, sans-serif;
+        font-weight: bold;
+        color: #fff;
+      }
+      .lt.warning {
+        color: #000;
+        background: #ffb6c1;
+      }
+      .lt.deadline {
+        background: #f00;
+      }
+      /* Maximized or full screen: the window's height, the time as big as the box lets it, by width and by height. */
+      :root.uwa-full-size .lt,
+      :root.uwa-full-window .lt {
+        height: 100dvh;
+        container-type: size;
+      }
+      .lt .countdown {
+        font: inherit;
+        /* As wide as the box lets "59:59" be (about 2.6em in bold Arial), never under 32px. */
+        font-size: max(32px, 30cqw);
+        line-height: 1.1;
+        color: inherit;
+        background: none;
+        border: 0;
+        padding: 0 8px;
+        cursor: pointer;
+        font-variant-numeric: tabular-nums;
+      }
+      :root.uwa-full-size .lt .countdown,
+      :root.uwa-full-window .lt .countdown {
+        font-size: max(32px, min(32cqw, 66cqh));
+      }
+      /* Over the bottom of the box, under the digits (they have no descenders): the widget keeps its size as they come
+         and go (the user: "buttons should not be below content but aside or hover, whatever (stable widget size rule)"). */
+      .lt .control-buttons {
+        position: absolute;
+        bottom: 8px;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        gap: 10px;
+      }
+      /* Maximized or full screen, the buttons grow with the box too (the user: "Buttons should grow too?"). */
+      :root.uwa-full-size .lt .control-buttons,
+      :root.uwa-full-window .lt .control-buttons {
+        bottom: 3cqh;
+        gap: 1em;
+        font-size: max(14px, min(2.4cqw, 3.6cqh));
+      }
+      :root.uwa-full-size .lt .control-buttons button,
+      :root.uwa-full-window .lt .control-buttons button {
+        padding: 0.45em 1.1em;
+        border-radius: 0.35em;
+      }
+      :root.uwa-full-size .lt .corner,
+      :root.uwa-full-window .lt .corner {
+        top: 2cqh;
+        right: 2cqh;
+        --icon: max(24px, min(2.4cqw, 3.6cqh));
+      }
+      :root.uwa-full-size .lt :is(.config-icon, .fs),
+      :root.uwa-full-window .lt :is(.config-icon, .fs) {
+        width: calc(var(--icon) + 8px);
+        height: calc(var(--icon) + 8px);
+      }
+      :root.uwa-full-size .lt :is(.config-icon, .fs) svg,
+      :root.uwa-full-window .lt :is(.config-icon, .fs) svg {
+        width: var(--icon);
+        height: var(--icon);
+      }
+      .lt .control-buttons button {
+        font: inherit;
+        font-weight: normal;
+        color: #fff;
+        border: 0;
+        border-radius: 5px;
+        padding: 6px 14px;
+        cursor: pointer;
+        transition: background 0.3s;
+      }
+      /* `background`, not background-color: the host's buttons carry a gradient image. */
+      .lt .resume {
+        background: #2f6fb8;
+      }
+      .lt .resume:hover {
+        background: #255a96;
+      }
+      .lt .reset {
+        background: #c0392b;
+      }
+      .lt .reset:hover {
+        background: #a33024;
+      }
+      /* Full screen and the gear, at the top right. */
+      .lt .corner {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        display: flex;
+        gap: 4px;
+      }
+      .lt .config-icon,
+      .lt .fs {
+        width: 32px;
+        height: 32px;
+        padding: 4px;
+        border: 0;
+        border-radius: 4px;
+        background: none;
+        color: inherit;
+        cursor: pointer;
+        opacity: 0.85;
+        transition: opacity 0.3s;
+      }
+      /* Opaque on red: at 85% the gear read at 2.9:1 there, under a control's 3:1. */
+      .lt .config-icon:hover,
+      .lt .fs:hover,
+      .lt.deadline .config-icon,
+      .lt.deadline .fs {
+        opacity: 1;
+      }
+      .lt .config-icon svg,
+      .lt .fs svg {
+        display: block;
+        width: 24px;
+        height: 24px;
+      }
+      .lt :focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 3px;
+      }
+      .lt .visually-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      .lt [hidden] {
+        display: none;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .lt,
+        .lt .control-buttons button,
+        .lt .config-icon,
+        .lt .fs {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <label>Duration <input type="range" name="minutes" min="1" max="60" step="1" value="5" data-hint="In minutes." /></label>
+      <label
+        >Warning <input type="range" name="warning" min="0" max="300" step="10" value="60" data-hint="Seconds left when it turns pink; 0 for no warning."
+      /></label>
+      <input type="hidden" name="state" value="" />
+    </form>
+    <div class="lt">
+      <button type="button" class="countdown">Start</button>
+      <div class="control-buttons" hidden>
+        <button type="button" class="resume">Resume</button>
+        <button type="button" class="reset">Reset</button>
+      </div>
+      <div class="corner">
+        <button type="button" class="fs" aria-label="Full screen" aria-pressed="false" title="Full screen" hidden>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4" />
+          </svg>
+        </button>
+        <button type="button" class="config-icon" aria-label="Configure timer" title="Configure timer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path
+              d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"
+            ></path>
+          </svg>
+        </button>
+      </div>
+      <p class="visually-hidden" role="status"></p>
+    </div>
+    <script>
+      const Lt = {
+        // The original's colours: black, then pink (#FFB6C1) from the warning, red at the deadline.
+        COLORS: { '': null, warning: '#ffb6c1', deadline: '#ff0000' },
+        // idle ("Start"), running (until endAt), paused (left seconds), done (0:00, red).
+        phase: 'idle',
+        endAt: 0,
+        left: 0,
+        tick: 0,
+        look: '',
+
+        el(selector) {
+          return widget.body.querySelector(selector);
+        },
+        number(name, fallback, least) {
+          const n = Math.round(Number(widget.settings.get(name)));
+          return Number.isFinite(n) && n >= least ? n : fallback;
+        },
+        duration() {
+          return Lt.number('minutes', 5, 1) * 60;
+        },
+        warning() {
+          return Lt.number('warning', 0, 0);
+        },
+        say(text) {
+          Lt.el('[role="status"]').textContent = text;
+        },
+
+        // The time left, in whole seconds, as the original counted it: the full time first, then one less each second.
+        count() {
+          if (Lt.phase === 'running') return Math.max(0, Math.ceil((Lt.endAt - Date.now()) / 1000));
+          if (Lt.phase === 'paused') return Lt.left;
+          if (Lt.phase === 'done') return 0;
+          return Lt.duration();
+        },
+        format(seconds) {
+          const m = Math.floor(seconds / 60);
+          const s = seconds % 60;
+          return `${m}:${s < 10 ? '0' : ''}${s}`;
+        },
+
+        // Kept with the widget, read defensively: saved data outlives code.
+        save() {
+          widget.settings.set('state', Lt.phase === 'idle' ? '' : JSON.stringify({ phase: Lt.phase, endAt: Lt.endAt, left: Lt.left }));
+        },
+        read() {
+          let s = null;
+          try {
+            s = JSON.parse(widget.settings.get('state') || 'null');
+          } catch {
+            s = null;
+          }
+          Lt.phase = 'idle';
+          if (!s || typeof s !== 'object') return;
+          if (s.phase === 'running' && Number.isFinite(s.endAt)) Object.assign(Lt, { phase: 'running', endAt: s.endAt });
+          else if (s.phase === 'paused' && Number.isFinite(s.left) && s.left > 0) Object.assign(Lt, { phase: 'paused', left: Math.round(s.left) });
+          else if (s.phase === 'done') Lt.phase = 'done';
+        },
+
+        // Draws the phase: the time, its colour, the buttons and the gear.
+        draw() {
+          const count = Lt.count();
+          if (Lt.phase === 'running' && count <= 0) {
+            Lt.phase = 'done';
+            Lt.save();
+            Lt.say("Time's up.");
+          }
+          const warn = Lt.warning();
+          const look = Lt.phase === 'done' ? 'deadline' : Lt.phase !== 'idle' && warn > 0 && count <= warn ? 'warning' : '';
+          if (look !== Lt.look) {
+            // Said as it happens, not as the widget first draws (a reload during the warning).
+            if (look === 'warning' && Lt.look !== null) Lt.say(`Warning: ${Lt.format(count)} left.`);
+            Lt.look = look;
+            widget.setChromeColor(null, { background: Lt.COLORS[look] });
+          }
+          const root = Lt.el('.lt');
+          root.classList.toggle('warning', look === 'warning');
+          root.classList.toggle('deadline', look === 'deadline');
+          Lt.el('.countdown').textContent = Lt.phase === 'idle' ? 'Start' : Lt.format(count);
+          Lt.el('.control-buttons').hidden = Lt.phase !== 'paused';
+          Lt.el('.config-icon').hidden = Lt.phase === 'running' || Lt.phase === 'paused';
+          clearTimeout(Lt.tick);
+          // One timer, to the next second of the count, only while it runs.
+          if (Lt.phase === 'running') Lt.tick = setTimeout(Lt.draw, ((Lt.endAt - Date.now()) % 1000) + 5 || 1000);
+        },
+
+        start() {
+          Lt.phase = 'running';
+          Lt.endAt = Date.now() + Lt.duration() * 1000;
+          Lt.say('');
+          Lt.save();
+          Lt.draw();
+        },
+        pause() {
+          Lt.left = Lt.count();
+          Lt.phase = 'paused';
+          Lt.save();
+          Lt.draw();
+        },
+        resume() {
+          Lt.endAt = Date.now() + Lt.left * 1000;
+          Lt.phase = 'running';
+          Lt.save();
+          Lt.draw();
+          Lt.el('.countdown').focus();
+        },
+        reset() {
+          Lt.phase = 'idle';
+          Lt.say('');
+          Lt.save();
+          Lt.draw();
+          Lt.el('.countdown').focus();
+        },
+        // The original's click on the time: start from the full time, pause while running, reset once at 0:00.
+        // Full screen: the button says which. Only framed on a page that can (its own page is the window already).
+        fullScreen() {
+          const fs = Lt.el('.fs');
+          fs.hidden = !(window.parent !== window && widget.canFullSize && widget.fullScreen !== undefined);
+          const on = !!widget.fullScreen;
+          fs.setAttribute('aria-pressed', String(on));
+          fs.setAttribute('aria-label', on ? 'Leave full screen' : 'Full screen');
+          fs.title = on ? 'Leave full screen (Esc)' : 'Full screen';
+          fs.querySelector('path').setAttribute('d', on ? 'M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4' : 'M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4');
+        },
+        click() {
+          if (Lt.phase === 'idle') Lt.start();
+          else if (Lt.phase === 'running') Lt.pause();
+          else if (Lt.phase === 'done') Lt.reset();
+        },
+      };
+
+      widget.addEventListener('load', () => {
+        Lt.el('.countdown').addEventListener('click', Lt.click);
+        Lt.el('.resume').addEventListener('click', Lt.resume);
+        Lt.el('.reset').addEventListener('click', Lt.reset);
+        Lt.el('.config-icon').addEventListener('click', () => widget.openPreferences());
+        Lt.el('.fs').addEventListener('click', () => widget.setFullScreen(!widget.fullScreen));
+        Lt.fullScreen();
+        Lt.read();
+        Lt.look = null;
+        Lt.draw();
+      });
+      widget.addEventListener('fullscreen', () => Lt.fullScreen());
+      // A new duration or warning, or a refresh: drawn again, a countdown going on as it was.
+      widget.addEventListener('refresh', () => {
+        Lt.read();
+        Lt.draw();
+      });
+    </script>
+  </body>
+</html>

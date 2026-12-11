@@ -1,0 +1,19 @@
+#!/usr/bin/env node
+// Refuses a commit message that isn't Conventional Commits (tools/commit-message.mjs, AGENTS.md "Git"), before the
+// commit exists. Turned on once per clone: `git config core.hooksPath .githooks` (`npm install` does it: "prepare").
+// Skip it for one commit: `git commit -n`.
+import { readFileSync } from 'node:fs';
+
+import { hookFaults, hookWarnings } from '../tools/commit-message.mjs';
+
+const text = readFileSync(process.argv[2], 'utf8');
+const faults = hookFaults(text);
+const warnings = hookWarnings(text);
+if (warnings.length) {
+  console.error(`Commit message, a warning (the commit goes through):\n${warnings.map((w) => `  - ${w}`).join('\n')}`);
+}
+if (faults.length) {
+  console.error(`Commit message refused:\n${faults.map((f) => `  - ${f}`).join('\n')}`);
+  console.error('Fix it and commit again (form: AGENTS.md, "Git").');
+  process.exit(1);
+}

@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script src="https://startside.app/rwa/1.0/runtime.js"></script>
+
+    <title>Le Monde · Culture</title>
+    <meta name="description" content="Any feed’s latest headlines, read and unread." />
+    <meta name="maximizeWidth" content="560" />
+    <meta name="author" content="Startside team" />
+    <meta name="category" content="Essential widgets" />
+    <meta name="version" content="2.6" />
+    <link rel="icon" type="image/svg+xml" href="feed.svg" />
+    <!-- Inline: in the page, as a native widget, until it becomes one (the user, October 2026: "We do
+         native by default for now, and we will move to native after"; 11-frame-security.md). -->
+    <meta name="inline" content="true" />
+    <meta name="autoRefresh" content="20" />
+    <!-- Its feed, read by the page without running the widget (UWAX-102); <Feed> with no src asks it. -->
+    <meta name="feed" content="{url}" />
+
+    <!--
+    - 1.0 : a classic UWA feed reader on UWA.Data.getFeed: a feed's headlines, their dates and
+            summaries.
+    - 1.1 : the corner grip sets how many items show (widget.countGrip); the Items preference
+            follows it, and offers no more than the feed has (widget.setMaxValue).
+    - 1.2 : its address is a type="url" preference (UWAX-49): in the ▾ menu it waits for its OK,
+      Enter or leaving the field, instead of loading what's half typed.
+    - 1.3 : its settings' labels short, in English and worded as every widget's (the user, October
+      2026: "consistent across widgets, short, english").
+    - 1.4 : a checkbox showing part of it reads "Show …" again (the user: not intuitive without it).
+    - 2.0 : written with RWA, replacing the UWA file (feed.xhtml). The feed in the content widgets'
+            model (widget.loadContent, kept by its address); read and unread, by the items' ids (the
+            UWA one kept none); placeholders while it loads; summaries as text, their entities read.
+    - 2.1 : the Feed Reader (the user, October 2026: "its features should match at least the vintage
+            one and it should get better"), the 2006 RSS module's: a headline opens in the reader
+            (the feed's text first, the site and Readability a click away; Cmd or middle click, a new
+            tab), or on the site with "Open on the site"; the title links to the feed's site; read
+            items dimmer; without summaries, a headline's first lines when pointed at; up to 30
+            items; in Add content's Essential widgets (the user: "and it should move to essential").
+            Unread All is every content widget's now: the module menu's "Mark all as unread".
+            Defensive about what a feed leaves out: no title, the start of its text ("Untitled" if
+            none); JSON Feed's content_text read; no address, the headline opens the reader on its
+            text; rows worked out once per item.
+    - 2.2 : "Open on the site" after Items (the user, October 2026: "for rwa widgets, Open on the site
+            should be after items and pagination"; PREF-13).
+    - 2.3 : a short description, "Any feed’s latest headlines, read and unread." (the user, October 2026: "Feed Reader and The Met have too long descriptions").
+    - 2.4 : runs inline, in the page (the user: "We do native by default for now, and we will move to
+            native after"); its items open on their feed content in the reader (READER-16); no square
+            before each item, a dot on the
+            headline (the accent unread, a ring read) and a hairline between items; "Show pictures"
+            (on): the item's picture on the right. The whole entry opens the item, as its headline does. A podcast episode: "▶ 24 min",
+            played in the audio bar (widget.playAudio).
+    - 2.5 : no feed until one is given (the user, October 2026: "should not default to a particular
+            feed"; Daring Fireball's was the default, kept by the Feed Readers that used it:
+            feedMigrate.ts, withOldDefaultFeed), asked for in the widget itself, a field and Add (the
+            user: "added directly from the widget content instead of going to preferences"); a site's
+            address works too, its feed found from its page (the feed proxy's autodiscovery), a choice
+            when it has several; its own icon, the feed mark (feed.svg).
+    - 2.6 : maximized, 560px wide (WIDGET-88; the user, October 2026: "the most content with the less whitespace"):
+            its paragraphs about 80 characters a line (100 and more at 720).
+    -->
+
+    <style>
+      .feed-reader {
+        padding: 6px 8px;
+      }
+      .feed-none {
+        margin: 0;
+        color: var(--muted, #757575);
+      }
+      /* No feed yet: its address, typed here (AddFeed). */
+      .feed-add-label {
+        display: block;
+        margin-bottom: 6px;
+        color: var(--muted, #757575);
+      }
+      .feed-add-row {
+        display: flex;
+        gap: 6px;
+      }
+      /* In the page's colours, every style and mode (the browser's own field was dark text on dark grey
+         in the dark modes). */
+      .feed-add input,
+      .feed-add button,
+      .feed-choice select,
+      .feed-choice button {
+        box-sizing: border-box;
+        padding: 4px 8px;
+        font: inherit;
+        color: var(--text, #222);
+        background: var(--widget-bg, #fff);
+        border: 1px solid color-mix(in srgb, var(--text, #222) 35%, transparent);
+        border-radius: 4px;
+      }
+      .feed-add input,
+      .feed-choice select {
+        flex: 1;
+        min-width: 0;
+      }
+      /* A page with several feeds: which one (FoundFeed), above the items. */
+      .feed-choice {
+        margin: 0 0 8px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid color-mix(in srgb, var(--text, #222) 12%, transparent);
+      }
+      .feed-add input::placeholder {
+        color: var(--muted, #757575);
+        opacity: 1;
+      }
+      .feed-add button,
+      .feed-choice button {
+        flex: none;
+        font-weight: bold;
+        cursor: pointer;
+      }
+      .feed-add button:hover,
+      .feed-choice button:hover {
+        background: color-mix(in srgb, var(--text, #222) 8%, var(--widget-bg, #fff));
+      }
+      .feed-add :focus-visible,
+      .feed-choice :focus-visible {
+        outline: 2px solid var(--accent, #3a7bd5);
+        outline-offset: 1px;
+      }
+      .feed-add-problem {
+        margin: 6px 0 0;
+        color: var(--error, #b3261e);
+      }
+      /* Each item: a hairline under it, a small dot on its headline's first line (the accent while
+         unread, a ring once read), its picture on the right when "Show pictures" is on. The modern
+         feed widget: its design is ours, not a copy of Netvibes' (the user, October 2026: "we should
+         not copy netvibes for this one, this is the modern version of it", "I would combine small dot
+         and hearline", "image on the right ?"). The UWA list's square before it sat off the line. */
+      .feed-reader .rwa-item + .rwa-item {
+        border-top: 1px solid color-mix(in srgb, var(--text, #222) 12%, transparent);
+      }
+      /* The whole entry opens it (openEntry): the pointer says so, a faint tint under it. */
+      .feed-item {
+        cursor: pointer;
+        border-radius: 4px;
+        display: grid;
+        grid-template-columns: 12px minmax(0, 1fr) auto;
+        align-items: start;
+        /* Room for the hover tint around the text, the text where it was. */
+        padding: 6px 4px;
+        margin: 0 -4px;
+      }
+      .feed-item:hover {
+        background: color-mix(in srgb, var(--text, #222) 5%, transparent);
+      }
+      .feed-item::before {
+        content: '';
+        width: 6px;
+        height: 6px;
+        /* Half a headline line down, less half the dot: on the first line's middle. */
+        margin-top: calc(0.675em - 3px);
+        border-radius: 50%;
+        background: var(--accent, var(--link, #1e5bb8));
+      }
+      .uwa-read .feed-item::before {
+        background: none;
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text, #222) 35%, transparent);
+      }
+      .feed-pic {
+        grid-column: 3;
+        grid-row: 1;
+        width: 72px;
+        height: 54px;
+        margin: 1px 0 0 8px;
+        object-fit: cover;
+        border-radius: 4px;
+        background: color-mix(in srgb, var(--text, #222) 8%, transparent);
+      }
+      /* An episode's ▶ and its length: a small pill under the headline; the accent while it plays. */
+      .feed-listen {
+        display: flex;
+        width: fit-content;
+        align-items: center;
+        gap: 5px;
+        margin: 4px 0 1px;
+        padding: 1px 9px 1px 7px;
+        font: inherit;
+        font-size: 11px;
+        color: var(--text, #222);
+        background: none;
+        border: 1px solid color-mix(in srgb, var(--text, #222) 28%, transparent);
+        border-radius: 999px;
+        cursor: pointer;
+      }
+      .feed-listen svg {
+        width: 8px;
+        height: 9px;
+        fill: currentColor;
+      }
+      .feed-listen:hover {
+        border-color: var(--accent, var(--link, #1e5bb8));
+      }
+      /* Playing: the accent's tint under the page's text, readable in every style (white on a light
+         accent wasn't), the accent as its edge. */
+      .feed-listen.on {
+        background: color-mix(in srgb, var(--accent, var(--link, #1e5bb8)) 22%, transparent);
+        border-color: var(--accent, var(--link, #1e5bb8));
+      }
+      .feed-listen:focus-visible {
+        outline: 2px solid var(--accent, var(--link, #1e5bb8));
+        outline-offset: 1px;
+      }
+      .feed-text {
+        grid-column: 2;
+        grid-row: 1;
+        line-height: 1.35;
+      }
+      /* Headlines in the page's text color, as the native RSS module's: the page's link color (the accent,
+         or Neo-brutalism's raw #0000ee) made every headline look like a link in running text. */
+      .feed-item a.feed-title {
+        color: var(--text, #222);
+      }
+      /* Read headlines dimmer (READ-2), as the 2006 module's: the skin's muted text. */
+      .uwa-read .feed-item a.feed-title {
+        color: var(--muted, #757575);
+      }
+      .feed-item .date {
+        color: var(--muted, #757575);
+        font-size: 10px;
+        margin-left: 4px;
+        white-space: nowrap;
+      }
+      .feed-item .summary {
+        color: color-mix(in srgb, var(--text, #222) 75%, transparent);
+        margin-top: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <label>Feed <input type="url" name="url" value="https://www.lemonde.fr/culture/rss_full.xml" /></label>
+      <label><input type="checkbox" name="summary" checked /> Show summaries</label>
+      <label><input type="checkbox" name="pictures" checked /> Show pictures</label>
+      <label>Items <input type="range" name="limit" min="3" max="30" step="1" value="5" /></label>
+      <label data-hint="Headlines open the site in a new tab instead of the reader"><input type="checkbox" name="direct" /> Open on the site</label>
+    </form>
+
+    <script>
+      // UWA's String#truncate: cut to `length`, "..." included.
+      const truncate = (s, length) => (s.length > length ? s.slice(0, length - 3) + '...' : s);
+      const squash = (s) => (s || '').replace(/\s+/g, ' ').trim();
+      // HTML read as text (its entities too).
+      const fromHtml = (html) => squash(new DOMParser().parseFromString(`<div>${html || ''}</div>`, 'text/html').body.textContent);
+      // Plain text (a summary, JSON Feed's content_text) as text: an entity left in it (&eacute;)
+      // decoded, its < > & kept as written (a textarea's content is never markup).
+      const decode = (text) => {
+        const t = document.createElement('textarea');
+        t.innerHTML = text || '';
+        return squash(t.value);
+      };
+      // What a row shows, worked out once per item (the feed's items stay the same objects until it's
+      // fetched again), whatever the feed leaves out: a headline always (its title, else the start of
+      // its text, else "Untitled"), the summary and the tooltip from whichever text it has.
+      const rows = new WeakMap();
+      const row = (item) => {
+        if (!rows.has(item)) {
+          const html = fromHtml(item.content_html);
+          const summary = html || decode(item.summary) || decode(item.content_text);
+          const text = decode(item.summary) || html || decode(item.content_text);
+          const title = decode(item.title);
+          rows.set(item, {
+            headline: truncate(title || summary || 'Untitled', 80),
+            summary: title ? truncate(summary, 140) : '',
+            // The 2006 module's tooltip, without summaries: the first lines of the item, pointed at.
+            tip: text.length > 220 ? `${text.slice(0, 220).replace(/\s+\S*$/, '')}…` : text || undefined,
+            href: item.external_url || item.url || '',
+            picture: pictureOf(item),
+          });
+        }
+        return rows.get(item);
+      };
+      // An item's picture: the feed's (Media RSS, an image enclosure, JSON Feed's image), else the first
+      // picture of its text, http(s) only. Read inertly, as its text is.
+      const pictureOf = (item) => {
+        const web = (u) => (/^https?:\/\//i.test(u || '') ? u : '');
+        if (web(item.image)) return item.image;
+        const img = item.content_html ? new DOMParser().parseFromString(item.content_html, 'text/html').querySelector('img[src]') : null;
+        return img ? web(img.getAttribute('src')) : '';
+      };
+      // UWA's String#parseRelativeTime: "just now", "5 minutes ago", "3 hours ago", "2 days ago".
+      const ago = (date) => {
+        const t = new Date(date).getTime();
+        if (isNaN(t)) return '';
+        const m = Math.round((Date.now() - t) / 60000);
+        if (m < 1) return 'just now';
+        if (m < 60) return `${m} minute${m === 1 ? '' : 's'} ago`;
+        const h = Math.round(m / 60);
+        if (h < 24) return `${h} hour${h === 1 ? '' : 's'} ago`;
+        const d = Math.round(h / 24);
+        return `${d} day${d === 1 ? '' : 's'} ago`;
+      };
+    </script>
+
+    <script type="text/babel">
+      // The picture, gone if it doesn't load or is too small to be one (a tracking pixel); a click on
+      // it opens the item as the rest of the entry does (openEntry).
+      // A click anywhere on an entry opens it as its headline does (the user, October 2026: "the whole
+      // entry should be clickable, not just the headline"): for the pointer; the headline stays the
+      // link the keyboard and screen readers reach. Not a click on a link, nor one ending a selection.
+      const openEntry = (e) => {
+        if (e.target.closest('a, button') || String(window.getSelection?.() || '')) return;
+        e.currentTarget.querySelector('a.feed-title')?.click();
+      };
+      // A podcast episode: its audio (the feed proxy's JSON Feed attachment), played in the page's audio
+      // bar (widget.playAudio, as the radios: one sound at a time, the media keys, a tab switch never
+      // cutting it), not in the widget (the user, October 2026: "our Default Feed Reader should be able
+      // to play podcast in the audio bar"). A file, not a live stream: paused, it keeps its place.
+      const audioOf = (item) => (item.attachments || []).find((a) => /^audio\//i.test(a.mime_type || '') && /^https?:\/\//i.test(a.url || ''));
+      const length = (s) =>
+        !s ? '' : s >= 3600 ? `${Math.floor(s / 3600)} h ${String(Math.round((s % 3600) / 60)).padStart(2, '0')}` : `${Math.max(1, Math.round(s / 60))} min`;
+      // The page player's state for this widget, shared by its episodes' buttons.
+      const listeners = new Set();
+      widget.addEventListener('audiostate', () => listeners.forEach((f) => f()));
+      // The bar's ▶ after a reload: the episode that was playing, again.
+      widget.addEventListener('audioresume', () => widget.audioState?.url && widget.playAudio({ url: widget.audioState.url, live: false }));
+      const Listen = ({ item }) => {
+        const audio = audioOf(item);
+        const [, redraw] = useState(0);
+        useEffect(() => {
+          const f = () => redraw((n) => n + 1);
+          listeners.add(f);
+          return () => listeners.delete(f);
+        }, []);
+        const state = widget.audioState || {};
+        const mine = state.url === audio.url;
+        const playing = mine && !!state.playing;
+        const title = decode(item.title) || 'this episode';
+        return (
+          <button
+            type="button"
+            class={`feed-listen${playing ? ' on' : ''}`}
+            aria-pressed={playing}
+            aria-label={`${playing ? 'Pause' : 'Play'} ${title}${audio.duration_in_seconds ? `, ${length(audio.duration_in_seconds)}` : ''}`}
+            onClick={() => {
+              if (playing) return widget.pauseAudio();
+              widget.playAudio({ url: audio.url, live: false });
+              // The bar says the feed (the widget's title, as FeedTitle set it, without its link) and the episode.
+              widget.audioInfo?.({ source: decode(String(widget.getTitle?.() || '').replace(/<[^>]*>/g, '')), title, artwork: row(item).picture || '' });
+            }}
+          >
+            {playing ? (
+              <svg viewBox="0 0 8 9" aria-hidden="true">
+                <rect x="0.5" y="0.5" width="2.5" height="8" />
+                <rect x="5" y="0.5" width="2.5" height="8" />
+              </svg>
+            ) : mine && state.loading ? (
+              <span aria-hidden="true">…</span>
+            ) : (
+              <svg viewBox="0 0 8 9" aria-hidden="true">
+                <path d="M0.5 0.5 L7.5 4.5 L0.5 8.5 Z" />
+              </svg>
+            )}
+            {audio.duration_in_seconds ? <span>{length(audio.duration_in_seconds)}</span> : null}
+          </button>
+        );
+      };
+      // No feed yet: its address asked for here, in the widget, not in its menu (the user, October 2026:
+      // "I would prefer the feed to be added directly from the widget content instead of going to
+      // preferences"). "https://" is added when left out; the menu's Feed field stays, to change it.
+      const AddFeed = () => {
+        const [text, setText] = useState('');
+        const [problem, setProblem] = useState('');
+        const add = (e) => {
+          e.preventDefault();
+          let url = text.trim();
+          if (!url) return setProblem('Paste or type the address of a site or a feed.');
+          if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = `https://${url}`;
+          try {
+            if (!/^https?:$/.test(new URL(url).protocol)) throw new Error();
+          } catch {
+            return setProblem('That isn’t a web address.');
+          }
+          setProblem('');
+          widget.settings.set('url', url);
+          // Drawn again with it, as new settings are (a refresh).
+          widget.refresh();
+        };
+        return (
+          <form class="feed-add" onSubmit={add} noValidate>
+            <label>
+              <span class="feed-add-label">The address of a site or of its feed:</span>
+              <span class="feed-add-row">
+                <input
+                  type="url"
+                  inputMode="url"
+                  autoComplete="url"
+                  enterKeyHint="go"
+                  placeholder="https://example.com"
+                  value={text}
+                  aria-invalid={problem ? 'true' : undefined}
+                  onInput={(e) => setText(e.currentTarget.value)}
+                />
+                <button type="submit">Add</button>
+              </span>
+            </label>
+            {problem && (
+              <p class="feed-add-problem" role="alert">
+                {problem}
+              </p>
+            )}
+          </form>
+        );
+      };
+      // An address that's a page, not a feed: the feed proxy found the feeds it links and loaded the first
+      // (the user, October 2026: "no auto discovery if the address is not a feed?"). One: its own address
+      // is kept, the next loads go straight to it. Several (a blog's posts and comments, a newspaper's
+      // sections): a choice, the first shown meanwhile, until one is picked (the user: "what if multiple").
+      const FoundFeed = () => {
+        const { feed } = useFeed();
+        const found = feed?._myvibes?.found_on ? feed : null;
+        // The feeds that say what they hold: the same feed in two formats (xkcd's "Atom 1.0" and "RSS 2.0",
+        // Daring Fireball's untitled RSS and JSON) is one feed, no choice to make.
+        const linked = Array.isArray(found?._myvibes?.feeds) ? found._myvibes.feeds.filter((f) => f && /^https?:\/\//.test(f.url || '')) : [];
+        const named = linked.filter((f) => f.title && !/^(rss|atom|json)?\s*(feed)?\s*[\d.]*$/i.test(f.title.trim()));
+        const feeds = new Set(named.map((f) => f.title.trim().toLowerCase())).size > 1 ? named : [];
+        const [pick, setPick] = useState('');
+        useEffect(() => {
+          if (found && feeds.length < 2 && /^https?:\/\//.test(found.feed_url || '')) widget.settings.set('url', found.feed_url);
+        }, [found?.feed_url, feeds.length]);
+        if (!found || feeds.length < 2) return null;
+        const chosen = pick || found.feed_url;
+        let host = 'This site';
+        try {
+          host = new URL(found._myvibes.found_on).hostname.replace(/^www\./, '');
+        } catch {
+          // the page's address unreadable: "This site"
+        }
+        return (
+          <form
+            class="feed-choice"
+            onSubmit={(e) => {
+              e.preventDefault();
+              widget.settings.set('url', chosen);
+              widget.refresh();
+            }}
+          >
+            <label>
+              <span class="feed-add-label">
+                {host} has {feeds.length} feeds:
+              </span>
+              <span class="feed-add-row">
+                <select value={chosen} onChange={(e) => setPick(e.currentTarget.value)}>
+                  {feeds.map((f) => (
+                    <option key={f.url} value={f.url}>
+                      {f.title}
+                    </option>
+                  ))}
+                </select>
+                <button type="submit">Use this feed</button>
+              </span>
+            </label>
+          </form>
+        );
+      };
+      const Picture = ({ src }) => {
+        const [shown, setShown] = useState(true);
+        if (!shown) return null;
+        return (
+          <img
+            class="feed-pic"
+            src={src}
+            alt=""
+            loading="lazy"
+            onError={() => setShown(false)}
+            onLoad={(e) => e.currentTarget.naturalWidth < 48 && setShown(false)}
+          />
+        );
+      };
+    </script>
+
+    <script type="text/babel">
+      <div class="feed-reader">
+        <If test={!pref('url')}>
+          <AddFeed />
+        </If>
+        <If test={!!pref('url')}>
+          <Feed src={pref('url')} error={<p>Could not load the feed.</p>}>
+            <FeedTitle link />
+            <FoundFeed />
+            <Items count="limit" min="3" read="id" grip=".feed-reader" empty={<p class="feed-none">This feed has no items right now.</p>}>
+              {(item) => (
+                <div class="feed-item" title={pref('summary') === 'false' ? row(item).tip : undefined} onClick={openEntry}>
+                  <If test={pref('pictures') !== 'false' && !!row(item).picture}>
+                    <Picture src={row(item).picture} />
+                  </If>
+                  <div class="feed-text">
+                    <If test={pref('direct') === 'true' && !!row(item).href}>
+                      <ExternalLink class="feed-title ext-link" href={row(item).href}>
+                        {row(item).headline}
+                      </ExternalLink>
+                    </If>
+                    <If test={pref('direct') !== 'true' || !row(item).href}>
+                      <ReaderLink class="feed-title">{row(item).headline}</ReaderLink>
+                    </If>
+                    <If test={!!ago(item.date_published)}>
+                      <span class="date">{ago(item.date_published)}</span>
+                    </If>
+                    <If test={!!audioOf(item)}>
+                      <Listen item={item} />
+                    </If>
+                    <If pref="summary">
+                      <If test={!!row(item).summary}>
+                        <div class="summary">{row(item).summary}</div>
+                      </If>
+                    </If>
+                  </div>
+                </div>
+              )}
+            </Items>
+          </Feed>
+        </If>
+      </div>;
+    </script>
+  </body>
+</html>

@@ -1,0 +1,1176 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>Day Log</title>
+    <meta
+      name="description"
+      content="A private log of your day: short texts with their time, newest first. The most recent entries follow you to your other devices; older ones stay in the browser that has them. It connects to nothing. Edit, delete; download, show or import it as Markdown from the ▾ menu."
+    />
+    <meta name="apiVersion" content="1.0" />
+    <meta name="category" content="From the lab" />
+    <meta name="version" content="1.0" />
+    <meta name="author" content="Camille" />
+    <meta name="keywords" content="journal log diary microblog timeline notes day private markdown" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='2' y='1.5' width='12' height='13' rx='2' fill='%23fff' stroke='%23496d8f' stroke-width='1.2'/%3E%3Ccircle cx='5' cy='5' r='1' fill='%23496d8f'/%3E%3Ccircle cx='5' cy='8' r='1' fill='%23496d8f'/%3E%3Ccircle cx='5' cy='11' r='1' fill='%23496d8f'/%3E%3Cpath d='M7.5 5h4M7.5 8h4M7.5 11h4' stroke='%23496d8f' stroke-width='1.2' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
+    <!--
+      A private day log. Each entry is a text with the time it was added, shown newest first under its day. Every entry
+      is kept with widget.storage.local (SWA 7.8), one value, `entries`: the page's storage in this browser, shared by
+      the copies of this file. The most recent ones are also written to one hidden setting, `sync` (SWA 5.2, 7.5), which
+      the page saves with the widget and syncs between the person's devices (v5, December 4, 2026, as the person chose:
+      "sync the most recent entries now"). The widget makes no request.
+      - What the setting holds: as many of the newest entries as fit under BUDGET (10% under the host's 20,000
+        characters for one value, XwaWidget.tsx MAX_VALUE), as compact rows [id, ms, text, edited], and a short list of
+        removed ids (`g`), the ones a device deleted, so that another device's local copy cannot bring them back.
+        Every device keeps the same list in storage.local (`gone`), so a setting overwritten by a device that had not
+        yet heard of a delete is put right at that device's next load.
+      - At each load and each change the copy merges the setting with its local entries (mergeSync): the same id is the
+        same entry (the later edit wins, `ed`), an id the other side lacks is the same entry when its day, minute and
+        text match (the identity the import uses), a removed id is removed. Both are then written back, only if they
+        changed, so two devices at rest write nothing.
+      - Not carried by a copy sent to someone (the setting has neither data-send nor data-share), but saved with the page
+        like any setting, so a tab or page export file and a widget's own Export carry it (handOver.ts).
+      - A host refusing a setting (too long) tells only the widget's console (settingRefused), never the widget, so the
+        widget keeps under the limit itself, measured as the host counts it (value.length, and the JSON of the widget's
+        values together), and says so when the write throws.
+      Both exports are the ▾ menu's own actions (SWA 7.13): "Download as Markdown" saves the file (saveFile), "Show as
+      Markdown" opens a read-only box with the same Markdown at the top of the widget, to copy. "Import from Markdown…"
+      reads that same Markdown back, from a file the person picks or from pasted text, into the log (merged: an entry
+      with the same day, time and text is skipped, nothing is removed). The host's menu choice is not activation in the
+      widget (SWA 7.13), so the action opens a panel holding the file input and a box.
+    -->
+    <style>
+      .dl {
+        padding: 8px 10px 10px;
+        font-family: var(--font-body, system-ui, sans-serif);
+        font-size: 13px;
+        line-height: 1.45;
+        color: var(--text, light-dark(#222, #eee));
+      }
+      .dl [hidden] {
+        display: none !important;
+      }
+      .dl .dl-sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+        border: 0;
+      }
+      .dl label {
+        display: block;
+        font-weight: 600;
+        margin-bottom: 3px;
+      }
+      .dl textarea {
+        display: block;
+        box-sizing: border-box;
+        width: 100%;
+        margin: 0;
+        padding: 5px 7px;
+        font: inherit;
+        color: inherit;
+        background: transparent;
+        border: 1px solid light-dark(#767676, #8a929b);
+        border-radius: 4px;
+        resize: vertical;
+      }
+      .dl .dl-hint {
+        margin: 3px 0 0;
+        font-size: 12px;
+        color: var(--muted, light-dark(#5f6670, #a3abb4));
+      }
+      .dl .dl-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        margin-top: 6px;
+      }
+      .dl .dl-btn {
+        min-height: 24px;
+        padding: 2px 10px;
+        font: inherit;
+        color: inherit;
+        background: transparent;
+        border: 1px solid light-dark(#767676, #8a929b);
+        border-radius: 4px;
+        cursor: pointer;
+      }
+      .dl .dl-btn:hover {
+        background: var(--hover, light-dark(#eef0f3, #2a3038));
+      }
+      .dl .dl-btn.dl-primary {
+        color: light-dark(#fff, #111);
+        background: light-dark(var(--accent-ink, #1e5bb8), var(--accent-glow, #8ab4ff));
+        border-color: transparent;
+      }
+      .dl .dl-btn.dl-primary:hover {
+        filter: brightness(1.1);
+      }
+      .dl .dl-btn.dl-danger {
+        color: light-dark(#a4262c, #ff9d9d);
+        border-color: currentcolor;
+      }
+      .dl :focus-visible {
+        outline: 2px solid light-dark(var(--accent-ink, #1e5bb8), var(--accent-glow, #8ab4ff));
+        outline-offset: 2px;
+      }
+      .dl .dl-alert {
+        margin: 6px 0 0;
+        padding: 4px 8px;
+        border-left: 4px solid light-dark(#a4262c, #ff9d9d);
+        font-weight: 600;
+      }
+      .dl .dl-alert:empty {
+        display: none;
+      }
+      .dl .dl-empty {
+        margin: 14px 0 4px;
+        color: var(--muted, light-dark(#5f6670, #a3abb4));
+      }
+      .dl .dl-heading {
+        margin: 14px 0 2px;
+        padding-bottom: 2px;
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--muted, light-dark(#5f6670, #a3abb4));
+        border-bottom: 1px solid var(--border, light-dark(#d5d9de, #3a424b));
+      }
+      .dl .dl-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .dl .dl-list > li {
+        display: grid;
+        grid-template-columns: 4.4em minmax(0, 1fr);
+        column-gap: 8px;
+        margin: 0;
+        padding: 6px 0;
+        list-style: none;
+        background: none;
+        border-bottom: 1px solid var(--border, light-dark(#e5e7eb, #333a42));
+      }
+      .dl .dl-list > li::before {
+        content: none;
+      }
+      .dl .dl-time {
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        color: var(--muted, light-dark(#5f6670, #a3abb4));
+      }
+      .dl .dl-text {
+        margin: 0;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .dl .dl-ask,
+      .dl .dl-edit {
+        grid-column: 2;
+      }
+      .dl .dl-ask .dl-row {
+        display: flex;
+        gap: 6px;
+        margin-top: 4px;
+      }
+      .dl .dl-list > li {
+        position: relative;
+      }
+      .dl .dl-list > li:not(:has(.dl-edit, .dl-ask)) .dl-text {
+        padding-right: 30px;
+      }
+      .dl .dl-menubtn {
+        position: absolute;
+        top: 4px;
+        right: 0;
+        width: 26px;
+        height: 26px;
+        padding: 0;
+        font: inherit;
+        font-weight: 700;
+        line-height: 1;
+        color: var(--muted, light-dark(#5f6670, #a3abb4));
+        background: transparent;
+        border: 1px solid transparent;
+        border-radius: 4px;
+        cursor: pointer;
+      }
+      .dl .dl-menubtn:hover,
+      .dl .dl-menubtn[aria-expanded='true'] {
+        color: inherit;
+        background: var(--hover, light-dark(#eef0f3, #2a3038));
+        border-color: light-dark(#767676, #8a929b);
+      }
+      .dl .dl-menu {
+        position: absolute;
+        top: 32px;
+        right: 0;
+        z-index: 5;
+        display: flex;
+        flex-direction: column;
+        min-width: 110px;
+        padding: 4px;
+        background: light-dark(#fff, #20252b);
+        border: 1px solid light-dark(#767676, #8a929b);
+        border-radius: 6px;
+        box-shadow: 0 2px 8px light-dark(rgb(0 0 0 / 0.18), rgb(0 0 0 / 0.5));
+      }
+      .dl .dl-menu.dl-up {
+        top: auto;
+        bottom: 32px;
+      }
+      .dl .dl-menu[hidden] {
+        display: none;
+      }
+      .dl .dl-menu button {
+        min-height: 28px;
+        padding: 2px 10px;
+        font: inherit;
+        text-align: left;
+        color: inherit;
+        background: transparent;
+        border: 0;
+        border-radius: 4px;
+        cursor: pointer;
+      }
+      .dl .dl-menu button:hover,
+      .dl .dl-menu button:focus-visible {
+        background: var(--hover, light-dark(#eef0f3, #2a3038));
+      }
+      .dl .dl-menu button[data-act='delete'] {
+        color: light-dark(#a4262c, #ff9d9d);
+      }
+      .dl .dl-ask p {
+        margin: 6px 0 0;
+        font-weight: 600;
+      }
+      .dl .dl-more {
+        margin-top: 10px;
+      }
+      .dl .dl-md {
+        margin-top: 10px;
+        padding-top: 8px;
+        border-top: 1px solid var(--border, light-dark(#d5d9de, #3a424b));
+      }
+      .dl .dl-md textarea,
+      .dl .dl-imp textarea {
+        font-family: ui-monospace, monospace;
+        font-size: 12px;
+      }
+      .dl .dl-imp {
+        margin-top: 10px;
+        padding-top: 8px;
+        border-top: 1px solid var(--border, light-dark(#d5d9de, #3a424b));
+      }
+      .dl .dl-imp .dl-file {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+        margin: 0 0 8px;
+        font: inherit;
+        font-weight: 400;
+        color: inherit;
+      }
+      .dl .dl-imp-result {
+        margin: 6px 0 0;
+        font-weight: 600;
+      }
+      .dl .dl-imp-result:empty {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <input type="hidden" name="sync" value="" />
+    </form>
+    <menu id="actions" hidden>
+      <button type="button" name="export" data-icon="download" data-save=".md" disabled>Download as Markdown</button>
+      <button type="button" name="show" data-icon="copy" disabled>Show as Markdown</button>
+      <button type="button" name="import" data-icon="upload">Import from Markdown…</button>
+    </menu>
+    <div class="dl">
+      <form class="dl-add">
+        <label for="dl-new">Add to your day</label>
+        <textarea id="dl-new" class="dl-new" rows="3" maxlength="4000" aria-describedby="dl-hint"></textarea>
+        <p id="dl-hint" class="dl-hint">Enter adds, Shift+Enter starts a new line.</p>
+        <div class="dl-row"><button type="submit" class="dl-btn dl-primary">Add</button></div>
+      </form>
+      <p class="dl-alert" role="alert"></p>
+      <p class="dl-sr" role="status"></p>
+      <div class="dl-md" id="dl-md" hidden>
+        <label for="dl-md-text">Markdown</label>
+        <textarea id="dl-md-text" rows="8" readonly aria-describedby="dl-md-hint"></textarea>
+        <p id="dl-md-hint" class="dl-hint">
+          Select it and copy, or choose Download as Markdown in the widget's ▾ menu. Import reads this Markdown back.
+          <span data-sync-line></span>
+        </p>
+        <div class="dl-row">
+          <button type="button" class="dl-btn dl-md-copy">Copy</button>
+          <button type="button" class="dl-btn dl-md-close">Close</button>
+        </div>
+      </div>
+      <div class="dl-imp" id="dl-imp" hidden>
+        <label for="dl-imp-file">Import from Markdown</label>
+        <input id="dl-imp-file" class="dl-file" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" aria-describedby="dl-imp-hint" />
+        <label for="dl-imp-text">Or paste the Markdown here</label>
+        <textarea id="dl-imp-text" rows="6" aria-describedby="dl-imp-hint"></textarea>
+        <p id="dl-imp-hint" class="dl-hint">Reads what Download as Markdown wrote. Entries already in the log are skipped, none is removed or changed.</p>
+        <p class="dl-imp-result" role="status"></p>
+        <div class="dl-row">
+          <button type="button" class="dl-btn dl-primary dl-imp-go">Import</button>
+          <button type="button" class="dl-btn dl-imp-close">Close</button>
+        </div>
+      </div>
+      <p class="dl-empty" hidden>Nothing yet. What happened today? <span data-sync-line></span></p>
+      <div class="dl-days"></div>
+      <button type="button" class="dl-btn dl-more" hidden></button>
+    </div>
+    <script>
+      const PAGE = 100;
+      // The one line about what syncs, shown where the person looks for where the entries are kept (the empty log, the
+      // Markdown panel). It says only what the code does (sync region below).
+      const SYNC_LINE =
+        'The most recent entries follow you to your other devices; older ones stay on the device that has them. Another device shows changes after a reload.';
+
+      /* markdown:start (kept in one piece so a Node check can run it: interns/mika/tools/day-log-roundtrip.mjs) */
+      const pad = (n) => String(n).padStart(2, '0');
+      const dayKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+      const hhmm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      const newId = () => (globalThis.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
+
+      // The Markdown the widget writes, newest first under a heading for each day (local time).
+      const toMarkdown = (entries) => {
+        const out = ['# Day Log'];
+        let key = '';
+        for (const e of entries) {
+          const d = new Date(e.at);
+          if (dayKey(d) !== key) {
+            key = dayKey(d);
+            out.push('', `## ${key}`, '');
+          }
+          const lines = e.text.replace(/\r\n?/g, '\n').split('\n');
+          out.push(`- **${hhmm(d)}** ${lines[0]}`);
+          for (const line of lines.slice(1)) out.push(line ? `  ${line}` : '');
+        }
+        return out.join('\n') + '\n';
+      };
+
+      // The same Markdown read back: { found: [{ day, time, text }] in file order, bad }. bad counts each line that is
+      // neither the title, a day heading, an entry nor an entry's indented continuation, and each entry whose day or
+      // time is not a real one or whose text is too long. Never throws.
+      const MAX_TEXT = 4000;
+      const parseMarkdown = (src) => {
+        const found = [];
+        let bad = 0;
+        let day = null; // null before any heading, false after one that is not a day
+        let cur = null;
+        const close = () => {
+          if (!cur) return;
+          while (cur.lines.length && !cur.lines[cur.lines.length - 1].trim()) cur.lines.pop();
+          const text = cur.lines.join('\n');
+          const d = new Date(`${cur.day}T${cur.time}:00`);
+          if (!text.trim() || text.length > MAX_TEXT || Number.isNaN(d.getTime()) || dayKey(d) !== cur.day || hhmm(d) !== cur.time) bad++;
+          else found.push({ day: cur.day, time: cur.time, text });
+          cur = null;
+        };
+        for (const line of String(src).split(/\r\n?|\n/)) {
+          let m;
+          if ((m = /^## (\d{4}-\d{2}-\d{2})\s*$/.exec(line))) {
+            close();
+            day = m[1];
+          } else if (line.startsWith('## ')) {
+            close();
+            day = false;
+            bad++;
+          } else if ((m = /^- \*\*(\d{2}:\d{2})\*\* (.*)$/.exec(line))) {
+            close();
+            if (day) cur = { day, time: m[1], lines: [m[2]] };
+            else bad++;
+          } else if (cur && line.startsWith('  ')) cur.lines.push(line.slice(2));
+          else if (!line.trim()) {
+            if (cur) cur.lines.push('');
+          } else if (line.startsWith('# ') && !cur && day === null) continue;
+          else {
+            close();
+            bad++;
+          }
+        }
+        close();
+        return { found, bad };
+      };
+
+      // Merges what was read into the list: { next, added, skipped }. An entry with the same day, minute and text as
+      // one already there is skipped (each existing one matches at most one, so two alike in the file both come into an
+      // empty log); nothing already there is changed. The file lists a day newest first, so within a minute the first
+      // gets the latest second, and the log reads in the file's order.
+      const mergeImport = (list, found) => {
+        const have = new Map();
+        const keyOf = (day, time, text) => `${day}|${time}|${text}`;
+        for (const e of list) {
+          const d = new Date(e.at);
+          const k = keyOf(dayKey(d), hhmm(d), e.text);
+          have.set(k, (have.get(k) || 0) + 1);
+        }
+        const fresh = [];
+        const inMinute = new Map();
+        let skipped = 0;
+        for (const f of found) {
+          const k = keyOf(f.day, f.time, f.text);
+          if (have.get(k) > 0) {
+            have.set(k, have.get(k) - 1);
+            skipped++;
+            continue;
+          }
+          const slot = `${f.day}|${f.time}`;
+          const n = inMinute.get(slot) || 0;
+          inMinute.set(slot, n + 1);
+          const at = new Date(`${f.day}T${f.time}:${pad(Math.max(0, 59 - n))}`).toISOString();
+          fresh.push({ id: newId(), at, text: f.text });
+        }
+        const next = [...fresh, ...list].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+        return { next, added: fresh.length, skipped };
+      };
+      /* markdown:end */
+
+      /* sync:start (kept in one piece, after the markdown piece, so a Node check can run both with two made-up devices: interns/mika/tools/day-log-sync-check.mjs) */
+      const KEY = 'entries';
+      const GONE_KEY = 'gone';
+      const SYNC = 'sync';
+      const ID = /^[\w-]{1,64}$/;
+      // The host keeps a value of storage.local up to 1,000,000 characters of JSON and drops a longer one without a
+      // word (stored.ts): the widget stays under that itself and says so when an entry would not fit.
+      const MAX_CHARS = 900000;
+      // The host's limits on a framed widget's settings (XwaWidget.tsx, MAX_VALUE and MAX_VALUES): one value is at most
+      // 20,000 characters (value.length), and the widget's values together at most 100,000 as JSON. A value over them
+      // is not kept, and only the widget's console hears of it. The widget therefore never writes one: BUDGET is 18,000,
+      // 10% under the first limit.
+      const MAX_VALUE = 20000;
+      const MAX_VALUES = 100000;
+      const BUDGET = 18000;
+      // Removed ids: up to GONE_VALUE characters of the value, the newest first; this device keeps GONE_KEPT of them.
+      const GONE_VALUE = 3000;
+      const GONE_KEPT = 500;
+      // More rows than this in a setting is not a log this widget wrote: the rest is ignored.
+      const MAX_REMOTE = 2000;
+
+      const byNewest = (a, b) => Date.parse(b.at) - Date.parse(a.at) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+      const byRecentGone = (a, b) => b.t - a.t || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+      // The import's identity for an entry (mergeImport): its day, minute and text, in this device's time.
+      const contentKey = (e) => {
+        const d = new Date(e.at);
+        return `${dayKey(d)}|${hhmm(d)}|${e.text}`;
+      };
+      // Of two versions of one entry, the one edited later (an entry never edited has ed 0); a tie goes to the larger text
+      // so that two devices choose alike.
+      const newer = (a, b) => {
+        const x = a.ed || 0;
+        const y = b.ed || 0;
+        return y > x || (y === x && b.text > a.text) ? b : a;
+      };
+      const fitsHost = (value) => value.length <= MAX_VALUE && JSON.stringify({ [SYNC]: value }).length <= MAX_VALUES;
+
+      // Saved data outlives the code: whatever is read is checked, a bad entry is left out, not trusted. An entry with no
+      // usable id gets one (the entries of the first versions had none).
+      const parseEntries = (raw) => {
+        const seen = new Set();
+        const out = [];
+        for (const e of Array.isArray(raw) ? raw : []) {
+          if (!e || typeof e.text !== 'string' || !e.text.trim() || typeof e.at !== 'string' || Number.isNaN(Date.parse(e.at))) continue;
+          let id = typeof e.id === 'string' && ID.test(e.id) ? e.id : newId();
+          if (seen.has(id)) id = newId();
+          seen.add(id);
+          const entry = { id, at: e.at, text: e.text };
+          if (Number.isFinite(e.ed) && e.ed > 0) entry.ed = Math.floor(e.ed);
+          out.push(entry);
+        }
+        return out.sort(byNewest);
+      };
+      // The removed ids, newest first: [id, seconds] rows, or a bare id (time 0).
+      const parseGone = (raw) => {
+        const seen = new Set();
+        const out = [];
+        for (const g of Array.isArray(raw) ? raw : []) {
+          const [id, t] = Array.isArray(g) ? g : [g, 0];
+          if (typeof id !== 'string' || !ID.test(id) || seen.has(id)) continue;
+          seen.add(id);
+          out.push({ id, t: Number.isFinite(t) && t > 0 ? Math.floor(t) : 0 });
+        }
+        return out.sort(byRecentGone).slice(0, GONE_KEPT);
+      };
+
+      // The setting as the widget writes it: {"v":1,"e":[[id,ms,text,ed?],…],"g":[[id,seconds],…]}, entries and removed ids
+      // each newest first. Read back: empty, not JSON, cut short, over the limit, an older shape (a plain list of entries,
+      // as objects or rows) or another one: what can be read is kept, never anything that throws. Rows whose id, time or
+      // text is no good are left out; a row without an id is never given one (it would be a new entry at each load).
+      const decodeSync = (raw) => {
+        const none = { entries: [], gone: [], ok: false };
+        let data;
+        try {
+          data = JSON.parse(String(raw ?? ''));
+        } catch {
+          return none;
+        }
+        if (!data || typeof data !== 'object') return none;
+        const rows = Array.isArray(data) ? data : Array.isArray(data.e) ? data.e : [];
+        const seen = new Set();
+        const entries = [];
+        for (const r of rows.slice(0, MAX_REMOTE)) {
+          const [id, at, text, ed] = Array.isArray(r) ? r : r && typeof r === 'object' ? [r.id, r.at, r.text, r.ed] : [];
+          const ms = typeof at === 'number' ? at : typeof at === 'string' ? Date.parse(at) : NaN;
+          if (typeof id !== 'string' || !ID.test(id) || seen.has(id)) continue;
+          if (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT || !Number.isFinite(ms) || Math.abs(ms) > 8.64e15) continue;
+          seen.add(id);
+          const entry = { id, at: new Date(ms).toISOString(), text };
+          if (Number.isFinite(ed) && ed > 0) entry.ed = Math.floor(ed);
+          entries.push(entry);
+        }
+        const gone = Array.isArray(data) ? [] : parseGone(Array.isArray(data.g) ? data.g.slice(0, MAX_REMOTE) : []);
+        return { entries: entries.sort(byNewest), gone, ok: true };
+      };
+
+      // The window written to the setting: the newest entries that fit under BUDGET, behind the removed ids that fit under
+      // GONE_VALUE. The same entries give the same text on every device (no clock, no order that depends on who merged), so
+      // two devices at rest write nothing.
+      const encodeSync = (entries, gone) => {
+        let used = 22; // {"v":1,"e":[],"g":[]} is 21 characters
+        const g = [];
+        for (const x of gone) {
+          const row = JSON.stringify([x.id, x.t]);
+          if (used + row.length + 1 > GONE_VALUE) break;
+          g.push(row);
+          used += row.length + 1;
+        }
+        const e = [];
+        for (const x of [...entries].sort(byNewest)) {
+          const row = JSON.stringify(x.ed ? [x.id, Date.parse(x.at), x.text, x.ed] : [x.id, Date.parse(x.at), x.text]);
+          if (used + row.length + 1 > BUDGET) {
+            // The window stops at the first entry that does not fit, except an entry too big for any window at the very
+            // top (a 4,000-character note of quotation marks): it stays on this device and the others come through.
+            if (e.length) break;
+            continue;
+          }
+          e.push(row);
+          used += row.length + 1;
+        }
+        const build = () => `{"v":1,"e":[${e.join(',')}],"g":[${g.join(',')}]}`;
+        let value = build();
+        // Counted as the host counts: should the count above ever differ, drop from the end until the host would keep it.
+        while (!fitsHost(value) && (e.length || g.length)) {
+          (e.length ? e : g).pop();
+          value = build();
+        }
+        return value;
+      };
+
+      // What this device holds and what the setting holds, as one: { entries, gone }. The same id is the same entry (the
+      // later edit wins); an id the setting lacks is the same entry as a local one with the same day, minute and text
+      // (the same Markdown imported on both devices), which then takes the smaller id so that both devices end alike; a
+      // removed id is removed on both sides, an edit never bringing it back.
+      const mergeSync = (local, localGone, remote) => {
+        const goneAt = new Map();
+        for (const g of [...localGone, ...remote.gone]) goneAt.set(g.id, Math.max(goneAt.get(g.id) || 0, g.t));
+        const gone = [...goneAt].map(([id, t]) => ({ id, t })).sort(byRecentGone);
+        const byId = new Map();
+        for (const e of local) if (!goneAt.has(e.id)) byId.set(e.id, e);
+        const remoteIds = new Set(remote.entries.map((e) => e.id));
+        const spare = new Map(); // local entries no remote id matches, by content
+        for (const e of byId.values()) {
+          if (remoteIds.has(e.id)) continue;
+          const k = contentKey(e);
+          spare.set(k, [...(spare.get(k) || []), e]);
+        }
+        for (const r of remote.entries) {
+          if (goneAt.has(r.id)) continue;
+          const mine = byId.get(r.id);
+          if (mine) {
+            byId.set(r.id, newer(mine, r));
+            continue;
+          }
+          const twin = (spare.get(contentKey(r)) || []).shift();
+          if (!twin) {
+            byId.set(r.id, r);
+            continue;
+          }
+          const id = twin.id < r.id ? twin.id : r.id;
+          byId.delete(twin.id);
+          byId.set(id, { ...newer(twin, r), id });
+        }
+        return { entries: [...byId.values()].sort(byNewest), gone: gone.slice(0, GONE_KEPT) };
+      };
+
+      const readSetting = (widget) => {
+        try {
+          return String(widget.settings.get(SYNC) ?? '');
+        } catch {
+          return '';
+        }
+      };
+      // Writes the window if it is not already the setting. False when the write threw (no such setting here): the entries
+      // are kept on this device, and the person is told. A host that refuses a value says so only in the console, which is
+      // why encodeSync never goes over its limits.
+      const writeSync = (widget, entries, gone) => {
+        try {
+          // Nothing to say and nothing said: leave the setting as it is. A new device that wrote an empty window before the
+          // page's own setting reached it would send the other devices' window away (the page keeps the writer's change).
+          if (!entries.length && !gone.length && !readSetting(widget)) return true;
+          const value = encodeSync(entries, gone);
+          if (!fitsHost(value)) return false;
+          if (readSetting(widget) !== value) widget.settings.set(SYNC, value);
+          return true;
+        } catch {
+          return false;
+        }
+      };
+
+      // The one operation on the log, run one at a time by the caller: reads what this device keeps and the setting, merges
+      // them, applies `change` (a function from the list to its next, or null for none) on the merged list, and writes back
+      // what differs. A removed entry is recorded as removed. { result: true | false (no change) | 'full', entries, synced }.
+      // The removed ids go first, so a copy that hears of the new list has already the removal.
+      const settle = async (widget, change) => {
+        const rawEntries = await widget.storage.local.get(KEY);
+        const rawGone = await widget.storage.local.get(GONE_KEY);
+        const merged = mergeSync(parseEntries(rawEntries), parseGone(rawGone), decodeSync(readSetting(widget)));
+        let { entries, gone } = merged;
+        let result = true;
+        if (change) {
+          const next = change(entries);
+          if (!next) result = false;
+          else if (JSON.stringify(next).length > MAX_CHARS) result = 'full';
+          else {
+            const t = Math.floor(Date.now() / 1000);
+            const kept = new Set(next.map((x) => x.id));
+            const removed = entries.filter((x) => !kept.has(x.id)).map((x) => ({ id: x.id, t }));
+            gone = [...removed, ...gone].sort(byRecentGone).slice(0, GONE_KEPT);
+            entries = next;
+          }
+        }
+        const goneRows = gone.map((x) => [x.id, x.t]);
+        if (JSON.stringify(goneRows) !== JSON.stringify(rawGone ?? [])) await widget.storage.local.set(GONE_KEY, goneRows);
+        if (JSON.stringify(entries) !== JSON.stringify(rawEntries ?? [])) await widget.storage.local.set(KEY, entries);
+        return { result, entries, synced: writeSync(widget, entries, gone) };
+      };
+
+      // The three changes the person makes, as settle() takes them. An edit stamps `ed`, so that where two devices changed
+      // one entry the later edit wins; an entry already gone gives null.
+      const changeAdd = (entry) => (list) => [entry, ...list];
+      const changeEdit = (id, text) => (list) =>
+        list.some((x) => x.id === id) ? list.map((x) => (x.id === id ? { ...x, text, ed: Math.max(Date.now(), (x.ed || 0) + 1) } : x)) : null;
+      const changeRemove = (id) => (list) => list.filter((x) => x.id !== id);
+      /* sync:end */
+      const h = (tag, attrs = {}, ...kids) => {
+        const el = document.createElement(tag);
+        for (const [k, v] of Object.entries(attrs)) {
+          if (v === false || v == null) continue;
+          if (k === 'class') el.className = v;
+          else if (k === 'text') el.textContent = v;
+          else el.setAttribute(k, v === true ? '' : v);
+        }
+        el.append(...kids);
+        return el;
+      };
+      const $ = (selector) => widget.body.querySelector(selector);
+
+      const L = {
+        entries: [],
+        shown: PAGE,
+        ui: null, // { mode: 'edit' | 'delete', id, draft }
+        mdOpen: false,
+        today: '',
+        chain: Promise.resolve(),
+        unsynced: false, // the last write of the setting threw: the entries are kept here, not for the other devices
+
+        fmt() {
+          let tag = 'en';
+          try {
+            tag = String(widget.lang || 'en').replace('_', '-');
+            Intl.DateTimeFormat.supportedLocalesOf(tag);
+          } catch {
+            tag = 'en';
+          }
+          return {
+            time: new Intl.DateTimeFormat(tag, { hour: 'numeric', minute: '2-digit' }),
+            date: new Intl.DateTimeFormat(tag, { dateStyle: 'full' }),
+          };
+        },
+
+        // One operation at a time, made on what is kept now (another copy of the page may have written since, and the setting
+        // may have been changed by another device): settle() merges them first, then makes the change.
+        serial(run) {
+          const done = L.chain.then(run);
+          L.chain = done.catch(() => {});
+          return done;
+        },
+        commit(change) {
+          return L.serial(async () => {
+            const s = await settle(widget, change);
+            L.entries = s.entries;
+            L.setSynced(s.synced);
+            return s.result;
+          }).catch(() => 'error');
+        },
+        setSynced(ok) {
+          const was = L.unsynced;
+          L.unsynced = !ok;
+          if (was !== L.unsynced) L.clearProblem();
+        },
+
+        say(text) {
+          const status = $('[role="status"]');
+          status.textContent = '';
+          setTimeout(() => (status.textContent = text), 30);
+        },
+        problem(code) {
+          $('[role="alert"]').textContent =
+            code === 'full'
+              ? 'The log is full. Nothing was lost: export it, then delete the oldest entries.'
+              : code === 'save'
+                ? 'The file could not be made.'
+                : code === 'gone'
+                  ? 'That entry is gone.'
+                  : 'The entry could not be kept. Nothing was changed.';
+        },
+        // What the alert says when nothing else is wrong: the entries kept here but not sent to the other devices.
+        clearProblem() {
+          $('[role="alert"]').textContent = L.unsynced ? 'Kept on this device, but not saved for your other devices.' : '';
+        },
+
+        markdown() {
+          return toMarkdown(L.entries);
+        },
+
+        snapshot() {
+          const a = document.activeElement;
+          if (!a || !a.closest || !a.closest('.dl-days')) return null;
+          const li = a.closest('[data-id]');
+          return {
+            id: li && li.dataset.id,
+            act: a.dataset.act,
+            field: a.dataset.field,
+            start: a.selectionStart,
+            end: a.selectionEnd,
+          };
+        },
+        restore(s) {
+          if (!s || !s.id) return;
+          const li = $(`[data-id="${CSS.escape(s.id)}"]`);
+          const el = li && li.querySelector(s.field ? `[data-field="${s.field}"]` : `[data-act="${s.act}"]`);
+          if (!el) return;
+          el.focus();
+          if (s.field && s.start != null) el.setSelectionRange(s.start, s.end);
+        },
+        focusEntry(id, act) {
+          const li = id && $(`[data-id="${CSS.escape(id)}"]`);
+          const el = li && li.querySelector(`[data-act="${act}"]`);
+          if (el) el.focus();
+          return !!el;
+        },
+
+        // The ⋯ menu (WAI-ARIA menu button): drawn closed with each row, opened and closed in place, no redraw.
+        closeMenu(focus = false) {
+          const open = $('.dl-menubtn[aria-expanded="true"]');
+          if (!open) return;
+          open.setAttribute('aria-expanded', 'false');
+          open.nextElementSibling.hidden = true;
+          if (focus) open.focus();
+        },
+        openMenu(btn, which) {
+          L.closeMenu();
+          const menu = btn.nextElementSibling;
+          menu.classList.remove('dl-up');
+          menu.hidden = false;
+          btn.setAttribute('aria-expanded', 'true');
+          // Never grow the widget: open upward when there is no room below.
+          const r = menu.getBoundingClientRect();
+          if (r.bottom > document.documentElement.clientHeight && btn.getBoundingClientRect().top - r.height - 4 >= 0) menu.classList.add('dl-up');
+          const items = [...menu.querySelectorAll('[role="menuitem"]')];
+          (which === 'last' ? items[items.length - 1] : items[0]).focus();
+        },
+
+        row(e, dayLabel, fmt) {
+          const d = new Date(e.at);
+          const t = fmt.time.format(d);
+          const name = dayLabel === 'Today' ? t : `${t}, ${dayLabel}`;
+          const li = h('li', { class: 'dl-entry', 'data-id': e.id });
+          li.append(h('time', { class: 'dl-time', datetime: e.at, text: t }));
+          const ui = L.ui && L.ui.id === e.id ? L.ui : null;
+          if (ui && ui.mode === 'edit') {
+            const field = h('textarea', { id: `dl-e-${e.id}`, rows: 3, maxlength: 4000, 'data-field': 'edit' });
+            field.value = ui.draft;
+            li.append(
+              h(
+                'form',
+                { class: 'dl-edit' },
+                h('label', { for: field.id, class: 'dl-sr', text: `Entry of ${name}` }),
+                field,
+                h(
+                  'div',
+                  { class: 'dl-row' },
+                  h('button', { type: 'submit', class: 'dl-btn dl-primary', text: 'Save' }),
+                  h('button', { type: 'button', class: 'dl-btn', 'data-act': 'cancel', text: 'Cancel' }),
+                ),
+              ),
+            );
+            return li;
+          }
+          li.append(h('p', { class: 'dl-text', text: e.text }));
+          if (ui && ui.mode === 'delete') {
+            li.append(
+              h(
+                'div',
+                { class: 'dl-ask', role: 'group', 'aria-labelledby': `dl-q-${e.id}` },
+                h('p', { id: `dl-q-${e.id}`, text: 'Delete this entry?' }),
+                h(
+                  'div',
+                  { class: 'dl-row' },
+                  h('button', { type: 'button', class: 'dl-btn', 'data-act': 'cancel', text: 'Cancel' }),
+                  h('button', { type: 'button', class: 'dl-btn dl-danger', 'data-act': 'confirm-delete', text: 'Delete' }),
+                ),
+              ),
+            );
+            return li;
+          }
+          const menuId = `dl-m-${e.id}`;
+          li.append(
+            h('button', {
+              type: 'button',
+              class: 'dl-menubtn',
+              'data-act': 'menu',
+              'aria-haspopup': 'menu',
+              'aria-expanded': 'false',
+              'aria-controls': menuId,
+              'aria-label': `Actions for the entry at ${name}`,
+              text: '⋯',
+            }),
+            h(
+              'div',
+              { class: 'dl-menu', id: menuId, role: 'menu', 'aria-label': `Entry at ${name}`, hidden: true },
+              h('button', { type: 'button', role: 'menuitem', tabindex: '-1', 'data-act': 'edit', text: 'Edit' }),
+              h('button', { type: 'button', role: 'menuitem', tabindex: '-1', 'data-act': 'delete', text: 'Delete' }),
+            ),
+          );
+          return li;
+        },
+
+        draw() {
+          const snap = L.snapshot();
+          const fmt = L.fmt();
+          const now = new Date();
+          const today = dayKey(now);
+          const yesterday = dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+          L.today = today;
+          const frag = document.createDocumentFragment();
+          let list = null;
+          let key = '';
+          let label = '';
+          for (const e of L.entries.slice(0, L.shown)) {
+            const d = new Date(e.at);
+            if (dayKey(d) !== key) {
+              key = dayKey(d);
+              label = key === today ? 'Today' : key === yesterday ? 'Yesterday' : fmt.date.format(d);
+              const section = h(
+                'section',
+                { class: 'dl-day', 'aria-labelledby': `dl-d-${key}` },
+                h('h3', { class: 'dl-heading', id: `dl-d-${key}`, text: label }),
+              );
+              list = h('ul', { class: 'dl-list' });
+              section.append(list);
+              frag.append(section);
+            }
+            list.append(L.row(e, label, fmt));
+          }
+          $('.dl-days').replaceChildren(frag);
+          $('.dl-empty').hidden = L.entries.length > 0;
+          const more = $('.dl-more');
+          const hidden = L.entries.length - L.shown;
+          more.hidden = hidden <= 0;
+          if (hidden > 0) more.textContent = `Show older entries (${hidden} more)`;
+          if (!L.entries.length && L.mdOpen) L.closeMarkdown(false);
+          if (L.mdOpen) $('#dl-md-text').value = L.markdown();
+          widget.setActionStates({ export: { disabled: !L.entries.length }, show: { disabled: !L.entries.length } });
+          L.restore(snap);
+        },
+
+        async add() {
+          const box = $('.dl-new');
+          const text = box.value.trim();
+          if (!text) return box.focus();
+          const entry = { id: newId(), at: new Date().toISOString(), text };
+          const r = await L.commit(changeAdd(entry));
+          if (r !== true) return L.problem(r);
+          L.clearProblem();
+          box.value = '';
+          L.ui = null;
+          L.draw();
+          L.say('Entry added');
+          box.focus();
+        },
+        startEdit(id) {
+          const e = L.entries.find((x) => x.id === id);
+          if (!e) return;
+          L.ui = { mode: 'edit', id, draft: e.text };
+          L.clearProblem();
+          L.draw();
+          const field = $(`[data-id="${CSS.escape(id)}"] [data-field="edit"]`);
+          field.focus();
+          field.setSelectionRange(field.value.length, field.value.length);
+        },
+        startDelete(id) {
+          L.ui = { mode: 'delete', id };
+          L.clearProblem();
+          L.draw();
+          const cancel = $(`[data-id="${CSS.escape(id)}"] [data-act="cancel"]`);
+          if (cancel) cancel.focus();
+        },
+        stop() {
+          if (!L.ui) return;
+          const { id } = L.ui;
+          L.ui = null;
+          L.clearProblem();
+          L.draw();
+          L.focusEntry(id, 'menu');
+        },
+        async saveEdit(id, text) {
+          if (!text) {
+            $('[role="alert"]').textContent = 'An entry cannot be empty. Delete it instead.';
+            $('#dl-e-' + CSS.escape(id)).focus();
+            return;
+          }
+          const r = await L.commit(changeEdit(id, text));
+          if (r !== true) {
+            L.ui = null;
+            L.draw();
+            return L.problem(r === false ? 'gone' : r);
+          }
+          L.clearProblem();
+          L.ui = null;
+          L.draw();
+          L.say('Entry saved');
+          L.focusEntry(id, 'menu');
+        },
+        async remove(id) {
+          const at = L.entries.findIndex((x) => x.id === id);
+          const near = [L.entries[at + 1], L.entries[at - 1]].filter(Boolean).map((x) => x.id);
+          const r = await L.commit(changeRemove(id));
+          L.ui = null;
+          if (r !== true) {
+            L.draw();
+            return L.problem(r);
+          }
+          L.clearProblem();
+          L.draw();
+          L.say('Entry deleted');
+          if (!near.some((n) => L.focusEntry(n, 'menu'))) $('.dl-new').focus();
+        },
+
+        openMarkdown() {
+          L.closeImport(false);
+          L.mdOpen = true;
+          $('.dl-md').hidden = false;
+          const box = $('#dl-md-text');
+          box.value = L.markdown();
+          box.focus();
+          box.select();
+        },
+        closeMarkdown(focus = true) {
+          L.mdOpen = false;
+          $('.dl-md').hidden = true;
+          if (focus) $('.dl-new').focus();
+        },
+        async copyMarkdown() {
+          const box = $('#dl-md-text');
+          try {
+            await navigator.clipboard.writeText(box.value);
+            L.say('Copied');
+          } catch {
+            // A frame may not write the clipboard: leave it selected, the person copies it with the keyboard.
+            box.focus();
+            box.select();
+            L.say('Selected: press Control+C, or Command+C, to copy');
+          }
+        },
+
+        // Import: the menu's choice is no activation in the widget, so the action opens a panel with its own controls.
+        // A file is read as soon as it is chosen; pasted text goes in with the Import button.
+        openImport() {
+          L.closeMarkdown(false);
+          $('.dl-imp').hidden = false;
+          $('.dl-imp-result').textContent = '';
+          $('#dl-imp-file').focus();
+        },
+        closeImport(focus = true) {
+          $('.dl-imp').hidden = true;
+          $('#dl-imp-text').value = '';
+          $('#dl-imp-file').value = '';
+          $('.dl-imp-result').textContent = '';
+          if (focus) $('.dl-new').focus();
+        },
+        async importText(src) {
+          const result = $('.dl-imp-result');
+          if (!src.trim()) {
+            result.textContent = 'Nothing to import: choose a file or paste the Markdown first.';
+            return false;
+          }
+          if (src.length > 2 * MAX_CHARS) {
+            result.textContent = 'That is too big for the log. Nothing was imported.';
+            return false;
+          }
+          const { found, bad } = parseMarkdown(src);
+          let tally = { added: 0, skipped: 0 };
+          const r = await L.commit((list) => {
+            tally = mergeImport(list, found);
+            return tally.added ? tally.next : null;
+          });
+          if (r === 'full' || r === 'error') {
+            L.problem(r);
+            result.textContent = 'Nothing was imported.';
+            return false;
+          }
+          L.clearProblem();
+          const count = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+          const parts = [`${count(tally.added, 'entry', 'entries')} added`];
+          if (tally.skipped) parts.push(`${tally.skipped} already there, skipped`);
+          if (bad) parts.push(`${count(bad, 'line', 'lines')} not understood, skipped`);
+          result.textContent = (!found.length && bad ? 'No entries found. ' : '') + parts.join('; ') + '.';
+          L.say(result.textContent);
+          L.draw(); // the merge with the other devices' entries may have changed the list even when nothing was added
+          return true;
+        },
+        async importFile(file) {
+          const result = $('.dl-imp-result');
+          if (!file) return;
+          if (file.size > 6 * MAX_CHARS) {
+            result.textContent = 'That file is too big for the log. Nothing was imported.';
+            return;
+          }
+          let src;
+          try {
+            src = await file.text();
+          } catch {
+            result.textContent = 'That file could not be read. Nothing was imported.';
+            return;
+          }
+          await L.importText(src);
+        },
+
+        // What this device keeps merged with what the setting holds (settle), drawn. At load, on a refresh (the host's, when
+        // another device's change of the setting arrives, or the person's) and when another copy of the page wrote.
+        reload() {
+          return L.serial(async () => {
+            const s = await settle(widget);
+            L.entries = s.entries;
+            L.setSynced(s.synced);
+            if (L.ui && !L.entries.some((x) => x.id === L.ui.id)) L.ui = null;
+            L.draw();
+          });
+        },
+      };
+
+      widget.addEventListener('load', (event) => {
+        const days = $('.dl-days');
+        $('.dl-add').addEventListener('submit', (e) => (e.preventDefault(), L.add()));
+        $('.dl-new').addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) (e.preventDefault(), L.add());
+        });
+        days.addEventListener('click', (e) => {
+          const b = e.target.closest('button[data-act]');
+          const li = b && b.closest('[data-id]');
+          if (!li) return;
+          const act = b.dataset.act;
+          if (act === 'menu') {
+            if (b.getAttribute('aria-expanded') === 'true') L.closeMenu(true);
+            else L.openMenu(b, 'first');
+          } else if (act === 'edit') L.startEdit(li.dataset.id);
+          else if (act === 'delete') L.startDelete(li.dataset.id);
+          else if (act === 'cancel') L.stop();
+          else if (act === 'confirm-delete') L.remove(li.dataset.id);
+        });
+        days.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const li = e.target.closest('[data-id]');
+          L.saveEdit(li.dataset.id, e.target.querySelector('textarea').value.trim());
+        });
+        days.addEventListener('input', (e) => {
+          if (e.target.matches('[data-field="edit"]') && L.ui) L.ui.draft = e.target.value;
+        });
+        document.addEventListener('click', (e) => {
+          if (!e.target.closest('.dl-menu, .dl-menubtn')) L.closeMenu();
+        });
+        days.addEventListener('focusout', (e) => {
+          const menu = e.target.closest('.dl-menu');
+          if (menu && !menu.contains(e.relatedTarget) && e.relatedTarget !== menu.previousElementSibling) L.closeMenu();
+        });
+        days.addEventListener('keydown', (e) => {
+          const inMenu = e.target.closest('.dl-menu');
+          if (e.target.matches('.dl-menubtn') && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
+            e.preventDefault();
+            return L.openMenu(e.target, e.key === 'ArrowUp' ? 'last' : 'first');
+          }
+          if (inMenu) {
+            const items = [...inMenu.querySelectorAll('[role="menuitem"]')];
+            const i = items.indexOf(e.target);
+            const go = { ArrowDown: (i + 1) % items.length, ArrowUp: (i - 1 + items.length) % items.length, Home: 0, End: items.length - 1 }[e.key];
+            if (go !== undefined) return (e.preventDefault(), items[go].focus());
+            if (e.key === 'Escape') return (e.preventDefault(), e.stopPropagation(), L.closeMenu(true));
+            if (e.key === 'Tab') return L.closeMenu();
+          }
+          if (e.key === 'Escape' && L.ui) (e.preventDefault(), L.stop());
+          else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.matches('[data-field="edit"]'))
+            (e.preventDefault(), e.target.form.requestSubmit());
+        });
+        $('.dl-more').addEventListener('click', () => {
+          const before = L.shown;
+          L.shown += PAGE;
+          L.draw();
+          L.say(`${Math.min(PAGE, L.entries.length - before)} older entries shown`);
+          const first = L.entries[before];
+          if (first) L.focusEntry(first.id, 'menu');
+        });
+        $('.dl-md-close').addEventListener('click', () => L.closeMarkdown());
+        $('#dl-imp-file').addEventListener('change', async (e) => {
+          const input = e.target;
+          await L.importFile(input.files && input.files[0]);
+          input.value = '';
+        });
+        $('.dl-imp-go').addEventListener('click', async () => {
+          if (await L.importText($('#dl-imp-text').value)) $('#dl-imp-text').value = '';
+        });
+        $('.dl-imp-close').addEventListener('click', () => L.closeImport());
+        $('.dl-imp').addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') (e.preventDefault(), L.closeImport());
+        });
+        $('.dl-md-copy').addEventListener('click', () => L.copyMarkdown());
+        $('.dl-md').addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') (e.preventDefault(), L.closeMarkdown());
+        });
+        // The page seen again on another day: its headings move on (Today, Yesterday). No timer.
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible' && L.today !== dayKey(new Date())) L.draw();
+        });
+        for (const el of widget.body.querySelectorAll('[data-sync-line]')) el.textContent = SYNC_LINE;
+        event.waitUntil(L.reload());
+      });
+      // Another copy of this file wrote the entries (the page's storage is shared by its copies).
+      widget.addEventListener('storagechange', (e) => {
+        if (e.detail && e.detail.key === KEY) L.reload().catch(() => {});
+      });
+      widget.addEventListener('refresh', (event) => event.waitUntil(L.reload()));
+      widget.addEventListener('action', (event) => {
+        if (event.detail.id === 'show') return L.openMarkdown();
+        if (event.detail.id === 'import') return L.openImport();
+        if (event.detail.id !== 'export') return;
+        widget
+          .saveFile({ name: `day-log-${dayKey(new Date())}.md`, type: 'text/markdown', data: L.markdown() }, { action: event })
+          .catch(() => L.problem('save'));
+      });
+    </script>
+  </body>
+</html>

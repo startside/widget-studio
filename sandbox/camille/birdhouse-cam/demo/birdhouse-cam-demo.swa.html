@@ -1,0 +1,1824 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>Birdhouse Cam (demo)</title>
+    <meta name="description" content="A camera in the roof of a nest box. One day, birds move in, build, lay, hatch and fly away, a season told in 24 hours." />
+    <meta name="apiVersion" content="1.0" />
+    <meta name="category" content="Fun" />
+    <meta name="version" content="1.2" />
+    <meta name="author" content="Mika" />
+    <!-- The camera is the widget, edge to edge (1.2): the host puts no padding round its body (SWA 7.3.2). -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1L1.5 6.5h13z' fill='%238a4b2a'/%3E%3Crect x='3' y='6.5' width='10' height='8.5' fill='%23c98d55'/%3E%3Ccircle cx='8' cy='9.5' r='2' fill='%23302016'/%3E%3Ccircle cx='12.6' cy='2.6' r='1.4' fill='%23e5332a'/%3E%3C/svg%3E"
+    />
+    <style>
+      .bh {
+        color: var(--text, light-dark(#222, #e8e8e8));
+        font:
+          14px/1.4 system-ui,
+          sans-serif;
+      }
+      .bh .bh-view {
+        position: relative;
+        container-type: inline-size;
+        aspect-ratio: 4 / 3;
+        overflow: hidden;
+        background: #17110c;
+      }
+      .bh canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      /* Night: the camera's infrared lamp, a warm grey monochrome. */
+      .bh canvas.ir {
+        filter: grayscale(1) sepia(0.2) contrast(1.04) brightness(1.04);
+      }
+      /* A quiet overlay: small, thin, half out of the way. */
+      .bh .bh-osd {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        color: rgb(255 255 255 / 0.86);
+        font:
+          400 clamp(8px, 2.7cqi, 11px) / 1 ui-monospace,
+          'SF Mono',
+          Menlo,
+          Consolas,
+          monospace;
+        letter-spacing: 0.08em;
+        text-shadow: 0 0 3px rgb(0 0 0 / 0.55);
+      }
+      .bh .bh-osd > span {
+        position: absolute;
+      }
+      .bh .bh-osd .cam {
+        left: 3.2cqi;
+        top: 2.8cqi;
+      }
+      .bh .bh-osd .rec {
+        right: 3.2cqi;
+        top: 2.8cqi;
+      }
+      .bh .bh-osd .dot {
+        color: #ff5a4e;
+        transition: opacity 0.4s;
+      }
+      .bh .bh-osd .dot.off {
+        opacity: 0.25;
+      }
+      .bh .bh-osd .date {
+        left: 3.2cqi;
+        bottom: 2.8cqi;
+        opacity: 0.8;
+      }
+      .bh .bh-osd .infrared {
+        right: 3.2cqi;
+        bottom: 2.8cqi;
+        opacity: 0.8;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .bh .bh-osd .dot {
+          transition: none;
+        }
+      }
+      /* The caption keeps a small padding of its own (the picture has none), clear of a phone's rounded corners. */
+      .bh .bh-cap {
+        margin: 0;
+        padding: 8px max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left));
+        /* Room for two lines, the most any caption takes from 300 px up (tools/checks/birdhouse-caption-lines.js): the
+           widget's height stays put as the story goes on. */
+        min-height: 2.8em;
+      }
+      .bh .bh-meta {
+        margin: 0;
+        padding: 2px max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+        font-size: 12px;
+        color: var(--muted, light-dark(#5f6670, #a8b0ba));
+      }
+      .bh .bh-sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      .bh [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <!-- Surprise me: the species comes from the season's seed. A species chosen here goes into the season too, so a
+           friend who receives the widget sees the same birds. -->
+      <label
+        >Bird
+        <select name="bird">
+          <option value="surprise" selected>Surprise me</option>
+          <option value="great-tit">Great tit</option>
+          <option value="blue-tit">Blue tit</option>
+          <option value="coal-tit">Coal tit</option>
+          <option value="redstart">Redstart</option>
+          <option value="house-sparrow">House sparrow</option>
+          <option value="pied-flycatcher">Pied flycatcher</option>
+        </select></label
+      >
+      <!-- The season, sent with the widget (data-send): {"v":1,"seed":123456789,"start":1795000000000,"sp":"blue-tit"}.
+           seed: a 32-bit integer, everything else is drawn from it (species unless sp, clutch, timeline, each visit);
+           start: when the season began (ms since 1970), the box empty for the first 1 to 6 hours; sp: a species chosen
+           in the settings, else absent. The next seasons follow by themselves, every 24 hours from start, each from a
+           seed derived from this one: nothing is written as time passes. -->
+      <input type="hidden" name="season" value='{"v":1,"seed":12345,"start":1795110763000,"sp":"great-tit"}' data-send />
+    </form>
+    <menu id="actions" hidden>
+      <button type="button" name="reset" data-icon="reset" data-confirm="Start a new season? The box is cleaned and these birds are gone.">New season</button>
+    </menu>
+    <div class="bh">
+      <div class="bh-view">
+        <canvas role="img" aria-labelledby="bh-cap"></canvas>
+        <div class="bh-osd" aria-hidden="true">
+          <span class="cam">CAM 1 · <span class="clock">--:--:--</span></span>
+          <span class="rec"><span class="dot">●</span> REC</span>
+          <span class="date"></span>
+          <span class="infrared" hidden>IR</span>
+        </div>
+      </div>
+      <p class="bh-cap" id="bh-cap">The camera is starting.</p>
+      <!-- Which bird, only once one has come: before, nobody knows. -->
+      <p class="bh-meta">
+        <span class="bh-name">Nest box, camera in the roof</span><span class="bh-sp" hidden> · <i class="bh-latin"></i></span>
+      </p>
+      <!-- Announced only when the sentence changes after the first draw (a phase, an egg, a chick). -->
+      <p class="bh-sr" role="status"></p>
+    </div>
+    <script>
+      const B = {
+        HOUR: 3600e3,
+        SEASON: 86400e3,
+        // One "day" of the birds' life, compressed: about 45 days of a real season fit in 15 to 17 hours.
+        DAY: 20 * 60e3,
+        // The box, in the camera's plane: x from -1 to 1, y from -0.75 to 0.75; the floor in the middle, the walls
+        // around it rising toward the camera, the entrance hole in the top wall.
+        FLOOR: { x: 0.6, y: 0.44 },
+        // The hole about a third of its wall's width (a 32 mm hole in a 12 cm box), foreshortened as the camera sees it.
+        HOLE: { x: 0, y: -0.6, rx: 0.21, ry: 0.11 },
+        NEST: { x: 0, y: 0.06 },
+        // Each bird's few telling colours, seen from above (cap, cheeks, back, wings, tail) and from the front at the
+        // hole (breast, bib: a great tit's black stripe, a redstart's black face).
+        SPECIES: {
+          'great-tit': {
+            name: 'great tit',
+            plural: 'great tits',
+            latin: 'Parus major',
+            clutch: [6, 9],
+            egg: ['#fbf5ec', '#a3502c'],
+            m: {
+              cap: '#1a1a1c',
+              cheek: '#f4f2ea',
+              nape: '#e9e4c4',
+              back: '#83903f',
+              wing: '#62717f',
+              bar: '#eef0ee',
+              tail: '#4f5b66',
+              beak: '#26241f',
+              breast: '#ecce48',
+              bib: '#1a1a1c',
+              stripe: 'long',
+              tit: true,
+            },
+            f: {
+              cap: '#26262a',
+              cheek: '#efede4',
+              nape: '#e2dcbc',
+              back: '#7e8846',
+              wing: '#68747f',
+              bar: '#e8eae8',
+              tail: '#56616a',
+              beak: '#26241f',
+              breast: '#e6cb52',
+              bib: '#26262a',
+              stripe: 'short',
+              tit: true,
+            },
+          },
+          'blue-tit': {
+            name: 'blue tit',
+            plural: 'blue tits',
+            latin: 'Cyanistes caeruleus',
+            clutch: [7, 9],
+            egg: ['#fbf6ee', '#b0542e'],
+            m: {
+              cap: '#3a86c8',
+              cheek: '#f6f5ef',
+              line: '#1f2c4a',
+              back: '#8e9d45',
+              wing: '#4a87c4',
+              bar: '#f2f2ee',
+              tail: '#3f72ad',
+              beak: '#2a2a2a',
+              breast: '#efd650',
+              bib: '#22304e',
+              tit: true,
+            },
+            f: {
+              cap: '#4a8bc0',
+              cheek: '#f2f1ea',
+              line: '#28355a',
+              back: '#8b974b',
+              wing: '#5589bb',
+              bar: '#ececE8',
+              tail: '#4a76a8',
+              beak: '#2a2a2a',
+              breast: '#e9d25a',
+              bib: '#28355a',
+              tit: true,
+            },
+          },
+          'coal-tit': {
+            name: 'coal tit',
+            plural: 'coal tits',
+            latin: 'Periparus ater',
+            clutch: [6, 9],
+            egg: ['#fbf6ef', '#a5542f'],
+            m: {
+              cap: '#19191b',
+              cheek: '#f0efe9',
+              nape: '#f3f3ef',
+              back: '#6e7684',
+              wing: '#56616d',
+              bar: '#f0f0ee',
+              tail: '#4f5864',
+              beak: '#1e1e1e',
+              breast: '#e0d2b6',
+              bib: '#19191b',
+              tit: true,
+              bars: 2,
+            },
+            f: {
+              cap: '#212124',
+              cheek: '#ecebe4',
+              nape: '#efefea',
+              back: '#727a85',
+              wing: '#5c6670',
+              bar: '#eaeae7',
+              tail: '#545d67',
+              beak: '#1e1e1e',
+              breast: '#ddd0b8',
+              bib: '#212124',
+              tit: true,
+              bars: 2,
+            },
+          },
+          // The male: grey above, black face and throat under a white forehead, an orange breast; both, an orange tail
+          // with darker middle feathers, quivered now and then.
+          redstart: {
+            name: 'redstart',
+            plural: 'redstarts',
+            latin: 'Phoenicurus phoenicurus',
+            clutch: [5, 7],
+            egg: ['#a9d4ea', null],
+            m: {
+              cap: '#6c7580',
+              cheek: '#18181a',
+              brow: '#f2f2ef',
+              back: '#6d7580',
+              wing: '#5c544c',
+              tail: '#d4592c',
+              tailCenter: '#4a3a30',
+              beak: '#18181a',
+              breast: '#d9642c',
+              bib: '#18181a',
+            },
+            f: {
+              cap: '#8d7d6b',
+              back: '#8b7b68',
+              wing: '#706251',
+              tail: '#cc5d2f',
+              tailCenter: '#6a5544',
+              beak: '#2c261f',
+              breast: '#d6b893',
+              throat: '#e4d4bc',
+            },
+          },
+          'house-sparrow': {
+            name: 'house sparrow',
+            plural: 'house sparrows',
+            latin: 'Passer domesticus',
+            clutch: [4, 5],
+            egg: ['#ebe7dc', '#6c6458'],
+            // The male: a grey crown between chestnut bands from the eyes to the nape, pale cheeks, a big black bib, a
+            // stout bill; the female plain brown with a buff stripe behind the eye. Both streaked on the back.
+            m: {
+              cap: '#80838b',
+              cheek: '#d3ccc0',
+              eyeband: '#7d4c2a',
+              back: '#8c623a',
+              wing: '#6e4c2d',
+              bar: '#f0eadd',
+              tail: '#5f4832',
+              beak: '#2b2b2b',
+              streak: '#2c1f15',
+              breast: '#c9c3b8',
+              bib: '#221d18',
+              bigBib: true,
+              stout: true,
+            },
+            f: {
+              cap: '#8e7c64',
+              cheek: '#c1b39d',
+              supercilium: '#dccaa6',
+              back: '#917659',
+              wing: '#765d44',
+              bar: '#e9e1d0',
+              tail: '#66533f',
+              beak: '#8c7c62',
+              streak: '#3f3022',
+              breast: '#d1c6b2',
+              stout: true,
+            },
+          },
+          'pied-flycatcher': {
+            name: 'pied flycatcher',
+            plural: 'pied flycatchers',
+            latin: 'Ficedula hypoleuca',
+            clutch: [5, 8],
+            egg: ['#b7d7ea', null],
+            // The male black above with a white forehead spot and a big white wing patch, white below from the throat; the
+            // female brown above, the same patch, off-white below.
+            m: {
+              cap: '#18181a',
+              brow: '#f6f6f3',
+              throat: '#f6f6f3',
+              back: '#1b1b1d',
+              wing: '#1e1e20',
+              patch: '#f6f6f3',
+              tail: '#202022',
+              beak: '#141414',
+              breast: '#f4f3ef',
+            },
+            f: {
+              cap: '#716556',
+              throat: '#efece4',
+              back: '#716556',
+              wing: '#504740',
+              patch: '#e9e7df',
+              tail: '#4c423a',
+              beak: '#2b2723',
+              breast: '#efece4',
+            },
+          },
+        },
+        ORDER: ['great-tit', 'blue-tit', 'coal-tit', 'redstart', 'house-sparrow', 'pied-flycatcher'],
+        PHASES: [
+          ['first', 1],
+          ['visits', 2],
+          ['moss', 4],
+          ['lining', 2],
+          ['laying', 0], // a day per egg
+          ['sitting', 13],
+          ['hatching', 1],
+          ['chicks', 16],
+          ['restless', 2],
+          ['fledging', 1],
+        ],
+        HAIR: ['#efe6d2', '#e2d2b2', '#f7f3ea', '#cbb99b', '#d8d1c6'],
+
+        season: null,
+        cache: null,
+        timer: 0,
+        inView: true,
+        reduced: false,
+        said: null,
+        wired: false,
+
+        $: (s) => widget.body.querySelector(s),
+        clamp: (v, a, b) => Math.min(b, Math.max(a, v)),
+        lerp: (a, b, e) => a + (b - a) * e,
+        ease: (e) => e * e * (3 - 2 * e),
+
+        // Deterministic randomness: a hash of integers to [0, 1), and a generator from a seed (mulberry32).
+        mix(a) {
+          let t = (a + 0x6d2b79f5) | 0;
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        },
+        h(...xs) {
+          let a = 0x9e3779b9;
+          for (const x of xs) a = Math.imul(a ^ (x | 0), 0x85ebca6b) ^ (a >>> 13);
+          return B.mix(a);
+        },
+        rng(seed) {
+          let s = seed >>> 0;
+          return () => {
+            s = (s + 0x6d2b79f5) >>> 0;
+            return B.mix(s - 0x6d2b79f5);
+          };
+        },
+
+        // The season, read defensively: it may come from an older version, from a friend, or be edited by hand.
+        read() {
+          let s = null;
+          try {
+            s = JSON.parse(widget.settings.get('season') || 'null');
+          } catch {
+            s = null;
+          }
+          const ok = s && typeof s === 'object' && Number.isFinite(s.seed) && Number.isFinite(s.start) && s.start > 1e12 && s.start < 1e13;
+          if (!ok) return B.newSeason();
+          return { seed: s.seed >>> 0, start: s.start, sp: B.SPECIES[s.sp] ? s.sp : null };
+        },
+        save(s) {
+          widget.settings.set('season', JSON.stringify({ v: 1, seed: s.seed, start: s.start, ...(s.sp ? { sp: s.sp } : {}) }));
+        },
+        newSeason() {
+          const pick = widget.settings.get('bird');
+          const s = { seed: crypto.getRandomValues(new Uint32Array(1))[0], start: Date.now(), sp: B.SPECIES[pick] ? pick : null };
+          B.save(s);
+          return s;
+        },
+
+        // A season's story, all from its seed: the species, the clutch, when each phase begins, each egg, hatching
+        // and fledging, the nest's shape and every fibre. Season i begins i × 24 hours after the first, from a derived
+        // seed.
+        story(i) {
+          const key = `${B.season.seed}/${B.season.start}/${B.season.sp}/${i}`;
+          if (B.cache && B.cache.key === key) return B.cache;
+          const seed = i === 0 ? B.season.seed : Math.floor(B.h(B.season.seed, i, 7) * 4294967296);
+          const r = B.rng(seed);
+          const drawn = B.ORDER[Math.floor(r() * B.ORDER.length)]; // always drawn, so the rest stays the same
+          const kind = B.season.sp || drawn;
+          const sp = B.SPECIES[kind];
+          const clutch = sp.clutch[0] + Math.floor(r() * (sp.clutch[1] - sp.clutch[0] + 1));
+          const E = B.HOUR + r() * 5 * B.HOUR;
+          const D = B.DAY;
+          const ph = [];
+          let t = E;
+          for (const [id, days] of B.PHASES) {
+            const d = (id === 'laying' ? clutch : days) * D;
+            ph.push({ id, a: t, b: t + d });
+            t += d;
+          }
+          const at = (id) => ph.find((p) => p.id === id);
+          const lay = Array.from({ length: clutch }, (_, k) => at('laying').a + (k + 0.3) * D);
+          const spread = (p) => Array.from({ length: clutch }, () => p.a + (0.05 + r() * 0.9) * (p.b - p.a)).sort((x, y) => x - y);
+          const hatch = spread(at('hatching'));
+          const fledge = spread(at('fledging'));
+          // The nest: an uneven mat of moss (its outline's three waves), fine strands of lighter and darker moss, the
+          // fibres of the lining, the marks of a used nest.
+          const shape = [r() * 6.3, r() * 6.3, r() * 6.3];
+          // Fine strands of moss, lying round the cup.
+          const strands = Array.from({ length: 150 }, () => {
+            const a = r() * Math.PI * 2;
+            const d = Math.sqrt(r());
+            return {
+              a,
+              d,
+              rot: a + Math.PI / 2 + (r() - 0.5) * 1.2,
+              len: 0.025 + r() * 0.04,
+              bend: (r() - 0.5) * 0.02,
+              c: r() < 0.55 ? 'rgba(178,188,128,0.5)' : 'rgba(62,72,38,0.45)',
+            };
+          });
+          const lining = Array.from({ length: 110 }, () => {
+            const a = r() * Math.PI * 2;
+            const d = Math.sqrt(r()) * 0.19;
+            return {
+              x: B.NEST.x + Math.cos(a) * d,
+              y: B.NEST.y + Math.sin(a) * d * 0.9,
+              len: 0.04 + r() * 0.08,
+              rot: a + Math.PI / 2 + (r() - 0.5) * 0.9,
+              bend: (r() - 0.5) * 0.05,
+              feather: r() < 0.16,
+              c: B.HAIR[Math.floor(r() * B.HAIR.length)],
+            };
+          });
+          const used = Array.from({ length: 16 }, () => ({
+            x: B.NEST.x + (r() - 0.5) * 0.46,
+            y: B.NEST.y + (r() - 0.5) * 0.36,
+            s: 0.007 + r() * 0.012,
+          }));
+          const eggSpots = Array.from({ length: clutch }, () =>
+            Array.from({ length: 9 }, () => ({ a: r() * Math.PI * 2, d: Math.sqrt(r()), s: 0.003 + r() * 0.005 })),
+          );
+          const turn = r() * Math.PI * 2;
+          B.cache = { key, i, seed, kind, sp, clutch, E, D, ph, at, lay, hatch, fledge, shape, strands, lining, used, eggSpots, turn };
+          return B.cache;
+        },
+
+        // Dusk to dawn by the local clock, for a European garden near 50° N: the day's length by the date, solar noon
+        // at about 12:15 standard time (an hour later under summer time). Civil twilight counted as day.
+        night(now) {
+          const d = new Date(now);
+          const y = d.getFullYear();
+          const doy = (d - new Date(y, 0, 1)) / 86400e3;
+          const len = 12 + 4.2 * Math.sin((2 * Math.PI * (doy - 80)) / 365.25);
+          const dst = Math.max(0, (new Date(y, 0, 1).getTimezoneOffset() - d.getTimezoneOffset()) / 60);
+          const noon = 12.25 + dst;
+          const hour = d.getHours() + d.getMinutes() / 60;
+          return hour < noon - len / 2 - 0.5 || hour > noon + len / 2 + 0.5;
+        },
+
+        // A visit in slots of L seconds: slot k holds one, with probability p, of a length between lo and hi seconds.
+        visit(S, ts, tag, L, p, lo, hi) {
+          const k = Math.floor(ts / L);
+          if (B.h(S.seed, tag, k) >= p(k * L)) return null;
+          const d = lo + B.h(S.seed, tag + 1, k) * (hi - lo);
+          const a = k * L + B.h(S.seed, tag + 2, k) * (L - d);
+          return ts >= a && ts < a + d ? { a, b: a + d, k } : null;
+        },
+        // How a bird at rest moves: its head turns now and then; now and then a little hop.
+        idle(S, ts, tag) {
+          const step = Math.floor(ts / 1.3);
+          const head = (B.h(S.seed, tag, step) - 0.5) * 1.5;
+          const hopStep = Math.floor(ts / 1.7);
+          const hop = B.h(S.seed, tag + 1, hopStep) < 0.22 && ts / 1.7 - hopStep < 0.2;
+          return { head, hop };
+        },
+        // A bird looking in at the hole, seen from the front; its head tilts.
+        peek(S, ts, who, extra) {
+          return { peek: true, x: B.HOLE.x, y: B.HOLE.y, ang: 0, s: 1, who, tilt: (B.h(S.seed, 97, Math.floor(ts / 0.9)) - 0.5) * 0.6, ...extra };
+        },
+        // Where a visiting bird is: down from the hole with a few wingbeats, at P, back up; a short visit only looks in.
+        pose(S, v, ts, P, rest, who, extra) {
+          const H = { x: B.HOLE.x, y: B.HOLE.y + 0.05 };
+          const IN = 1.6;
+          if (v.b - v.a < 2 * IN + 1) return B.peek(S, ts, who, extra);
+          const u = ts - v.a;
+          const w = v.b - ts;
+          const face = (a, b) => Math.atan2(b.x - a.x, -(b.y - a.y));
+          if (u < IN) {
+            const e = B.ease(u / IN);
+            return { x: B.lerp(H.x, P.x, e), y: B.lerp(H.y, P.y, e), ang: face(H, P), s: 0.82 + 0.18 * e, flap: 1 - u / IN, who, ...extra };
+          }
+          if (w < IN) {
+            const e = B.ease(1 - w / IN);
+            return { x: B.lerp(P.x, H.x, e), y: B.lerp(P.y, H.y, e), ang: face(P, H), s: 1 - 0.18 * e, flap: 1 - w / IN, who, ...extra };
+          }
+          const { head, hop } = B.idle(S, ts, 91);
+          return { x: P.x, y: P.y - (hop ? 0.02 : 0), ang: rest, head, s: hop ? 1.05 : 1, who, ...extra };
+        },
+        // A bird at the nest's rim, on the hole's side, facing the cup.
+        rim(S, k) {
+          const a = -Math.PI / 2 + (B.h(S.seed, 51, k) - 0.5) * 1.6;
+          const P = { x: B.NEST.x + Math.cos(a) * 0.36, y: B.NEST.y + Math.sin(a) * 0.32 };
+          return { P, rest: Math.atan2(B.NEST.x - P.x, -(B.NEST.y - P.y)) };
+        },
+        // The sitting bird: on the cup, fluffed, head turning slowly; leaving and coming back through the hole.
+        sitter(S, ts, away) {
+          const N = B.NEST;
+          const rest = S.turn + (B.h(S.seed, 61, Math.floor(ts / 600)) - 0.5) * 1.2;
+          const head = (B.h(S.seed, 62, Math.floor(ts / 4)) - 0.5) * 1.1;
+          const sit = { x: N.x, y: N.y, ang: rest, head, s: 1.05, fluff: 1.22, who: 'f' };
+          if (!away) return sit;
+          const v = { a: away.a, b: away.b };
+          const IN = 1.6;
+          const H = { x: B.HOLE.x, y: B.HOLE.y + 0.05 };
+          const face = (a, b) => Math.atan2(b.x - a.x, -(b.y - a.y));
+          if (ts - v.a < IN) {
+            const e = B.ease((ts - v.a) / IN);
+            return { x: B.lerp(N.x, H.x, e), y: B.lerp(N.y, H.y, e), ang: face(N, H), s: 1 - 0.18 * e, flap: (ts - v.a) / IN, who: 'f' };
+          }
+          if (v.b - ts < IN) {
+            const e = B.ease(1 - (v.b - ts) / IN);
+            return { x: B.lerp(H.x, N.x, e), y: B.lerp(H.y, N.y, e), ang: face(H, N), s: 0.82 + 0.18 * e, flap: (v.b - ts) / IN, who: 'f' };
+          }
+          return null;
+        },
+        // How high the chicks reach during a feeding visit: up as the parent comes, down as it goes.
+        rise(v, ts) {
+          return B.clamp(Math.min((ts - v.a) / 0.9, (v.b - ts) / 0.7), 0, 1);
+        },
+
+        // Everything about one moment: the phase, the nest, the eggs and chicks, the birds and where they are, the
+        // sentence. Pure: the same season and the same time give the same picture.
+        at(now) {
+          const el = now - B.season.start;
+          const i = Math.max(0, Math.floor(el / B.SEASON));
+          const S = B.story(i);
+          const t = el - i * B.SEASON;
+          const ts = t / 1000;
+          const night = B.night(now);
+          const p = t < S.E ? null : S.ph.find((q) => t < q.b);
+          const phase = t < S.E ? 'empty' : p ? p.id : 'after';
+          const prog = p ? (t - p.a) / (p.b - p.a) : 0;
+          const past = (id) => t >= S.at(id).b;
+          const moss = phase === 'moss' ? prog : past('moss') ? 1 : 0;
+          const lining = phase === 'lining' ? prog : past('lining') ? 1 : 0;
+          const laid = S.lay.filter((x) => t >= x).length;
+          const hatched = S.hatch.filter((x) => t >= x).length;
+          const flown = S.fledge.filter((x) => t >= x).length;
+          const eggs = [];
+          for (let k = hatched; k < laid; k++) eggs.push(k);
+          const chicks = [];
+          for (let k = flown; k < hatched; k++) chicks.push(k);
+          const cA = S.at('hatching').a;
+          const cB = S.at('fledging').a;
+          const g = B.clamp((t - cA) / (cB - cA), 0, 1);
+          const usedLevel = phase === 'after' ? 1 : phase === 'fledging' ? 0.85 : phase === 'restless' ? 0.7 : phase === 'chicks' ? 0.6 * prog : 0;
+          // beg: how high the chicks reach, 0 to 1.
+          const st = { S, t, ts, i, night, phase, prog, moss, lining, eggs, chicks, g, used: usedLevel, birds: [], beg: 0 };
+          st.chickAt = null;
+          st.leaving = null;
+          // Hatchlings stir now and then: one of them, for a second, about every half minute.
+          st.stir = null;
+          if (chicks.length && g < 0.72) {
+            const w = Math.floor(ts / 6);
+            const u = (ts - w * 6) / 1.2;
+            if (B.h(S.seed, 131, w) < 0.22 && u < 1) st.stir = { k: chicks[Math.floor(B.h(S.seed, 132, w) * chicks.length)], u };
+          }
+          // The eggshells of the ones hatched, left on the rim until an hour into the chicks' days.
+          st.shells = t < S.at('chicks').a + B.HOUR ? Array.from({ length: Math.min(4, hatched) }, (_, k) => k) : [];
+          const day = !night;
+          if (phase === 'first') {
+            // The very first visit: twenty seconds after the phase begins, a look in, then a short visit; then rare ones.
+            const first = ts - S.E / 1000;
+            if (first >= 20 && first < 32) st.birds.push(B.peek(S, ts, 'f'));
+            else if (first >= 32 && first < 52) {
+              const r = B.rim(S, 1);
+              st.birds.push(B.pose(S, { a: S.E / 1000 + 32, b: S.E / 1000 + 52 }, ts, r.P, r.rest, 'f'));
+            } else if (day && first > 60) {
+              const v = B.visit(S, ts, 10, 180, () => 0.1, 8, 30);
+              if (v) {
+                const r = B.rim(S, v.k);
+                st.birds.push(B.pose(S, v, ts, r.P, r.rest, 'f'));
+              }
+            }
+          } else if (phase === 'visits' && day) {
+            const v = B.visit(S, ts, 20, 120, (x) => 0.18 + 0.3 * ((x * 1000 - p.a) / (p.b - p.a)), 5, 40);
+            if (v) {
+              const r = B.rim(S, v.k);
+              st.birds.push(B.pose(S, v, ts, r.P, r.rest, B.h(S.seed, 21, v.k) < 0.6 ? 'f' : 'm'));
+            }
+          } else if ((phase === 'moss' || phase === 'lining') && day) {
+            // The female builds, a beakful at a time.
+            const v = B.visit(S, ts, 30, 50, () => 0.6, 8, 24);
+            if (v) {
+              const a = B.h(S.seed, 33, v.k) * Math.PI * 2;
+              const d = 0.08 + B.h(S.seed, 34, v.k) * 0.2;
+              const Pt = { x: B.NEST.x + Math.cos(a) * d, y: B.NEST.y + Math.sin(a) * d * 0.8 };
+              const rest = (B.h(S.seed, 35, v.k) - 0.5) * 5;
+              const carry = ts - v.a < 2.5 ? (phase === 'moss' ? 'moss' : 'hair') : null;
+              st.birds.push(B.pose(S, v, ts, Pt, rest, 'f', { carry }));
+            }
+          } else if (phase === 'laying') {
+            // She sleeps in the box during laying, and sits a while before each egg.
+            const near = S.lay.some((x) => t >= x - 0.18 * S.D && t < x + 0.04 * S.D);
+            if (night || near) st.birds.push(B.sitter(S, ts, null));
+            else {
+              const v = B.visit(S, ts, 40, 200, () => 0.3, 10, 50);
+              if (v) {
+                const r = B.rim(S, v.k);
+                st.birds.push(B.pose(S, v, ts, r.P, r.rest, 'f'));
+              }
+            }
+          } else if (phase === 'sitting' || phase === 'hatching') {
+            // On the eggs, leaving now and then by day; the male brings her food to the hole.
+            const away = day ? B.visit(S, ts, 60, 420, () => 0.5, 70, 200) : null;
+            const sit = B.sitter(S, ts, away);
+            if (sit) st.birds.push(sit);
+            if (day && !away) {
+              const v = B.visit(S, ts, 70, 300, () => 0.25, 3, 5);
+              if (v) {
+                st.birds.push(B.peek(S, ts, 'm', { carry: 'food' }));
+                if (phase === 'hatching' && chicks.length) st.beg = B.rise(v, ts);
+              }
+            }
+          } else if (phase === 'chicks' || phase === 'restless' || phase === 'fledging') {
+            const young = phase === 'chicks' && g < 0.5;
+            if (night) {
+              if (young) st.birds.push(B.sitter(S, ts, null));
+            } else {
+              // Brooding the young chicks now and then, else feeding: both parents, in turn.
+              const brood = young ? B.visit(S, ts, 80, 360, () => 0.45 * (1 - g * 2), 60, 220) : null;
+              if (brood) {
+                const sit = B.sitter(S, ts, null);
+                const IN = 1.6;
+                const back = B.sitter(S, ts, { a: brood.b - IN, b: brood.b - IN + 99 });
+                st.birds.push(ts - brood.a < IN ? B.sitter(S, ts, { a: brood.a - 99, b: brood.a + IN }) || sit : ts > brood.b - IN ? back || sit : sit);
+              } else if (chicks.length) {
+                const L = phase === 'fledging' ? 45 : 30;
+                const v = B.visit(S, ts, 90, L, () => (phase === 'fledging' ? 0.4 : 0.55), 4, 12);
+                if (v) {
+                  const r = B.rim(S, v.k);
+                  const who = v.k % 2 ? 'm' : 'f';
+                  const atHole = phase === 'fledging' || B.h(S.seed, 95, v.k) < 0.3;
+                  st.birds.push(atHole ? B.peek(S, ts, who, { carry: 'food' }) : B.pose(S, v, ts, r.P, r.rest, who, { carry: ts - v.a < 2 ? 'food' : null }));
+                  st.beg = B.rise(v, ts);
+                }
+              }
+              // Feathered chicks climb up to the hole now and then; on the day they fly, one after another.
+              if (phase === 'restless' && chicks.length) {
+                const v = B.visit(S, ts, 110, 90, () => 0.3, 8, 30);
+                if (v) st.chickAt = chicks[Math.floor(B.h(S.seed, 113, v.k) * chicks.length)];
+              }
+            }
+            if (phase === 'fledging') {
+              const next = S.fledge.findIndex((x) => t < x);
+              if (next >= 0 && S.fledge[next] - t < 9000) st.leaving = { k: next, u: 1 - (S.fledge[next] - t) / 9000 };
+            }
+          }
+          // Nobody in the box but a bird at the hole: the eggs alone (the sitting bird out for a moment).
+          st.away = !st.birds.some((b) => !b.peek);
+          st.sentence = B.sentence(st);
+          return st;
+        },
+
+        sentence(st) {
+          const { S, phase } = st;
+          const nm = S.sp.name;
+          const pl = S.sp.plural;
+          const n = (c, one, many) => `${c} ${c === 1 ? one : many}`;
+          const c = st.chicks.length;
+          switch (phase) {
+            case 'empty':
+              return st.i > 0 ? 'The box is empty and clean, ready for a new season.' : 'The box is empty. No bird has found it yet.';
+            case 'first':
+              return `A ${nm} has looked into the box for the first time.`;
+            case 'visits':
+              return `A pair of ${pl} keeps coming to look at the box.`;
+            case 'moss':
+              return `The ${pl} are building a nest of moss.`;
+            case 'lining':
+              return `The ${pl} are lining the nest with hair and feathers.`;
+            case 'laying':
+              return st.eggs.length ? `The ${nm} has laid ${n(st.eggs.length, 'egg', 'eggs')}.` : 'The nest is ready; the first egg is coming.';
+            case 'sitting':
+              // The caption says what the picture shows: on the eggs, or out for a moment (a few minutes by day).
+              return st.away
+                ? `The ${nm} is out for a moment; ${st.eggs.length === 1 ? 'her egg waits' : `her ${st.eggs.length} eggs wait`} in the nest.`
+                : `A ${nm} is sitting on ${n(st.eggs.length, 'egg', 'eggs')}.`;
+            case 'hatching':
+              return c ? `${c} of the ${S.clutch} eggs ${c === 1 ? 'has' : 'have'} hatched.` : 'The eggs are about to hatch.';
+            case 'chicks':
+              if (st.night)
+                return st.g < 0.5
+                  ? `A ${nm} keeps ${n(c, 'chick', 'chicks')} warm through the night.`
+                  : `${n(c, 'chick sleeps', 'chicks sleep')} in the nest; the parents roost outside.`;
+              return st.g < 0.3
+                ? `${n(c, 'newly hatched chick', 'newly hatched chicks')}, fed by both parents.`
+                : st.g < 0.65
+                  ? `${n(c, 'chick is', 'chicks are')} growing their feathers, fed by both parents.`
+                  : `${n(c, 'chick', 'chicks')}, almost fully feathered, begging at every visit.`;
+            case 'restless':
+              return `The ${n(c, 'chick is', 'chicks are')} feathered and restless.`;
+            case 'fledging': {
+              const f = S.clutch - c;
+              return f === 0
+                ? `The ${c} chicks are about to leave the box.`
+                : c
+                  ? `${n(f, 'chick has', 'chicks have')} flown; ${c} still in the box.`
+                  : `All ${S.clutch} chicks have flown.`;
+            }
+            default:
+              return `All ${S.clutch} chicks have flown. The used nest stays in the box.`;
+          }
+        },
+
+        // Drawing: a naturalist's illustration, flat shapes and soft gradients. The camera's wide angle bends straight
+        // lines: a point of the box at (x, y) shows at map(x, y), with its scale.
+        map(x, y) {
+          const r2 = (x * x + y * y) / 1.5625;
+          const f = 1.1 * (1 - 0.15 * r2);
+          return [B.cx + x * f * B.k, B.cy + y * f * B.k, f * B.k];
+        },
+        path(ctx, pts, close = true) {
+          ctx.beginPath();
+          const n = pts.length;
+          for (let j = 0; j < (close ? n : n - 1); j++) {
+            const [ax, ay] = pts[j];
+            const [bx, by] = pts[(j + 1) % n];
+            for (let s = 0; s <= 12; s++) {
+              const [px, py] = B.map(B.lerp(ax, bx, s / 12), B.lerp(ay, by, s / 12));
+              if (j === 0 && s === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+          }
+          if (close) ctx.closePath();
+        },
+        ellipse(ctx, x, y, rx, ry, rot = 0) {
+          ctx.beginPath();
+          ctx.ellipse(x, y, Math.max(0, rx), Math.max(0, ry), rot, 0, Math.PI * 2);
+        },
+        // An organic outline round (cx, cy): a circle with three slow waves, through the lens.
+        blob(ctx, cx, cy, rx, ry, shape) {
+          ctx.beginPath();
+          for (let j = 0; j <= 60; j++) {
+            const a = (j / 60) * Math.PI * 2;
+            const w = 1 + 0.06 * Math.sin(3 * a + shape[0]) + 0.04 * Math.sin(5 * a + shape[1]) + 0.025 * Math.sin(9 * a + shape[2]);
+            const [x, y] = B.map(cx + Math.cos(a) * rx * w, cy + Math.sin(a) * ry * w);
+            if (j) ctx.lineTo(x, y);
+            else ctx.moveTo(x, y);
+          }
+          ctx.closePath();
+        },
+        floorPts() {
+          const F = B.FLOOR;
+          return [
+            [-F.x, -F.y],
+            [F.x, -F.y],
+            [F.x, F.y],
+            [-F.x, F.y],
+          ];
+        },
+
+        // The box itself, drawn once per size and per day or night: four walls of warm wood, the floor, the hole.
+        backdrop(night) {
+          const key = `${B.W}x${B.H}/${night}`;
+          if (B.bg && B.bg.key === key) return B.bg.canvas;
+          const cv = document.createElement('canvas');
+          cv.width = B.W;
+          cv.height = B.H;
+          const ctx = cv.getContext('2d');
+          const F = B.FLOOR;
+          const far = { x: 1.5, y: 1.15 };
+          ctx.fillStyle = '#2a1c12';
+          ctx.fillRect(0, 0, B.W, B.H);
+          // Each wall: its near edge (by the floor) in a soft shadow, lightest a little above it, darker toward the
+          // roof. The wall with the hole takes the most light.
+          const walls = [
+            { a: [-F.x, -F.y], b: [F.x, -F.y], c: [far.x, -far.y], d: [-far.x, -far.y], tone: [196, 152, 104] },
+            { a: [F.x, -F.y], b: [F.x, F.y], c: [far.x, far.y], d: [far.x, -far.y], tone: [176, 132, 88] },
+            { a: [F.x, F.y], b: [-F.x, F.y], c: [-far.x, far.y], d: [far.x, far.y], tone: [186, 142, 96] },
+            { a: [-F.x, F.y], b: [-F.x, -F.y], c: [-far.x, -far.y], d: [-far.x, far.y], tone: [168, 124, 82] },
+          ];
+          const rgb = (c, m) => `rgb(${c.map((v) => Math.round(v * m))})`;
+          walls.forEach((w, wi) => {
+            const pts = [w.a, w.b, w.c, w.d];
+            const [ax, ay] = B.map((w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2);
+            const [bx, by] = B.map((w.c[0] + w.d[0]) / 2, (w.c[1] + w.d[1]) / 2);
+            const grad = ctx.createLinearGradient(ax, ay, bx, by);
+            grad.addColorStop(0, rgb(w.tone, 0.72));
+            grad.addColorStop(0.1, rgb(w.tone, 1));
+            grad.addColorStop(0.55, rgb(w.tone, 0.8));
+            grad.addColorStop(1, rgb(w.tone, 0.42));
+            B.path(ctx, pts);
+            ctx.fillStyle = grad;
+            ctx.fill();
+            // A few long, quiet lines of grain.
+            ctx.save();
+            B.path(ctx, pts);
+            ctx.clip();
+            const r = B.rng(77 + wi);
+            ctx.lineWidth = Math.max(1, B.k * 0.003);
+            for (let j = 0; j < 11; j++) {
+              const e = 0.08 + r() * 0.9;
+              const wob = (r() - 0.5) * 0.04;
+              const p0 = [B.lerp(w.a[0], w.d[0], e), B.lerp(w.a[1], w.d[1], e)];
+              const p1 = [B.lerp(w.b[0], w.c[0], e + wob), B.lerp(w.b[1], w.c[1], e + wob)];
+              ctx.strokeStyle = `rgba(80,48,22,${0.05 + r() * 0.07})`;
+              B.path(ctx, [p0, p1], false);
+              ctx.stroke();
+            }
+            ctx.restore();
+          });
+          // The floor: pale wood, lighter in the middle.
+          const [fx, fy, fs] = B.map(0, 0);
+          const fl = ctx.createRadialGradient(fx, fy, 0, fx, fy, fs * 0.85);
+          fl.addColorStop(0, '#d8ad7b');
+          fl.addColorStop(1, '#ac8052');
+          B.path(ctx, B.floorPts());
+          ctx.fillStyle = fl;
+          ctx.fill();
+          // The corners: soft seams, no hard lines.
+          ctx.strokeStyle = 'rgba(70,42,20,0.28)';
+          ctx.lineWidth = Math.max(1, B.k * 0.005);
+          for (const [sx, sy] of [
+            [-1, -1],
+            [1, -1],
+            [1, 1],
+            [-1, 1],
+          ]) {
+            B.path(
+              ctx,
+              [
+                [sx * F.x, sy * F.y],
+                [sx * far.x, sy * far.y],
+              ],
+              false,
+            );
+            ctx.stroke();
+          }
+          ctx.strokeStyle = 'rgba(70,42,20,0.22)';
+          B.path(ctx, B.floorPts());
+          ctx.stroke();
+          // The entrance hole: a halo of daylight round it, the wood's thickness lit on its lower edge.
+          const Hh = B.HOLE;
+          const [hx, hy, hs] = B.map(Hh.x, Hh.y);
+          if (!night) {
+            const glow = ctx.createRadialGradient(hx, hy, 0, hx, hy, hs * 0.55);
+            glow.addColorStop(0, 'rgba(255,246,222,0.5)');
+            glow.addColorStop(1, 'rgba(255,246,222,0)');
+            ctx.fillStyle = glow;
+            ctx.fillRect(0, 0, B.W, B.H);
+          }
+          B.ellipse(ctx, hx, hy + hs * 0.008, Hh.rx * hs * 1.1, Hh.ry * hs * 1.22);
+          ctx.fillStyle = night ? '#6e5f52' : '#e6bd8a';
+          ctx.fill();
+          B.ellipse(ctx, hx, hy - hs * 0.006, Hh.rx * hs, Hh.ry * hs);
+          if (night) ctx.fillStyle = '#0d0b09';
+          else {
+            const sky = ctx.createRadialGradient(hx, hy - hs * 0.02, 0, hx, hy, Hh.rx * hs);
+            sky.addColorStop(0, '#fffdf5');
+            sky.addColorStop(0.55, '#f1f3e2');
+            sky.addColorStop(1, '#b8cd9a');
+            ctx.fillStyle = sky;
+          }
+          ctx.fill();
+          // The light inside: by day, from the hole, falling on the floor; at night, the infrared lamp beside the lens,
+          // its bloom in the middle of the picture.
+          if (night) {
+            const lamp = ctx.createRadialGradient(fx, fy, 0, fx, fy, B.k * 0.95);
+            lamp.addColorStop(0, 'rgba(255,250,240,0.22)');
+            lamp.addColorStop(0.5, 'rgba(255,250,240,0.07)');
+            lamp.addColorStop(1, 'rgba(255,250,240,0)');
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.fillStyle = lamp;
+            ctx.fillRect(0, 0, B.W, B.H);
+            ctx.globalCompositeOperation = 'source-over';
+          }
+          B.bg = { key, canvas: cv };
+          return cv;
+        },
+        vignette(night) {
+          const key = `${B.W}x${B.H}/${night}`;
+          if (B.vg && B.vg.key === key) return B.vg.canvas;
+          const cv = document.createElement('canvas');
+          cv.width = B.W;
+          cv.height = B.H;
+          const ctx = cv.getContext('2d');
+          const grad = ctx.createRadialGradient(B.cx, B.cy, B.k * 0.5, B.cx, B.cy, B.k * 1.32);
+          grad.addColorStop(0, 'rgba(20,12,6,0)');
+          grad.addColorStop(1, `rgba(20,12,6,${night ? 0.85 : 0.6})`);
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, B.W, B.H);
+          B.vg = { key, canvas: cv };
+          return cv;
+        },
+        noise() {
+          if (B.nz) return B.nz;
+          const cv = document.createElement('canvas');
+          cv.width = 128;
+          cv.height = 96;
+          const ctx = cv.getContext('2d');
+          const img = ctx.createImageData(128, 96);
+          const r = B.rng(4242);
+          for (let j = 0; j < img.data.length; j += 4) {
+            const v = r() * 255;
+            img.data[j] = img.data[j + 1] = img.data[j + 2] = v;
+            img.data[j + 3] = 255;
+          }
+          ctx.putImageData(img, 0, 0);
+          B.nz = cv;
+          return cv;
+        },
+
+        // The nest: a mat of moss spreading over the floor, then a mound round a cup, then the lining's fibres.
+        drawNest(ctx, st) {
+          const S = st.S;
+          const N = B.NEST;
+          const m = st.moss;
+          if (m <= 0) return;
+          const [nx, ny, ns] = B.map(N.x, N.y);
+          // The mat, clipped to the floor.
+          const R = B.lerp(0.14, 0.78, B.ease(Math.min(1, m / 0.6)));
+          ctx.save();
+          B.path(ctx, B.floorPts());
+          ctx.clip();
+          const mat = ctx.createRadialGradient(nx, ny, 0, nx, ny, R * ns * 1.2);
+          mat.addColorStop(0, '#8a9658');
+          mat.addColorStop(0.7, '#6e7a44');
+          mat.addColorStop(1, '#5c6638');
+          B.blob(ctx, N.x, N.y, R * 1.15, R * 0.86, S.shape);
+          ctx.fillStyle = mat;
+          ctx.fill();
+          ctx.lineCap = 'round';
+          ctx.lineWidth = Math.max(0.7, B.k * 0.0028);
+          for (const d of S.strands) {
+            if (d.d > 0.93) continue;
+            const [x, y, s] = B.map(N.x + Math.cos(d.a) * d.d * R * 1.1, N.y + Math.sin(d.a) * d.d * R * 0.82);
+            const dx = (Math.cos(d.rot) * d.len * s) / 2;
+            const dy = (Math.sin(d.rot) * d.len * s) / 2;
+            ctx.beginPath();
+            ctx.moveTo(x - dx, y - dy);
+            ctx.quadraticCurveTo(x + d.bend * s, y - d.bend * s, x + dx, y + dy);
+            ctx.strokeStyle = d.c;
+            ctx.stroke();
+          }
+          ctx.restore();
+          // The mound: a ring of moss lit on its top, round a shadowed cup.
+          const a = B.clamp((m - 0.35) / 0.45, 0, 1);
+          if (a > 0) {
+            ctx.globalAlpha = a;
+            const ring = ctx.createRadialGradient(nx, ny, 0, nx, ny, 0.42 * ns);
+            ring.addColorStop(0, '#3e4828');
+            ring.addColorStop(0.46, '#46512c');
+            ring.addColorStop(0.62, '#a6b273');
+            ring.addColorStop(0.8, '#7c884c');
+            ring.addColorStop(1, 'rgba(110,122,68,0)');
+            B.blob(ctx, N.x, N.y, 0.44, 0.38, [S.shape[1], S.shape[2], S.shape[0]]);
+            ctx.fillStyle = ring;
+            ctx.fill();
+            ctx.globalAlpha = 1;
+          }
+          const cupA = B.clamp((m - 0.6) / 0.4, 0, 1);
+          if (cupA > 0) {
+            ctx.globalAlpha = cupA;
+            const cup = ctx.createRadialGradient(nx, ny - 0.03 * ns, 0, nx, ny, 0.21 * ns);
+            cup.addColorStop(0, '#5d4630');
+            cup.addColorStop(0.8, '#4b3824');
+            cup.addColorStop(1, 'rgba(75,56,36,0)');
+            B.ellipse(ctx, nx, ny, 0.22 * ns, 0.19 * ns);
+            ctx.fillStyle = cup;
+            ctx.fill();
+            ctx.globalAlpha = 1;
+          }
+          // The lining: fine hairs curving round the cup, a few small feathers.
+          const nl = Math.floor(st.lining * S.lining.length);
+          ctx.lineCap = 'round';
+          ctx.lineWidth = Math.max(0.8, B.k * 0.0032);
+          for (let j = 0; j < nl; j++) {
+            const l = S.lining[j];
+            const [x, y, s] = B.map(l.x, l.y);
+            if (l.feather) {
+              ctx.save();
+              ctx.translate(x, y);
+              ctx.rotate(l.rot);
+              ctx.beginPath();
+              ctx.moveTo(-l.len * 0.5 * s, 0);
+              ctx.quadraticCurveTo(0, -l.len * 0.28 * s, l.len * 0.5 * s, 0);
+              ctx.quadraticCurveTo(0, l.len * 0.22 * s, -l.len * 0.5 * s, 0);
+              ctx.fillStyle = 'rgba(250,248,242,0.92)';
+              ctx.fill();
+              ctx.restore();
+            } else {
+              const dx = (Math.cos(l.rot) * l.len * s) / 2;
+              const dy = (Math.sin(l.rot) * l.len * s) / 2;
+              ctx.beginPath();
+              ctx.moveTo(x - dx, y - dy);
+              ctx.quadraticCurveTo(x + l.bend * s, y - l.bend * s, x + dx, y + dy);
+              ctx.strokeStyle = l.c;
+              ctx.globalAlpha = 0.85;
+              ctx.stroke();
+              ctx.globalAlpha = 1;
+            }
+          }
+          // A used nest: pressed flat, paler, a few droppings.
+          if (st.used > 0) {
+            ctx.globalAlpha = 0.3 * st.used;
+            B.ellipse(ctx, nx, ny, 0.2 * ns, 0.17 * ns);
+            ctx.fillStyle = '#a49274';
+            ctx.fill();
+            ctx.globalAlpha = 1;
+            const nu = Math.floor(st.used * S.used.length);
+            for (let j = 0; j < nu; j++) {
+              const u = S.used[j];
+              const [x, y, s] = B.map(u.x, u.y);
+              B.ellipse(ctx, x, y, u.s * s, u.s * 0.75 * s, j);
+              ctx.fillStyle = j % 3 ? 'rgba(240,238,230,0.75)' : 'rgba(110,100,84,0.6)';
+              ctx.fill();
+            }
+          }
+        },
+        drawEggs(ctx, st) {
+          const S = st.S;
+          const [base, spot] = S.sp.egg;
+          for (const e of st.eggs) {
+            const r = 0.055 * Math.sqrt(e + 0.5);
+            const a = e * 2.4 + S.turn;
+            const [x, y, s] = B.map(B.NEST.x + Math.cos(a) * r, B.NEST.y + Math.sin(a) * r * 0.9);
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(a + 1);
+            const sh = ctx.createRadialGradient(0.01 * s, 0.014 * s, 0, 0.01 * s, 0.014 * s, 0.07 * s);
+            sh.addColorStop(0, 'rgba(30,18,6,0.35)');
+            sh.addColorStop(1, 'rgba(30,18,6,0)');
+            B.ellipse(ctx, 0.01 * s, 0.014 * s, 0.07 * s, 0.055 * s);
+            ctx.fillStyle = sh;
+            ctx.fill();
+            const g = ctx.createRadialGradient(-0.018 * s, -0.014 * s, 0, 0, 0, 0.06 * s);
+            g.addColorStop(0, '#ffffff');
+            g.addColorStop(0.45, base);
+            g.addColorStop(1, B.shade(base, 0.78));
+            B.ellipse(ctx, 0, 0, 0.056 * s, 0.041 * s);
+            ctx.fillStyle = g;
+            ctx.fill();
+            if (spot) {
+              // Fine speckles, more at the broad end.
+              ctx.fillStyle = spot;
+              ctx.globalAlpha = 0.75;
+              for (const p of S.eggSpots[e]) {
+                B.ellipse(ctx, (Math.cos(p.a) * p.d * 0.04 - 0.012) * s, Math.sin(p.a) * p.d * 0.03 * s, p.s * s, p.s * 0.8 * s);
+                ctx.fill();
+              }
+              ctx.globalAlpha = 1;
+            }
+            ctx.restore();
+          }
+        },
+        // A colour's red, green and blue, from "#rrggbb" or "rgb(r,g,b)" (the night's paled colours).
+        // Empty eggshell halves on the rim: the egg's colour outside, a pale inside, a jagged edge.
+        drawShells(ctx, st) {
+          const S = st.S;
+          const [base, spot] = S.sp.egg;
+          for (const k of st.shells) {
+            const a = k * 2.1 + S.turn + 1;
+            const [x, y, s] = B.map(B.NEST.x + Math.cos(a) * 0.22, B.NEST.y + Math.sin(a) * 0.19);
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(a + 0.6);
+            B.ellipse(ctx, 0, 0, 0.05 * s, 0.037 * s);
+            ctx.fillStyle = base;
+            ctx.fill();
+            if (spot) {
+              ctx.fillStyle = spot;
+              ctx.globalAlpha = 0.7;
+              for (const p of S.eggSpots[k].slice(0, 5)) {
+                B.ellipse(ctx, Math.cos(p.a) * p.d * 0.035 * s, Math.sin(p.a) * p.d * 0.026 * s, p.s * s, p.s * 0.8 * s);
+                ctx.fill();
+              }
+              ctx.globalAlpha = 1;
+            }
+            // The open side: a paler hollow with a broken rim.
+            ctx.beginPath();
+            for (let j = 0; j <= 10; j++) {
+              const e = -Math.PI / 2 + (j / 10) * Math.PI;
+              const rr = j % 2 ? 0.026 : 0.032;
+              const px = 0.012 * s + Math.cos(e) * rr * s;
+              const py = Math.sin(e) * rr * 1.05 * s;
+              if (j) ctx.lineTo(px, py);
+              else ctx.moveTo(px, py);
+            }
+            ctx.closePath();
+            ctx.fillStyle = '#f7f1e3';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(120,100,80,0.45)';
+            ctx.lineWidth = Math.max(0.6, 0.004 * s);
+            ctx.stroke();
+            ctx.restore();
+          }
+        },
+        hex: (c) => (c[0] === '#' ? [1, 3, 5].map((j) => parseInt(c.slice(j, j + 2), 16)) : c.match(/\d+/g).slice(0, 3).map(Number)),
+        shade(c, m) {
+          return `rgb(${B.hex(c).map((v) => Math.round(v * m))})`;
+        },
+        // Pink and bare, then grey down, then the feathers of their kind.
+        chickColor(g, sp) {
+          const mixc = (a, b, e) => a.map((v, j) => Math.round(B.lerp(v, b[j], e)));
+          const pink = [236, 176, 158];
+          const down = [150, 142, 134];
+          const c = g < 0.3 ? mixc(pink, down, g / 0.3) : mixc(down, B.hex(sp.f.back), B.clamp((g - 0.3) / 0.45, 0, 1));
+          return c;
+        },
+        // An open bill, seen from above: a yellow flange round a red mouth, opening with `open`.
+        gape(ctx, x, y, ang, size, open) {
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(ang);
+          const w = size * (0.3 + 0.5 * open);
+          ctx.beginPath();
+          ctx.moveTo(size, 0);
+          ctx.quadraticCurveTo(size * 0.3, -w, -size * 0.15, -w * 0.75);
+          ctx.quadraticCurveTo(-size * 0.3, 0, -size * 0.15, w * 0.75);
+          ctx.quadraticCurveTo(size * 0.3, w, size, 0);
+          ctx.fillStyle = '#f2cf45';
+          ctx.fill();
+          B.ellipse(ctx, size * 0.2, 0, size * 0.42 * open + size * 0.05, w * 0.55);
+          ctx.fillStyle = '#d9542a';
+          ctx.fill();
+          ctx.restore();
+        },
+        // The chicks: a soft cluster in the cup; when a parent comes, their heads rise toward it, bills open.
+        drawChicks(ctx, st, now) {
+          const S = st.S;
+          const n = S.clutch;
+          const parent = st.birds.find((b) => !b.peek && b.fluff === undefined);
+          const target = parent || { x: B.HOLE.x, y: B.HOLE.y };
+          const restless = st.phase === 'restless' || st.phase === 'fledging';
+          const sec = now / 1000;
+          const lev = st.night ? 0 : st.beg;
+          // The feathered ones are drawn as small birds after the soft ones, so the cluster stays below.
+          const feathered = [];
+          for (const k of st.chicks) {
+            const g = restless ? 1 : Math.max(0.02, st.g);
+            const rad = (0.045 + 0.055 * g) * Math.sqrt(k + 0.5) * (n > 6 ? 1 : 1.1) * (g >= 0.72 ? 1.2 : 1);
+            const a = k * 2.4 + S.turn + (restless ? Math.sin(sec * 0.3 + k) * 0.25 : 0);
+            let px = B.NEST.x + Math.cos(a) * rad;
+            let py = B.NEST.y + Math.sin(a) * rad * 0.9;
+            const going = st.chickAt === k || st.leaving?.k === k;
+            if (going) {
+              const e = st.chickAt === k ? 1 : B.ease(st.leaving.u);
+              px = B.lerp(px, B.HOLE.x, e);
+              py = B.lerp(py, B.HOLE.y + 0.06, e);
+            }
+            if (g >= 0.72) {
+              // Feathered: packed into the cup in two rings (the inner one 1 to 3), each a little off its place.
+              const m = n <= 4 ? 1 : n <= 6 ? 2 : 3;
+              const inner = k < m;
+              const ring = inner ? (m === 1 ? 0 : 0.075) : 0.17;
+              const slot = inner ? k / m : (k - m) / (n - m);
+              const fa = S.turn + (inner ? 0 : 0.4) + slot * Math.PI * 2 + (B.h(S.seed, 141, k) - 0.5) * 0.35 + (restless ? Math.sin(sec * 0.3 + k) * 0.12 : 0);
+              let fx = B.NEST.x + Math.cos(fa) * ring * 1.1;
+              let fy = B.NEST.y + Math.sin(fa) * ring * 0.9;
+              if (going) {
+                const e = st.chickAt === k ? 1 : B.ease(st.leaving.u);
+                fx = B.lerp(fx, B.HOLE.x, e);
+                fy = B.lerp(fy, B.HOLE.y + 0.06, e);
+              }
+              feathered.push({ k, px: fx, py: fy, a: fa, g, going });
+              continue;
+            }
+            // An uneven heap: each chick a little off its place and its size; a breath, and now and then one stirs.
+            px += (B.h(S.seed, 121, k) - 0.5) * 0.04;
+            py += (B.h(S.seed, 122, k) - 0.5) * 0.035;
+            const stir = st.stir && st.stir.k === k ? Math.sin(st.stir.u * Math.PI) : 0;
+            px += stir * 0.015 * Math.cos(a + 1);
+            py += stir * 0.015 * Math.sin(a + 1);
+            const [x, y, s] = B.map(px, py);
+            const breath = 1 + 0.025 * Math.sin(sec * 2.4 + k * 1.3);
+            const r = (0.05 + 0.06 * g) * s * (0.88 + 0.24 * B.h(S.seed, 123, k)) * breath;
+            const c = B.chickColor(g, S.sp);
+            const body = ctx.createRadialGradient(x - r * 0.3, y - r * 0.35, 0, x, y, r * 1.1);
+            body.addColorStop(0, `rgb(${c.map((v) => Math.min(255, v + 28))})`);
+            body.addColorStop(0.7, `rgb(${c})`);
+            body.addColorStop(1, `rgb(${c.map((v) => Math.round(v * 0.72))})`);
+            B.ellipse(ctx, x, y, r, r * 0.92);
+            ctx.fillStyle = body;
+            ctx.fill();
+            if (g > 0.4) {
+              // Pin feathers along the wings: two soft darker strokes.
+              ctx.globalAlpha = B.clamp((g - 0.4) * 2.5, 0, 0.8);
+              ctx.fillStyle = S.sp.f.wing;
+              B.ellipse(ctx, x - r * 0.5, y + r * 0.1, r * 0.22, r * 0.6, 0.35);
+              ctx.fill();
+              B.ellipse(ctx, x + r * 0.5, y + r * 0.1, r * 0.22, r * 0.6, -0.35);
+              ctx.fill();
+              ctx.globalAlpha = 1;
+            }
+            const head = `rgb(${c.map((v) => Math.round(v * 0.94))})`;
+            // The head: big for the body, two dark closed eye bulges, a pale yellow flange at the bill (open when it begs).
+            let ang;
+            let reach;
+            if (lev > 0) {
+              const [tx, ty] = B.map(target.x, target.y);
+              ang = Math.atan2(ty - y, tx - x) + Math.sin(sec * 7 + k * 1.7) * 0.18 * lev;
+              reach = r * (0.45 + 0.7 * lev);
+            } else {
+              // Resting on the heap, each its own way; a stir lifts it a little.
+              ang = a + 2.2 + (B.h(S.seed, 124, k) - 0.5) * 1.6 + stir * 0.4;
+              reach = r * (0.6 + 0.15 * stir);
+            }
+            const hr = r * (0.6 - 0.1 * g);
+            const hx = x + Math.cos(ang) * reach;
+            const hy = y + Math.sin(ang) * reach;
+            B.ellipse(ctx, hx, hy, hr, hr * 0.94);
+            ctx.fillStyle = head;
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(90,40,30,0.25)';
+            ctx.lineWidth = Math.max(0.6, r * 0.05);
+            ctx.stroke();
+            const px2 = Math.cos(ang + Math.PI / 2);
+            const py2 = Math.sin(ang + Math.PI / 2);
+            const fx = Math.cos(ang);
+            const fy = Math.sin(ang);
+            if (g < 0.5) {
+              for (const side of [-1, 1]) {
+                B.ellipse(ctx, hx + px2 * side * hr * 0.48 + fx * hr * 0.12, hy + py2 * side * hr * 0.48 + fy * hr * 0.12, hr * 0.34, hr * 0.25, ang);
+                ctx.fillStyle = 'rgba(48,36,54,0.85)';
+                ctx.fill();
+              }
+            }
+            if (lev > 0) B.gape(ctx, hx + fx * hr * 0.7, hy + fy * hr * 0.7, ang, r * 0.75, lev);
+            else {
+              // Closed: a small bill with its soft yellow flange.
+              ctx.beginPath();
+              ctx.moveTo(hx + fx * hr * 1.55, hy + fy * hr * 1.55);
+              ctx.lineTo(hx + fx * hr * 0.72 + px2 * hr * 0.5, hy + fy * hr * 0.72 + py2 * hr * 0.5);
+              ctx.lineTo(hx + fx * hr * 0.72 - px2 * hr * 0.5, hy + fy * hr * 0.72 - py2 * hr * 0.5);
+              ctx.closePath();
+              ctx.fillStyle = '#f3d978';
+              ctx.fill();
+            }
+          }
+          // Farthest from the parent (or the hole) first: the ones nearest it, reaching up, lie over the others.
+          const far = (f) => Math.hypot(target.x - f.px, target.y - f.py);
+          feathered.sort((p, q) => far(q) - far(p));
+          for (const f of feathered) {
+            const begs = lev > 0 && !f.going;
+            // Faces toward the parent when it's there; else toward the hole they wait at, each a little its own way.
+            const toHole = Math.atan2(B.HOLE.x - f.px, -(B.HOLE.y - f.py));
+            const look = begs
+              ? Math.atan2(target.x - f.px, -(target.y - f.py)) + Math.sin(sec * 7 + f.k * 1.7) * 0.15
+              : f.going
+                ? 0
+                : toHole + (B.h(S.seed, 142, f.k) - 0.5) * 1.2 + Math.sin(sec * 0.5 + f.k * 2) * (restless ? 0.35 : 0.1);
+            const size = (0.48 + 0.12 * B.clamp((f.g - 0.72) / 0.28, 0, 1)) * (n >= 7 ? 0.9 : 1);
+            const head = begs ? 0 : Math.sin(sec * 0.7 + f.k * 3) * 0.5;
+            B.drawBird(
+              ctx,
+              {
+                x: f.px,
+                y: f.py - (begs ? 0.02 * lev : 0),
+                ang: look,
+                head,
+                s: size * (1 + 0.06 * (begs ? lev : 0)),
+                fluff: 1.3,
+                who: 'f',
+                chick: true,
+                gape: begs ? lev : 0,
+                night: st.night,
+              },
+              S,
+            );
+          }
+        },
+
+        // Under infrared, feathers reflect the lamp: paler than the moss around them.
+        pale(c) {
+          B.pales = B.pales || new Map();
+          if (!B.pales.has(c)) {
+            const out = {};
+            for (const [k, v] of Object.entries(c)) {
+              const ok = typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+              out[k] = ok ? `rgb(${B.hex(v).map((x) => Math.round(x + (255 - x) * 0.38))})` : v;
+            }
+            B.pales.set(c, out);
+          }
+          return B.pales.get(c);
+        },
+        // A bird seen from above: tail, body with its breast showing at the flanks, folded wings (open as it flies
+        // down from the hole or up to it), the head turning on its own. Facing up when ang is 0.
+        drawBird(ctx, b, S) {
+          if (b.peek) return B.drawPeek(ctx, b, S);
+          const base = S.sp[b.who] || S.sp.f;
+          const c = b.night ? B.pale(base) : base;
+          const [x, y, sc] = B.map(b.x, b.y);
+          const s = sc * (b.s || 1) * 0.86;
+          const fl = b.fluff || 1;
+          const flap = b.flap || 0;
+          ctx.save();
+          // A soft shadow on the nest below.
+          const sh = ctx.createRadialGradient(x + 0.03 * s, y + 0.05 * s, 0, x + 0.03 * s, y + 0.05 * s, 0.3 * s * (1 + flap * 0.6));
+          sh.addColorStop(0, 'rgba(25,14,4,0.32)');
+          sh.addColorStop(1, 'rgba(25,14,4,0)');
+          ctx.fillStyle = sh;
+          ctx.fillRect(x - 0.6 * s, y - 0.6 * s, 1.2 * s, 1.2 * s);
+          ctx.translate(x, y);
+          ctx.rotate(b.ang);
+          ctx.scale(s, s);
+          const E = (ex, ey, rx, ry, col, rot = 0) => {
+            B.ellipse(ctx, ex, ey, rx, ry, rot);
+            ctx.fillStyle = col;
+            ctx.fill();
+          };
+          // Tail, a stub on a chick. A redstart's quivers now and then, a short shiver every couple of seconds.
+          const tl = b.chick ? 0.24 : 0.37;
+          ctx.save();
+          if (S.kind === 'redstart' && !b.chick) {
+            const q = (Date.now() / 1000) % 2.3;
+            if (q < 0.5) ctx.rotate(Math.sin(q * 38) * 0.14 * (1 - q / 0.5));
+          }
+          ctx.beginPath();
+          ctx.moveTo(-0.04, 0.15);
+          ctx.lineTo(0.04, 0.15);
+          ctx.lineTo(0.05, tl - 0.02);
+          ctx.quadraticCurveTo(0, tl + 0.015, -0.05, tl - 0.02);
+          ctx.closePath();
+          ctx.fillStyle = c.tail;
+          ctx.fill();
+          if (c.tailCenter) E(0, (0.15 + tl) / 2, 0.016, (tl - 0.15) / 2, c.tailCenter);
+          ctx.restore();
+          // The breast, showing at the flanks round the back.
+          if (c.breast) E(0, -0.01, 0.12 * fl, 0.17, c.breast);
+          const back = ctx.createRadialGradient(-0.02, -0.06, 0, 0, 0.02, 0.22);
+          back.addColorStop(0, B.lighten(c.back, 0.18));
+          back.addColorStop(0.7, c.back);
+          back.addColorStop(1, B.darken(c.back, 0.2));
+          ctx.beginPath();
+          ctx.moveTo(0, -0.17);
+          ctx.bezierCurveTo(0.15 * fl, -0.16, 0.155 * fl, 0.12, 0, 0.21);
+          ctx.bezierCurveTo(-0.155 * fl, 0.12, -0.15 * fl, -0.16, 0, -0.17);
+          ctx.fillStyle = back;
+          ctx.fill();
+          // A chick's outline, so a heap of them reads one from another.
+          if (b.chick) {
+            ctx.strokeStyle = 'rgba(20,12,4,0.32)';
+            ctx.lineWidth = 0.014;
+            ctx.stroke();
+          }
+          if (c.streak) {
+            ctx.strokeStyle = c.streak;
+            ctx.lineWidth = 0.012;
+            ctx.lineCap = 'round';
+            for (const dx of [-0.045, 0, 0.045]) {
+              ctx.beginPath();
+              ctx.moveTo(dx, -0.08);
+              ctx.quadraticCurveTo(dx * 1.4, 0.0, dx * 1.1, 0.09);
+              ctx.stroke();
+            }
+          }
+          // Wings: pivoting at the shoulders, tips crossing over the tail when folded, out to the sides in flight.
+          for (const side of [-1, 1]) {
+            ctx.save();
+            ctx.translate(side * (b.chick ? 0.055 : 0.085) * fl, -0.1);
+            ctx.scale(side, 1);
+            const beat = flap > 0 ? flap * (0.75 + 0.25 * Math.sin(Date.now() / 45)) : 0;
+            ctx.rotate(0.1 - beat * 1.7);
+            const len = (b.chick ? 0.17 : 0.27) + beat * 0.08;
+            ctx.beginPath();
+            ctx.moveTo(-0.025, 0);
+            ctx.bezierCurveTo(0.06, 0.01, 0.065, len * 0.6, 0.0, len);
+            ctx.bezierCurveTo(-0.035, len * 0.7, -0.05, len * 0.25, -0.025, 0);
+            ctx.fillStyle = c.wing;
+            ctx.fill();
+            // A few feather lines: the tertials' dark edges, the primaries' pale ones toward the tip.
+            ctx.lineWidth = 0.006;
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+            for (const f of [0.35, 0.5]) {
+              ctx.beginPath();
+              ctx.moveTo(-0.03, len * f);
+              ctx.quadraticCurveTo(0.015, len * (f + 0.04), 0.05, len * (f - 0.02));
+              ctx.stroke();
+            }
+            ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+            for (const dx of [0.03, 0.012, -0.008]) {
+              ctx.beginPath();
+              ctx.moveTo(dx, len * 0.55);
+              ctx.quadraticCurveTo(dx + 0.006, len * 0.8, dx * 0.4, len - 0.02);
+              ctx.stroke();
+            }
+            // A flycatcher's big white patch; one wing bar, or a coal tit's two.
+            if (c.patch) E(0.015, 0.1, 0.03, 0.075, c.patch, 0.12);
+            if (c.bar) {
+              ctx.strokeStyle = c.bar;
+              ctx.lineWidth = 0.014;
+              for (const dy of c.bars === 2 ? [0.035, 0.085] : [0.06]) {
+                ctx.beginPath();
+                ctx.moveTo(-0.01, dy);
+                ctx.quadraticCurveTo(0.03, dy - 0.005, 0.055, dy + 0.01);
+                ctx.stroke();
+              }
+            }
+            ctx.restore();
+          }
+          // The head, turning on its own.
+          ctx.translate(0, -0.13);
+          ctx.rotate(B.clamp(b.head || 0, -1.1, 1.1));
+          ctx.translate(0, 0.13);
+          E(0, -0.19, 0.085, 0.088, c.cap);
+          if (c.cheek) {
+            E(-0.07, -0.18, 0.028, 0.05, c.cheek, 0.25);
+            E(0.07, -0.18, 0.028, 0.05, c.cheek, -0.25);
+          }
+          if (c.tit) {
+            // A tit's dark collar, from the cap round the white cheeks down to the bib and its stripe.
+            ctx.strokeStyle = c.bib;
+            ctx.lineWidth = 0.018;
+            ctx.beginPath();
+            ctx.arc(0, -0.19, 0.088, 0.35, Math.PI - 0.35);
+            ctx.stroke();
+          }
+          if (c.eyeband || c.supercilium) {
+            // A sparrow's band behind the eye to the nape: the male's chestnut, the female's buff stripe.
+            ctx.strokeStyle = c.eyeband || c.supercilium;
+            ctx.lineWidth = c.eyeband ? 0.026 : 0.014;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(-0.055, -0.225);
+            ctx.quadraticCurveTo(-0.085, -0.18, -0.05, -0.12);
+            ctx.moveTo(0.055, -0.225);
+            ctx.quadraticCurveTo(0.085, -0.18, 0.05, -0.12);
+            ctx.stroke();
+          }
+          if (c.line) {
+            // A blue tit's dark line through the eye, round to the nape.
+            ctx.strokeStyle = c.line;
+            ctx.lineWidth = 0.014;
+            ctx.beginPath();
+            ctx.moveTo(-0.03, -0.25);
+            ctx.quadraticCurveTo(-0.085, -0.22, -0.07, -0.13);
+            ctx.moveTo(0.03, -0.25);
+            ctx.quadraticCurveTo(0.085, -0.22, 0.07, -0.13);
+            ctx.stroke();
+          }
+          if (c.nape) E(0, -0.115, 0.035, 0.022, c.nape);
+          if (c.brow) E(0, -0.265, 0.034, 0.014, c.brow);
+          E(-0.05, -0.235, 0.013, 0.013, '#0b0b0b');
+          E(0.05, -0.235, 0.013, 0.013, '#0b0b0b');
+          E(-0.046, -0.239, 0.004, 0.004, 'rgba(255,255,255,0.85)');
+          E(0.054, -0.239, 0.004, 0.004, 'rgba(255,255,255,0.85)');
+          if (b.gape) B.gape(ctx, 0, -0.29, -Math.PI / 2, 0.075, b.gape);
+          else {
+            // A sparrow's stout seed-eater's bill; the others' fine insect-eaters'.
+            const bw = c.stout ? 0.032 : 0.02;
+            ctx.beginPath();
+            ctx.moveTo(-bw, -0.272);
+            ctx.lineTo(bw, -0.272);
+            ctx.lineTo(0, c.stout ? -0.322 : -0.33);
+            ctx.closePath();
+            ctx.fillStyle = b.chick ? '#e6c450' : c.beak;
+            ctx.fill();
+          }
+          B.carry(ctx, b.carry, -0.35);
+          ctx.restore();
+        },
+        // At the hole, the bird faces the camera: its face, its bib, its breast; the hole's rim hides the rest.
+        drawPeek(ctx, b, S) {
+          const base = S.sp[b.who] || S.sp.f;
+          const c = b.night ? B.pale(base) : base;
+          const H = B.HOLE;
+          const [hx, hy, hs] = B.map(H.x, H.y);
+          const u = hs * 0.16; // the head's radius: the bird leans in, its head as wide as most of the hole
+          const tilt = b.tilt || 0;
+          const hx2 = hx + Math.sin(tilt) * u * 0.25;
+          const hy2 = hy + H.ry * hs * 0.25;
+          // Its body fills the hole behind it: no daylight round the head.
+          ctx.save();
+          B.ellipse(ctx, hx, hy - hs * 0.006, H.rx * hs * 0.99, H.ry * hs * 0.99);
+          ctx.clip();
+          ctx.fillStyle = B.darken(c.back, 0.35);
+          ctx.fillRect(hx - H.rx * hs, hy - H.ry * hs, 2 * H.rx * hs, 2 * H.ry * hs);
+          ctx.restore();
+          // Its shadow on the wall below the hole.
+          const sh = ctx.createRadialGradient(hx2, hy2 + u * 1.5, 0, hx2, hy2 + u * 1.5, u * 1.4);
+          sh.addColorStop(0, 'rgba(20,12,4,0.35)');
+          sh.addColorStop(1, 'rgba(20,12,4,0)');
+          ctx.fillStyle = sh;
+          ctx.fillRect(hx2 - u * 1.6, hy2, u * 3.2, u * 3);
+          const E = (ex, ey, rx, ry, col, rot = 0) => {
+            B.ellipse(ctx, hx2 + ex * u, hy2 + ey * u, rx * u, ry * u, rot);
+            ctx.fillStyle = col;
+            ctx.fill();
+          };
+          // Shoulders, then the chest over the hole's lip, its bib and stripe.
+          E(-0.78, 1.0, 0.36, 0.5, c.wing, 0.35);
+          E(0.78, 1.0, 0.36, 0.5, c.wing, -0.35);
+          E(0, 1.05, 0.88, 0.66, c.breast || c.back);
+          if (c.bib) {
+            // A sparrow's bib runs from the chin down the chest; a tit's is a patch under the chin.
+            if (c.bigBib) E(0, 0.98, 0.34, 0.52, c.bib);
+            else E(0, 0.78, 0.42, 0.36, c.bib);
+            if (c.stripe) E(0, 1.3, c.stripe === 'long' ? 0.15 : 0.1, 0.45, c.bib);
+          }
+          ctx.save();
+          ctx.translate(hx2, hy2);
+          ctx.rotate(tilt);
+          const F = (ex, ey, rx, ry, col) => {
+            B.ellipse(ctx, ex * u, ey * u, rx * u, ry * u);
+            ctx.fillStyle = col;
+            ctx.fill();
+          };
+          // The face: its cheeks (or the cap's colour all over), the throat, the cap on the crown; inside the head only.
+          F(0, 0, 1, 0.96, c.cheek || c.cap);
+          ctx.save();
+          B.ellipse(ctx, 0, 0, u, u * 0.96);
+          ctx.clip();
+          if (c.throat) F(0, 0.62, 0.95, 0.55, c.throat);
+          F(0, -0.62, 1.15, 0.72, c.cap);
+          if (c.tit) {
+            // The dark band from cap to bib framing the white cheeks.
+            ctx.strokeStyle = c.bib;
+            ctx.lineWidth = u * 0.16;
+            ctx.beginPath();
+            ctx.arc(0, 0, u * 0.94, 0.15, Math.PI - 0.15);
+            ctx.stroke();
+          }
+          if (c.eyeband || c.supercilium) {
+            // A sparrow's band from the eye back over the side of the head.
+            ctx.strokeStyle = c.eyeband || c.supercilium;
+            ctx.lineWidth = u * (c.eyeband ? 0.24 : 0.12);
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(-u * 0.42, -u * 0.12);
+            ctx.quadraticCurveTo(-u * 0.8, -u * 0.25, -u * 1.0, -u * 0.05);
+            ctx.moveTo(u * 0.42, -u * 0.12);
+            ctx.quadraticCurveTo(u * 0.8, -u * 0.25, u * 1.0, -u * 0.05);
+            ctx.stroke();
+          }
+          if (c.bigBib) F(0, 0.9, 0.26, 0.2, c.bib);
+          ctx.restore();
+          if (c.line) {
+            // A blue tit's dark line through the eye.
+            ctx.strokeStyle = c.line;
+            ctx.lineWidth = u * 0.12;
+            ctx.beginPath();
+            ctx.moveTo(-u * 0.95, -u * 0.05);
+            ctx.lineTo(u * 0.95, -u * 0.05);
+            ctx.stroke();
+          }
+          if (c.brow) F(0, -0.5, 0.3, 0.1, c.brow);
+          // On a black face (a redstart's, a flycatcher's) the eyes keep a faint ring, or they'd be lost in it.
+          const darkFace = B.hex(c.cheek || c.cap).reduce((a, v) => a + v, 0) < 150;
+          if (darkFace) {
+            F(-0.36, -0.08, 0.19, 0.2, 'rgba(255,255,255,0.28)');
+            F(0.36, -0.08, 0.19, 0.2, 'rgba(255,255,255,0.28)');
+          }
+          F(-0.36, -0.08, 0.13, 0.14, '#0b0b0b');
+          F(0.36, -0.08, 0.13, 0.14, '#0b0b0b');
+          F(-0.32, -0.12, 0.04, 0.04, 'rgba(255,255,255,0.9)');
+          F(0.4, -0.12, 0.04, 0.04, 'rgba(255,255,255,0.9)');
+          const bw = c.stout ? 0.19 : 0.13;
+          ctx.beginPath();
+          ctx.moveTo(-u * bw, u * 0.12);
+          ctx.lineTo(u * bw, u * 0.12);
+          ctx.lineTo(0, u * (c.stout ? 0.4 : 0.42));
+          ctx.closePath();
+          ctx.fillStyle = c.beak;
+          ctx.fill();
+          if (b.carry) {
+            ctx.scale(u * 4, u * 4);
+            B.carry(ctx, b.carry, 0.11);
+          }
+          ctx.restore();
+        },
+        // What a bird brings in its beak, in its own units: moss, hair, a caterpillar.
+        carry(ctx, what, y) {
+          if (what === 'moss') {
+            for (const [dx, dy, col] of [
+              [-0.025, -0.01, '#6e7a44'],
+              [0.022, -0.02, '#8a9658'],
+              [0, -0.04, '#5c6638'],
+            ]) {
+              B.ellipse(ctx, dx, y + dy, 0.034, 0.022);
+              ctx.fillStyle = col;
+              ctx.fill();
+            }
+          } else if (what === 'hair') {
+            ctx.strokeStyle = '#efe6d2';
+            ctx.lineWidth = 0.006;
+            for (const dx of [-0.07, -0.02, 0.04, 0.08]) {
+              ctx.beginPath();
+              ctx.moveTo(0, y + 0.01);
+              ctx.quadraticCurveTo(dx, y - 0.05, dx * 1.6, y - 0.01);
+              ctx.stroke();
+            }
+          } else if (what === 'food') {
+            ctx.strokeStyle = '#86ad42';
+            ctx.lineCap = 'round';
+            ctx.lineWidth = 0.02;
+            ctx.beginPath();
+            ctx.moveTo(-0.055, y);
+            ctx.quadraticCurveTo(0, y - 0.035, 0.055, y + 0.005);
+            ctx.stroke();
+          }
+        },
+        lighten(c, e) {
+          return `rgb(${B.hex(c).map((v) => Math.round(v + (255 - v) * e))})`;
+        },
+        darken(c, e) {
+          return `rgb(${B.hex(c).map((v) => Math.round(v * (1 - e)))})`;
+        },
+
+        // One frame. The overlay's clock and the status line are set here too.
+        draw() {
+          const cv = B.$('canvas');
+          if (!cv || !B.W || !B.season) return null;
+          const now = Date.now();
+          const st = B.at(now);
+          const ctx = cv.getContext('2d');
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.drawImage(B.backdrop(st.night), 0, 0);
+          B.drawNest(ctx, st);
+          if (!st.night) {
+            // The light come through the hole, falling on the nest.
+            const [x, y, s] = B.map(0.12, 0.22);
+            const sun = ctx.createRadialGradient(x, y, 0, x, y, 0.3 * s);
+            sun.addColorStop(0, 'rgba(255,238,200,0.2)');
+            sun.addColorStop(1, 'rgba(255,238,200,0)');
+            ctx.fillStyle = sun;
+            B.ellipse(ctx, x, y, 0.3 * s, 0.2 * s, -0.3);
+            ctx.fill();
+          }
+          B.drawEggs(ctx, st);
+          B.drawShells(ctx, st);
+          B.drawChicks(ctx, st, now);
+          // The sitting bird over the eggs; one looking in, last, in the hole.
+          const order = [...st.birds].sort((a, b) => (a.peek ? 1 : 0) - (b.peek ? 1 : 0));
+          for (const b of order) B.drawBird(ctx, { ...b, night: st.night }, st.S);
+          ctx.drawImage(B.vignette(st.night), 0, 0);
+          // Fine sensor grain, moved at each frame.
+          const nz = ctx.createPattern(B.noise(), 'repeat');
+          ctx.save();
+          ctx.globalAlpha = st.night ? 0.1 : 0.04;
+          ctx.globalCompositeOperation = 'overlay';
+          ctx.imageSmoothingEnabled = false;
+          const px = Math.max(1, Math.round(B.W / 320));
+          ctx.scale(px, px);
+          ctx.translate(-Math.floor(Math.random() * 128), -Math.floor(Math.random() * 96));
+          ctx.fillStyle = nz;
+          ctx.fillRect(0, 0, B.W / px + 128, B.H / px + 96);
+          ctx.restore();
+          cv.classList.toggle('ir', st.night);
+          B.osd(now, st.night);
+          B.tell(st);
+          return st;
+        },
+        osd(now, night) {
+          const d = new Date(now);
+          const p = (v) => String(v).padStart(2, '0');
+          B.$('.clock').textContent = B.reduced ? `${p(d.getHours())}:${p(d.getMinutes())}` : `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+          B.$('.date').textContent = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+          B.$('.infrared').hidden = !night;
+          B.$('.dot').classList.toggle('off', !B.reduced && d.getSeconds() % 2 === 1);
+        },
+        // The sentence under the picture; told to a screen reader when it changes, never as it first draws.
+        tell(st) {
+          const cap = B.$('.bh-cap');
+          if (B.said === `${st.sentence}/${st.S.kind}`) return;
+          if (cap.textContent !== st.sentence) {
+            cap.textContent = st.sentence;
+            if (B.said !== null) B.$('.bh-sr').textContent = st.sentence;
+          }
+          B.said = `${st.sentence}/${st.S.kind}`;
+          const known = st.phase !== 'empty';
+          B.$('.bh-name').textContent = known ? st.S.sp.name[0].toUpperCase() + st.S.sp.name.slice(1) : 'Nest box, camera in the roof';
+          B.$('.bh-sp').hidden = !known;
+          B.$('.bh-latin').textContent = st.S.sp.latin;
+        },
+
+        // Frames only while the widget can be seen: about 7 a second while something moves, one a second for the
+        // clock otherwise, one every 5 seconds under reduced motion. Nothing at all while hidden.
+        tick() {
+          B.timer = 0;
+          if (!B.visible()) return;
+          const st = B.draw();
+          if (!st) return;
+          const moving = st.birds.length > 0 || st.beg > 0 || st.leaving || st.stir || st.phase === 'restless';
+          const now = Date.now();
+          const delay = B.reduced ? 5000 : moving ? 140 : 1000 - (now % 1000) + 5;
+          B.timer = setTimeout(B.tick, delay);
+        },
+        visible: () => document.visibilityState === 'visible' && B.inView,
+        wake() {
+          clearTimeout(B.timer);
+          B.timer = 0;
+          if (B.visible()) B.tick();
+        },
+        layout() {
+          const cv = B.$('canvas');
+          const w = cv.clientWidth;
+          if (!w) return;
+          const dpr = Math.min(2, window.devicePixelRatio || 1);
+          B.W = Math.round(w * dpr);
+          B.H = Math.round(B.W * 0.75);
+          if (cv.width !== B.W || cv.height !== B.H) {
+            cv.width = B.W;
+            cv.height = B.H;
+          }
+          B.k = B.W / 2;
+          B.cx = B.W / 2;
+          B.cy = B.H / 2;
+          B.wake();
+        },
+        // For checks: a season set by hand, then drawn.
+        reload() {
+          B.season = B.read();
+          B.cache = null;
+          B.wake();
+          return B.season;
+        },
+      };
+
+      widget.addEventListener('load', () => {
+        B.season = B.read();
+        B.cache = null;
+        if (B.wired) return B.layout();
+        B.wired = true;
+        const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+        B.reduced = mq.matches;
+        mq.addEventListener('change', () => {
+          B.reduced = mq.matches;
+          B.wake();
+        });
+        new ResizeObserver(B.layout).observe(B.$('.bh-view'));
+        new IntersectionObserver((entries) => {
+          B.inView = entries[entries.length - 1].isIntersecting;
+          B.wake();
+        }).observe(B.$('.bh-view'));
+        document.addEventListener('visibilitychange', B.wake);
+        widget.addEventListener('settingschange', (e) => {
+          if (!e.detail || !e.detail.names.includes('bird')) return;
+          e.preventDefault();
+          const pick = widget.settings.get('bird');
+          B.season.sp = B.SPECIES[pick] ? pick : null;
+          B.save(B.season);
+          B.cache = null;
+          B.wake();
+        });
+        widget.addEventListener('action', (e) => {
+          if (e.detail.id !== 'reset') return;
+          B.season = B.newSeason();
+          B.cache = null;
+          B.wake();
+        });
+        B.layout();
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,992 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <!-- The map is the widget, edge to edge: the host puts no padding round its body (SWA 7.3.2). -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Startside Run</title>
+    <meta name="description" content="Drop a run's GPX file: its route on the map, its figures. The run lives in the widget, and goes with it when you send it." />
+    <meta name="apiVersion" content="1.0" />
+    <meta name="category" content="From the lab" />
+    <!-- A GPX dragged from the computer onto the widget is its own, not the page's (SWA 4.5). -->
+    <meta name="acceptFiles" content=".gpx" />
+    <meta name="version" content="0.1" />
+    <meta name="author" content="Camille" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23e6ece3'/%3E%3Cpath d='M3.5 12.5C4 9 7.5 10.5 8 7.5S11 4 12.5 3.5' fill='none' stroke='%232f5bd3' stroke-width='1.8' stroke-linecap='round'/%3E%3Ccircle cx='3.5' cy='12.5' r='1.7' fill='%232e9e4f'/%3E%3Ccircle cx='12.5' cy='3.5' r='1.7' fill='%23242428'/%3E%3C/svg%3E"
+    />
+    <style>
+      .sr {
+        --sr-text: var(--text, light-dark(#242428, #f2f2f2));
+        --sr-muted: var(--muted, light-dark(#6d6d78, #a9a9ae));
+        --sr-line: var(--accent, #2f5bd3);
+        --sr-ground: light-dark(#e9ede6, #1f252b);
+        color: var(--sr-text);
+        font:
+          12px/1.4 system-ui,
+          -apple-system,
+          'Segoe UI',
+          sans-serif;
+      }
+      .sr [hidden] {
+        display: none !important;
+      }
+      .sr button {
+        font: inherit;
+      }
+      .sr :focus-visible {
+        outline: 2px solid var(--sr-text);
+        outline-offset: 2px;
+      }
+
+      /* Empty: the whole widget is where the file goes. A plain ground with a few contour lines and a dotted route
+         to a finish, nothing moving; the words in the middle. */
+      .sr .sr-drop {
+        position: relative;
+        display: grid;
+        place-items: center;
+        aspect-ratio: 8 / 5;
+        min-height: 190px;
+        overflow: hidden;
+        background: var(--sr-ground);
+        text-align: center;
+      }
+      .sr .sr-drop > svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .sr .sr-contour {
+        fill: none;
+        stroke: light-dark(rgb(90 110 80 / 0.16), rgb(200 220 190 / 0.1));
+        stroke-width: 1;
+      }
+      .sr .sr-trail {
+        fill: none;
+        stroke: var(--sr-line);
+        stroke-width: 2.5;
+        stroke-linecap: round;
+        stroke-dasharray: 0.1 7;
+        opacity: 0.55;
+      }
+      .sr .sr-ask {
+        position: relative;
+        display: grid;
+        justify-items: center;
+        gap: 8px;
+        padding: 16px max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left));
+      }
+      .sr .sr-ask h2 {
+        margin: 0;
+        font-size: 16px;
+        line-height: 1.2;
+      }
+      .sr .sr-ask p {
+        margin: 0;
+        max-width: 30em;
+        color: var(--sr-muted);
+        font-size: 11px;
+        text-wrap: balance;
+      }
+      .sr .sr-pick {
+        padding: 6px 14px;
+        border: 0;
+        border-radius: 999px;
+        cursor: pointer;
+        font-weight: 600;
+        /* The accent's ink reads at 5.4:1 on white (src/look/accents.ts), so white reads as well on it. */
+        color: #fff;
+        background: var(--accent-ink, #2a55c4);
+      }
+      .sr .sr-pick:hover {
+        filter: brightness(1.08);
+      }
+      .sr .sr-error {
+        color: light-dark(#b3261e, #ff8a80) !important;
+        font-weight: 600;
+      }
+      /* A file held over the widget: the ground lights up, the edge drawn in the line's color. */
+      .sr.sr-over .sr-drop {
+        background: light-dark(#dfe7f7, #1d2840);
+        box-shadow: inset 0 0 0 2px var(--sr-line);
+      }
+
+      /* The run: the map edge to edge, then its name and figures. OpenStreetMap's tiles at their own size in a
+         400-wide box scaled to the widget, the route over them in the same coordinates (as Strava Activity). */
+      .sr .sr-map {
+        position: relative;
+        overflow: hidden;
+        background: var(--sr-ground);
+      }
+      .sr .sr-map img {
+        position: absolute;
+        max-width: none;
+        filter: saturate(0.55) brightness(1.03);
+        user-select: none;
+      }
+      :root[data-color-scheme='dark'] .sr .sr-map img {
+        filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.45);
+      }
+      .sr .sr-map svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .sr .sr-osm {
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        padding: 1px 5px;
+        font-size: 9px;
+        color: light-dark(#333, #ddd);
+        background: light-dark(rgb(255 255 255 / 0.8), rgb(20 20 20 / 0.75));
+        border-top-left-radius: 3px;
+      }
+      .sr .sr-osm a {
+        color: inherit;
+      }
+      .sr .sr-info {
+        padding: 8px max(10px, env(safe-area-inset-right)) max(9px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+      }
+      .sr .sr-name {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 700;
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+      }
+      .sr .sr-when {
+        margin: 1px 0 0;
+        color: var(--sr-muted);
+        font-size: 10px;
+      }
+      /* The figures in an even grid: six as two rows of three, three rows of two when narrow; four or two in pairs. */
+      .sr .sr-info {
+        container-type: inline-size;
+      }
+      .sr .sr-stats {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px 10px;
+        margin: 8px 0 0;
+        padding: 7px 0 0;
+        border-top: 1px solid light-dark(#ececf2, #33373d);
+      }
+      .sr .sr-stats[data-n='4'],
+      .sr .sr-stats[data-n='2'] {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      @container (max-width: 260px) {
+        .sr .sr-stats {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      .sr .sr-stats div {
+        min-width: 0;
+      }
+      .sr .sr-stats dt {
+        font-size: 9px;
+        color: var(--sr-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .sr .sr-stats dd {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .sr .sr-stats dd small {
+        font-size: 10px;
+        font-weight: 400;
+        color: var(--sr-muted);
+      }
+      .sr .sr-note {
+        margin: 7px 0 0;
+        color: var(--sr-muted);
+        font-size: 10px;
+      }
+      .sr .sr-sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <!-- The run's title, the widget's own (#104, tried here first): the GPX's name as dropped, else the sport's.
+           It names the run in the card and, with the day, in the title bar; sent with the run. -->
+      <label>Title <input type="text" name="title" value="" maxlength="120" data-send /></label>
+      <label
+        >Units
+        <select name="units">
+          <option value="metric" selected>km, m</option>
+          <option value="imperial">mi, ft</option>
+        </select>
+      </label>
+      <label>Show map under route <input type="checkbox" name="tiles" checked /></label>
+      <label
+        >Hide the first and last 200 m
+        <input
+          type="checkbox"
+          name="hide"
+          checked
+          data-hint="A run often starts and ends at home: those stretches are left out of the map and of the run this widget holds and sends."
+      /></label>
+      <!-- The run, sent with the widget (data-send), in public formats:
+           run: a JSON summary, {"v":1,"name":"Saturday Morning Run","sport":"running","start":"2026-11-21T07:42:10Z",
+             "dist":10431,"moving":3332,"elapsed":3425,"gain":41,"hr":[152,171],"cad":172,"hidden":200,"every":1,
+             "route":"<an encoded polyline, Google's format, 1e-5 degrees>","file":"run.gpx","bytes":872000,
+             "gz":[4,61234]}: the figures are the whole run's, read from the file as dropped; the route is what the
+             held GPX draws (its ends left out when hidden), simplified; hidden: the metres left out at each end (0:
+             none); every: 1, or 2, 4… when points were thinned to fit; gz: how many parts and characters the GPX has.
+           gpx0…gpx3: the GPX itself, gzipped (RFC 1952), in base64, cut in parts under the host's 20,000 characters
+             a setting (Startside: 100,000 for a widget's settings together). Its ends left out when "hide" is on. -->
+      <input type="hidden" name="run" value="" data-send />
+      <input type="hidden" name="gpx0" value="" data-send />
+      <input type="hidden" name="gpx1" value="" data-send />
+      <input type="hidden" name="gpx2" value="" data-send />
+      <input type="hidden" name="gpx3" value="" data-send />
+    </form>
+    <menu id="actions" hidden>
+      <button type="button" name="download" data-icon="download" data-save=".gpx" disabled>Download GPX</button>
+      <button type="button" name="clear" data-icon="reset" data-confirm="Take this run out of the widget? Its GPX goes with it." disabled>
+        Another run
+      </button>
+    </menu>
+    <div class="sr">
+      <section class="sr-drop" hidden>
+        <svg viewBox="0 0 400 250" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <path class="sr-contour" d="M-20 60C60 30 120 70 200 50S330 10 420 40" />
+          <path class="sr-contour" d="M-20 90C70 60 130 105 210 82S330 45 420 72" />
+          <path class="sr-contour" d="M-20 205C80 190 150 230 240 214S350 175 420 196" />
+          <path class="sr-contour" d="M-20 232C90 220 160 255 250 240S360 205 420 224" />
+          <path class="sr-contour" d="M300 140c22-14 58-10 64 10s-22 38-46 34-36-30-18-44z" />
+          <path class="sr-contour" d="M286 138c30-26 86-20 94 14s-34 56-70 50-52-42-24-64z" />
+          <path class="sr-trail" d="M22 232C80 240 150 218 220 226S330 226 350 176 352 82 378 34" />
+        </svg>
+        <div class="sr-ask">
+          <h2>Drop a GPX file</h2>
+          <button type="button" class="sr-pick">Choose a file</button>
+          <p class="sr-hint">A run exported from Strava, Garmin Connect or any watch. It stays in this widget, and goes with it when you send it.</p>
+          <p class="sr-error" hidden></p>
+        </div>
+        <input class="sr-file" type="file" accept=".gpx,application/gpx+xml" hidden />
+      </section>
+      <section class="sr-run" hidden>
+        <div class="sr-map"></div>
+        <div class="sr-info">
+          <h2 class="sr-name"></h2>
+          <p class="sr-when"></p>
+          <dl class="sr-stats"></dl>
+          <p class="sr-note" hidden></p>
+        </div>
+      </section>
+      <p class="sr-sr" role="status"></p>
+    </div>
+    <script>
+      /*
+      - 0.1 : a first version (November 21, 2026, issue #108; François: "we start GPX based with a default state like
+              an upload. People drop their GPX. Result should look like Strava Run"). A GPX dropped or chosen is read
+              with DOMParser (any namespace; heart rate and cadence from Garmin's TrackPointExtension when there),
+              its figures worked out from its points, its route drawn on OpenStreetMap's tiles as Strava Activity
+              draws one. The GPX is kept in the widget's settings, gzipped, with a JSON summary, so a copy sent is
+              the run itself, with no service behind it. Before it landed (François, the same day): the tiles fetched
+              by the page (widget.fetchImage), six figures at most in an even grid (no cadence), no line saying the
+              ends are hidden, and a Title setting of the widget's own, shown with the day in the title bar (#104).
+      */
+      const R = {
+        PART: 19000, // characters of base64 a setting, under the host's 20,000
+        PARTS: 4,
+        HIDE: 200, // metres left out at each end
+        MAX_FILE: 25 * 1024 * 1024, // Strava's own limit for an upload
+        run: null, // the summary drawn
+
+        $(sel) {
+          return widget.body.querySelector(sel);
+        },
+        el(tag, cls, text) {
+          const e = widget.createElement(tag, cls ? { class: cls } : {});
+          if (text) e.textContent = text;
+          return e;
+        },
+        say(text) {
+          const s = R.$('.sr [role="status"]');
+          if (s.textContent !== text) s.textContent = text;
+        },
+
+        // ------------------------------------------------------------ reading a GPX
+
+        parse(text) {
+          const doc = new DOMParser().parseFromString(text, 'application/xml');
+          if (doc.getElementsByTagName('parsererror').length || !doc.documentElement || doc.documentElement.localName !== 'gpx') {
+            throw new Error('This file isn’t a GPX file: it should be one exported from a run (.gpx).');
+          }
+          const child = (el, name) => [...el.children].find((c) => c.localName === name);
+          const text1 = (el, name) => {
+            const c = el && child(el, name);
+            return c ? c.textContent.trim() : '';
+          };
+          const ext = (pt, name) => {
+            const e = pt.getElementsByTagNameNS('*', name)[0];
+            const v = e ? Number(e.textContent) : NaN;
+            return Number.isFinite(v) ? v : null;
+          };
+          const trk = doc.getElementsByTagNameNS('*', 'trk')[0];
+          const meta = child(doc.documentElement, 'metadata');
+          const segs = [];
+          let any = 0;
+          for (const seg of doc.getElementsByTagNameNS('*', 'trkseg')) {
+            const pts = [];
+            for (const p of seg.children) {
+              if (p.localName !== 'trkpt') continue;
+              any++;
+              const lat = parseFloat(p.getAttribute('lat'));
+              const lon = parseFloat(p.getAttribute('lon'));
+              if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+              const ele = parseFloat(text1(p, 'ele'));
+              const t = Date.parse(text1(p, 'time'));
+              pts.push({ lat, lon, ele: Number.isFinite(ele) ? ele : null, t: Number.isFinite(t) ? t / 1000 : null, hr: ext(p, 'hr'), cad: ext(p, 'cad'), node: p });
+            }
+            if (pts.length) segs.push(pts);
+          }
+          if (!segs.length) {
+            if (any) throw new Error('This GPX has no positions: a treadmill or indoor run has no route to draw.');
+            if (doc.getElementsByTagNameNS('*', 'rtept').length) throw new Error('This GPX is a planned route, not a run: it has no recorded track.');
+            throw new Error('This GPX has no track: nothing was recorded in it.');
+          }
+          const first = segs[0][0];
+          return {
+            doc,
+            segs,
+            name: text1(trk, 'name') || text1(meta, 'name') || '',
+            sport: text1(trk, 'type'),
+            start: first.t ? new Date(first.t * 1000).toISOString() : text1(meta, 'time') || '',
+          };
+        },
+
+        meters(a, b) {
+          const rad = Math.PI / 180;
+          const dLat = (b.lat - a.lat) * rad;
+          const dLon = (b.lon - a.lon) * rad;
+          const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
+          return 2 * 6371008.8 * Math.asin(Math.min(1, Math.sqrt(h)));
+        },
+
+        kind(sport) {
+          const s = String(sport || '').toLowerCase();
+          if (/ride|cycl|bik/.test(s)) return 'ride';
+          if (/hik/.test(s)) return 'hike';
+          if (/walk/.test(s)) return 'walk';
+          if (/swim/.test(s)) return 'swim';
+          return 'run';
+        },
+
+        // The figures, from the points as recorded: distance along each segment (no line across a pause between
+        // segments), moving time the intervals at walking pace or more, elevation gain past a 2 m dead band (a
+        // GPS's height wanders), heart rate and cadence averaged over the points that have them.
+        figures(g) {
+          const kind = R.kind(g.sport);
+          const slow = kind === 'ride' ? 1 : kind === 'run' ? 1 : 0.5; // m/s, below it: stopped
+          let dist = 0;
+          let moving = 0;
+          let gain = 0;
+          let hrSum = 0;
+          let hrN = 0;
+          let hrMax = 0;
+          let cadSum = 0;
+          let cadN = 0;
+          let t0 = null;
+          let t1 = null;
+          for (const pts of g.segs) {
+            let low = null;
+            pts.forEach((p, i) => {
+              if (p.t != null) {
+                if (t0 == null) t0 = p.t;
+                t1 = p.t;
+              }
+              if (p.hr > 0) {
+                hrSum += p.hr;
+                hrN++;
+                hrMax = Math.max(hrMax, p.hr);
+              }
+              if (p.ele != null) {
+                if (low == null) low = p.ele;
+                else if (p.ele < low) low = p.ele;
+                else if (p.ele - low >= 2) {
+                  gain += p.ele - low;
+                  low = p.ele;
+                }
+              }
+              if (!i) return;
+              const q = pts[i - 1];
+              const d = R.meters(q, p);
+              dist += d;
+              const dt = p.t != null && q.t != null ? p.t - q.t : 0;
+              if (dt > 0 && d / dt >= slow) {
+                moving += dt;
+                if (p.cad > 0) {
+                  cadSum += p.cad;
+                  cadN++;
+                }
+              }
+            });
+          }
+          const out = { dist: Math.round(dist), gain: Math.round(gain) };
+          if (t0 != null && t1 > t0) {
+            out.moving = Math.round(moving);
+            out.elapsed = Math.round(t1 - t0);
+          }
+          if (hrN) out.hr = [Math.round(hrSum / hrN), Math.round(hrMax)];
+          // Garmin and Strava write a run's cadence per leg: the steps a minute are twice it.
+          if (cadN) out.cad = Math.round((cadSum / cadN) * (kind === 'ride' ? 1 : 2));
+          return out;
+        },
+
+        // The points kept: the first and last `hide` metres along the whole run left out (a run's ends are often
+        // home). A segment emptied goes too.
+        trimmed(g, hide) {
+          if (!hide) return g.segs;
+          const all = g.segs.flat();
+          let total = 0;
+          const at = all.map((p, i) => (total += i ? R.meters(all[i - 1], p) : 0));
+          const keep = new Set(all.filter((p, i) => at[i] >= hide && at[i] <= total - hide));
+          return g.segs.map((pts) => pts.filter((p) => keep.has(p))).filter((pts) => pts.length);
+        },
+
+        // The route drawn, at most about 500 points: Douglas-Peucker in metres, its tolerance raised until it fits.
+        // A point's distance is to the segment between the two points kept, not to the line through them: a loop
+        // back home has its ends on the same spot, an out-and-back its turnaround on that line (Codex, #110).
+        simplify(pts) {
+          if (pts.length <= 2) return pts;
+          const k = Math.cos((pts[0].lat * Math.PI) / 180) * 111320;
+          const xy = pts.map((p) => [p.lon * k, p.lat * 111320]);
+          const run = (tol) => {
+            const keep = new Uint8Array(pts.length);
+            keep[0] = keep[pts.length - 1] = 1;
+            const stack = [[0, pts.length - 1]];
+            while (stack.length) {
+              const [a, b] = stack.pop();
+              const [ax, ay] = xy[a];
+              const [bx, by] = xy[b];
+              const dx = bx - ax;
+              const dy = by - ay;
+              const len2 = dx * dx + dy * dy;
+              let far = -1;
+              let farD = tol;
+              for (let i = a + 1; i < b; i++) {
+                const [px, py] = xy[i];
+                // The nearest point of the segment (its start when both ends are one spot).
+                const t = len2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
+                const d = Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+                if (d > farD) {
+                  farD = d;
+                  far = i;
+                }
+              }
+              if (far > 0) {
+                keep[far] = 1;
+                stack.push([a, far], [far, b]);
+              }
+            }
+            return pts.filter((p, i) => keep[i]);
+          };
+          let tol = 2;
+          let out = run(tol);
+          while (out.length > 500) out = run((tol *= 1.6));
+          return out;
+        },
+
+        // Google's encoded polyline (precision 1e-5): the public format maps and fitness sites use for a route.
+        encode(pts) {
+          let lat = 0;
+          let lon = 0;
+          let s = '';
+          const num = (v) => {
+            v = v < 0 ? ~(v << 1) : v << 1;
+            while (v >= 0x20) {
+              s += String.fromCharCode((0x20 | (v & 0x1f)) + 63);
+              v >>= 5;
+            }
+            s += String.fromCharCode(v + 63);
+          };
+          for (const p of pts) {
+            const a = Math.round(p.lat * 1e5);
+            const b = Math.round(p.lon * 1e5);
+            num(a - lat);
+            num(b - lon);
+            lat = a;
+            lon = b;
+          }
+          return s;
+        },
+        decode(str) {
+          const points = [];
+          let lat = 0;
+          let lng = 0;
+          let i = 0;
+          while (i < str.length) {
+            let shift = 0;
+            let result = 0;
+            let b;
+            do {
+              b = str.charCodeAt(i++) - 63;
+              result |= (b & 0x1f) << shift;
+              shift += 5;
+            } while (b >= 0x20 && i < str.length);
+            lat += result & 1 ? ~(result >> 1) : result >> 1;
+            shift = 0;
+            result = 0;
+            do {
+              b = str.charCodeAt(i++) - 63;
+              result |= (b & 0x1f) << shift;
+              shift += 5;
+            } while (b >= 0x20 && i < str.length);
+            lng += result & 1 ? ~(result >> 1) : result >> 1;
+            points.push([lat / 1e5, lng / 1e5]);
+          }
+          return points;
+        },
+
+        // ------------------------------------------------------------ keeping it: gzip, base64, parts
+
+        async gzip(text) {
+          const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
+          const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+          let s = '';
+          for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+          return btoa(s);
+        },
+        async gunzip(b64) {
+          const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+          const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+          return new Response(stream).text();
+        },
+
+        // The GPX held: the file's own, its hidden ends' points taken out, and thinned (every other point, then
+        // again) only when gzipped it wouldn't fit the settings. Its <bounds>, which would say where the ends are,
+        // goes when points do.
+        async held(g, segs) {
+          // The clone's points in the same order as the file's: the n-th of one is the n-th of the other.
+          const doc = g.doc.cloneNode(true);
+          const nodes = [...doc.getElementsByTagNameNS('*', 'trkpt')];
+          const orig = [...g.doc.getElementsByTagNameNS('*', 'trkpt')];
+          const keep = new Set(segs.flat().map((p) => p.node));
+          const drop = (n) => {
+            const prev = n.previousSibling;
+            if (prev && prev.nodeType === 3 && !prev.textContent.trim()) prev.remove();
+            n.remove();
+          };
+          if (segs !== g.segs) {
+            orig.forEach((n, i) => keep.has(n) || drop(nodes[i]));
+            [...doc.getElementsByTagNameNS('*', 'bounds')].forEach(drop);
+          }
+          const xml = () => new XMLSerializer().serializeToString(doc);
+          let every = 1;
+          let b64 = await R.gzip(xml());
+          while (b64.length > R.PART * R.PARTS && every < 32) {
+            for (const seg of doc.getElementsByTagNameNS('*', 'trkseg')) {
+              const pts = [...seg.children].filter((c) => c.localName === 'trkpt');
+              pts.forEach((n, i) => i % 2 === 1 && i < pts.length - 1 && drop(n));
+            }
+            every *= 2;
+            b64 = await R.gzip(xml());
+          }
+          if (b64.length > R.PART * R.PARTS) throw new Error('This run is too long for the widget to hold.');
+          return { b64, every };
+        },
+
+        save(run, b64) {
+          const parts = [];
+          for (let i = 0; i < R.PARTS; i++) parts.push(b64.slice(i * R.PART, (i + 1) * R.PART));
+          run.gz = [parts.filter(Boolean).length, b64.length];
+          parts.forEach((p, i) => widget.settings.set('gpx' + i, p));
+          widget.settings.set('run', JSON.stringify(run));
+          // A host refusing a value too big keeps the old one: read back, so the widget never shows a run it lost.
+          const back = R.heldGpx();
+          if (widget.settings.get('run') !== JSON.stringify(run) || back !== b64) throw new Error('This page couldn’t keep the run: it may be too big.');
+        },
+
+        // The held GPX's base64, or '' when it's missing or cut short.
+        heldGpx() {
+          const run = R.read();
+          if (!run || !Array.isArray(run.gz)) return '';
+          let s = '';
+          for (let i = 0; i < run.gz[0] && i < R.PARTS; i++) s += String(widget.settings.get('gpx' + i) || '');
+          return s.length === run.gz[1] ? s : '';
+        },
+
+        // The summary, read defensively: anything off and the widget asks for a file again.
+        read() {
+          try {
+            const run = JSON.parse(String(widget.settings.get('run') || ''));
+            return run && typeof run === 'object' && run.v === 1 && typeof run.route === 'string' ? run : null;
+          } catch {
+            return null;
+          }
+        },
+
+        // ------------------------------------------------------------ a file given
+
+        async take(file) {
+          R.error('');
+          if (!file) return;
+          if (file.size > R.MAX_FILE) return R.error('This file is too big for a run (25 MB at most).');
+          R.say('Reading ' + file.name + '…');
+          try {
+            const text = await file.text();
+            const g = R.parse(text);
+            const hide = widget.settings.get('hide') ? R.HIDE : 0;
+            const run = await R.build(g, hide, { file: file.name, bytes: file.size });
+            widget.settings.set('title', (g.name || R.sportName[R.kind(g.sport)]).slice(0, 120));
+            // The file as dropped, for its owner's Download GPX and for showing its ends again: the widget's own
+            // memory (2 MB in Startside), never sent.
+            const original = await R.gzip(text);
+            await widget.storage.memory.set('original', { name: file.name, b64: original }).catch(() => {});
+            R.show(run);
+            R.say('Run added: ' + (run.name || 'a run') + '.');
+          } catch (e) {
+            R.error(e && e.message ? e.message : 'This file couldn’t be read.');
+          }
+        },
+
+        async build(g, hide, from) {
+          const segs = R.trimmed(g, hide);
+          if (!segs.flat().length) throw new Error('This run is shorter than its hidden ends: nothing would be left to show.');
+          const kept = await R.held(g, segs);
+          const run = Object.assign(
+            { v: 1, name: g.name, sport: g.sport, start: g.start },
+            R.figures(g),
+            { hidden: hide, every: kept.every, route: R.encode(R.simplify(segs.flat())) },
+            from,
+          );
+          R.save(run, kept.b64);
+          return run;
+        },
+
+        error(text) {
+          const p = R.$('.sr-error');
+          p.textContent = text;
+          p.hidden = !text;
+          if (text) R.say(text);
+        },
+
+        // ------------------------------------------------------------ drawing
+
+        imperial() {
+          return widget.settings.get('units') === 'imperial';
+        },
+        unit() {
+          return R.imperial() ? 1609.344 : 1000;
+        },
+        distance(m) {
+          const v = m / R.unit();
+          return [v.toLocaleString('en', { maximumFractionDigits: v < 100 ? 2 : 1 }), R.imperial() ? 'mi' : 'km'];
+        },
+        climb(m) {
+          return [Math.round(R.imperial() ? m * 3.28084 : m).toLocaleString('en'), R.imperial() ? 'ft' : 'm'];
+        },
+        duration(s) {
+          const h = Math.floor(s / 3600);
+          const m = Math.floor((s % 3600) / 60);
+          const sec = Math.round(s % 60);
+          return h ? h + ':' + String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0') : m + ':' + String(sec).padStart(2, '0');
+        },
+        mmss(s) {
+          const m = Math.floor(s / 60);
+          const sec = Math.round(s % 60);
+          return sec === 60 ? m + 1 + ':00' : m + ':' + String(sec).padStart(2, '0');
+        },
+        when(iso) {
+          const d = new Date(iso);
+          if (isNaN(d)) return '';
+          return (
+            d.toLocaleDateString('en', {
+              weekday: 'long',
+              month: 'long',
+              day: 'numeric',
+              year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+            }) +
+            ' at ' +
+            d.getHours() +
+            ':' +
+            String(d.getMinutes()).padStart(2, '0')
+          );
+        },
+        sportName: { run: 'Run', ride: 'Ride', walk: 'Walk', hike: 'Hike', swim: 'Swim' },
+
+        // The route on OpenStreetMap's tiles, in Web Mercator as the tiles are: a 400-wide box, as tall as the
+        // route's shape (two thirds at most, half at least), the deepest zoom that fits it (17 at most), the
+        // tiles at their own 256 px. Credited on the map (OpenStreetMap's licence). Without tiles, the same box on
+        // the plain ground.
+        // A map tile, fetched by the page (widget.fetchImage, SWA 8.6), as Strava Activity's: framed, the widget's own
+        // request carries no Referer, and OpenStreetMap answers it with its "Access blocked" tile (issue #80). A host
+        // without it: the address. A tile that fails leaves the plain ground.
+        tile(img, url) {
+          if (typeof widget.fetchImage !== 'function') {
+            img.src = url;
+            return;
+          }
+          widget.fetchImage(url).then(
+            (address) => (img.src = address),
+            () => img.remove(),
+          );
+        },
+
+        map(points, tiles) {
+          const box = R.el('div', 'sr-map');
+          const T = 256;
+          const W = 400;
+          const pad = 26;
+          const world = points.map((p) => {
+            const lat = (Math.max(-85, Math.min(85, p[0])) * Math.PI) / 180;
+            return [((p[1] + 180) / 360) * T, ((1 - Math.log(Math.tan(lat) + 1 / Math.cos(lat)) / Math.PI) / 2) * T];
+          });
+          const xs = world.map((q) => q[0]);
+          const ys = world.map((q) => q[1]);
+          const x0 = Math.min(...xs);
+          const x1 = Math.max(...xs);
+          const y0 = Math.min(...ys);
+          const y1 = Math.max(...ys);
+          const H = Math.round(W * Math.min(2 / 3, Math.max(1 / 2, (y1 - y0) / (x1 - x0 || 1e-9))));
+          const fit = Math.min((W - 2 * pad) / (x1 - x0 || 1e-9), (H - 2 * pad) / (y1 - y0 || 1e-9));
+          const z = Math.max(1, Math.min(17, Math.floor(Math.log2(fit))));
+          const k = Math.pow(2, z);
+          const ox = ((x0 + x1) / 2) * k - W / 2;
+          const oy = ((y0 + y1) / 2) * k - H / 2;
+          box.style.aspectRatio = W + ' / ' + H;
+          if (tiles) {
+            for (let tx = Math.floor(ox / T); tx * T < ox + W; tx++) {
+              for (let ty = Math.floor(oy / T); ty * T < oy + H; ty++) {
+                if (ty < 0 || ty >= k) continue;
+                const img = box.appendChild(widget.createElement('img', { alt: '', draggable: 'false', decoding: 'async' }));
+                R.tile(img, 'https://tile.openstreetmap.org/' + z + '/' + (((tx % k) + k) % k) + '/' + ty + '.png');
+                img.style.left = ((tx * T - ox) / W) * 100 + '%';
+                img.style.top = ((ty * T - oy) / H) * 100 + '%';
+                img.style.width = (T / W) * 100 + '%';
+                img.style.height = (T / H) * 100 + '%';
+                img.addEventListener('error', () => img.remove());
+              }
+            }
+          }
+          const at = (i) => [world[i][0] * k - ox, world[i][1] * k - oy];
+          const d = world.map((q, i) => (i ? 'L' : 'M') + at(i)[0].toFixed(1) + ' ' + at(i)[1].toFixed(1)).join('');
+          const ns = 'http://www.w3.org/2000/svg';
+          const svg = document.createElementNS(ns, 'svg');
+          svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+          svg.setAttribute('aria-hidden', 'true');
+          // A pale edge under the route, so it reads on any street; the line in the page's accent.
+          [
+            ['#fff', '6', '0.8'],
+            ['var(--sr-line)', '3', '1'],
+          ].forEach((line) => {
+            const path = svg.appendChild(document.createElementNS(ns, 'path'));
+            path.setAttribute('d', d);
+            path.setAttribute('fill', 'none');
+            path.setAttribute('style', 'stroke:' + line[0]);
+            path.setAttribute('stroke-width', line[1]);
+            path.setAttribute('stroke-opacity', line[2]);
+            path.setAttribute('stroke-linejoin', 'round');
+            path.setAttribute('stroke-linecap', 'round');
+          });
+          // The finish under, a size larger, the start over it: a run back where it began shows both, a green dot in a
+          // dark ring.
+          [
+            [points.length - 1, '#242428', '6'],
+            [0, '#2e9e4f', '4'],
+          ].forEach((m) => {
+            const p = at(m[0]);
+            const dot = svg.appendChild(document.createElementNS(ns, 'circle'));
+            dot.setAttribute('cx', p[0].toFixed(1));
+            dot.setAttribute('cy', p[1].toFixed(1));
+            dot.setAttribute('r', m[2]);
+            dot.setAttribute('fill', m[1]);
+            dot.setAttribute('stroke', '#fff');
+            dot.setAttribute('stroke-width', '2');
+          });
+          box.appendChild(svg);
+          if (tiles) {
+            const credit = box.appendChild(R.el('div', 'sr-osm'));
+            const a = widget.createElement('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' });
+            a.textContent = 'OpenStreetMap';
+            credit.append('© ', a, ' contributors');
+          }
+          return box;
+        },
+
+        show(run) {
+          R.run = run;
+          R.$('.sr-drop').hidden = true;
+          const view = R.$('.sr-run');
+          view.hidden = false;
+          const points = R.decode(run.route);
+          const map = view.querySelector('.sr-map');
+          if (points.length >= 2) map.replaceWith(R.map(points, widget.settings.get('tiles')));
+          else map.replaceWith(R.el('div', 'sr-map'));
+          const kind = R.kind(run.sport);
+          const name = String(widget.settings.get('title') || '').trim() || run.name || R.sportName[kind];
+          view.querySelector('.sr-name').textContent = name;
+          view.querySelector('.sr-when').textContent = [R.when(run.start), R.sportName[kind]].filter(Boolean).join(' · ');
+          // The title bar: the run's title and its day, "Morning Run · 21 Nov".
+          const day = Date.parse(run.start);
+          const bar = Number.isFinite(day) ? name + ' · ' + new Date(day).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : name;
+          widget.setTitle(bar.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]));
+
+          // Six figures at most, in an even grid (François: "plus joli"): distance, pace, moving time, elevation,
+          // heart rate and its maximum; the elapsed time fills a place one of them leaves, and goes when it would
+          // leave the grid odd. No cadence (still in the summary, which keeps the whole run's figures).
+          const num = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
+          const figures = [];
+          const stat = (label, v) => v && figures.push([label, v]);
+          if (num(run.dist)) stat('Distance', R.distance(run.dist));
+          if (num(run.dist) && num(run.moving)) {
+            const v = run.dist / run.moving;
+            stat(
+              kind === 'ride' ? 'Speed' : 'Pace',
+              kind === 'ride' ? [(v * (R.imperial() ? 2.236936 : 3.6)).toFixed(1), R.imperial() ? 'mph' : 'km/h'] : [R.mmss(R.unit() / v), R.imperial() ? '/mi' : '/km'],
+            );
+          }
+          if (num(run.moving)) stat('Moving time', [R.duration(run.moving)]);
+          if (num(run.gain)) stat('Elevation', R.climb(run.gain));
+          if (Array.isArray(run.hr) && num(run.hr[0])) stat('Heart rate', [String(run.hr[0]), 'bpm']);
+          if (Array.isArray(run.hr) && num(run.hr[1])) stat('Max HR', [String(run.hr[1]), 'bpm']);
+          if (figures.length < 6 && figures.length % 2 === 1 && num(run.elapsed) && num(run.moving) && run.elapsed - run.moving >= 60) {
+            figures.splice(3, 0, ['Elapsed', [R.duration(run.elapsed)]]);
+          }
+          const stats = view.querySelector('.sr-stats');
+          stats.replaceChildren();
+          stats.dataset.n = String(figures.length);
+          for (const [label, v] of figures) {
+            const box = stats.appendChild(R.el('div'));
+            box.appendChild(R.el('dt', null, label));
+            const dd = box.appendChild(R.el('dd', null, v[0]));
+            if (v[1]) dd.appendChild(R.el('small', null, ' ' + v[1]));
+          }
+
+          const note = view.querySelector('.sr-note');
+          note.textContent = run.every > 1 ? 'Points thinned to one in ' + run.every + ' to fit in the widget.' : '';
+          note.hidden = !(run.every > 1);
+          widget.setActionStates({ download: { disabled: false }, clear: { disabled: false } });
+        },
+
+        ask() {
+          R.run = null;
+          R.$('.sr-run').hidden = true;
+          R.$('.sr-drop').hidden = false;
+          widget.setTitle('Startside Run');
+          widget.setActionStates({ download: { disabled: true }, clear: { disabled: true } });
+        },
+
+        draw() {
+          const run = R.read();
+          if (run && R.heldGpx()) R.show(run);
+          else R.ask();
+        },
+
+        // ------------------------------------------------------------ settings and actions
+
+        // "Hide the first and last 200 m" changed: the held GPX made again from the file as dropped, when this copy
+        // still has it; else, hiding works on what's held, and showing the ends can't bring back what isn't here.
+        async rehide() {
+          const hide = widget.settings.get('hide') ? R.HIDE : 0;
+          const run = R.read();
+          if (!run || run.hidden === hide) return R.draw();
+          const kept = await widget.storage.memory.get('original').catch(() => undefined);
+          try {
+            if (kept && typeof kept.b64 === 'string') {
+              const g = R.parse(await R.gunzip(kept.b64));
+              R.show(await R.build(g, hide, { file: run.file, bytes: run.bytes }));
+            } else if (hide) {
+              const g = R.parse(await R.gunzip(R.heldGpx()));
+              const from = { file: run.file, bytes: run.bytes };
+              const segs = R.trimmed(g, hide);
+              const held = await R.held(g, segs);
+              const next = Object.assign({}, run, { hidden: run.hidden + hide, every: Math.max(run.every || 1, held.every), route: R.encode(R.simplify(segs.flat())) }, from);
+              R.save(next, held.b64);
+              R.show(next);
+            } else {
+              R.show(run);
+              R.say('This widget doesn’t have the whole run: drop its GPX again to show its ends.');
+            }
+          } catch (e) {
+            R.say(e.message);
+          }
+        },
+
+        async download(event) {
+          const run = R.read();
+          if (!run) return;
+          const kept = await widget.storage.memory.get('original').catch(() => undefined);
+          const own = kept && typeof kept.b64 === 'string' ? kept : null;
+          const text = await R.gunzip(own ? own.b64 : R.heldGpx());
+          const name = (own && own.name) || run.file || (run.name || 'run') + '.gpx';
+          widget.saveFile({ name: /\.gpx$/i.test(name) ? name : name + '.gpx', type: 'application/gpx+xml', data: text }, { action: event }).catch((e) => {
+            R.say(e && e.name === 'NotSupportedError' ? 'This page can’t save a GPX file yet.' : 'The GPX couldn’t be saved.');
+          });
+        },
+      };
+
+      widget.addEventListener('load', () => {
+        const root = R.$('.sr');
+        const input = R.$('.sr-file');
+        R.$('.sr-pick').addEventListener('click', () => input.click());
+        input.addEventListener('change', () => {
+          R.take(input.files && input.files[0]);
+          input.value = '';
+        });
+        // A file dropped anywhere on the widget while it asks for one.
+        let depth = 0;
+        const asking = () => !R.$('.sr-drop').hidden;
+        const files = (e) => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+        root.addEventListener('dragenter', (e) => {
+          if (!asking() || !files(e)) return;
+          e.preventDefault();
+          depth++;
+          root.classList.add('sr-over');
+        });
+        root.addEventListener('dragover', (e) => {
+          if (!asking() || !files(e)) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'copy';
+        });
+        root.addEventListener('dragleave', () => {
+          if (--depth <= 0) (depth = 0), root.classList.remove('sr-over');
+        });
+        root.addEventListener('drop', (e) => {
+          depth = 0;
+          root.classList.remove('sr-over');
+          if (!asking() || !files(e)) return;
+          e.preventDefault();
+          R.take(e.dataTransfer.files[0]);
+        });
+        R.draw();
+      });
+      widget.addEventListener('refresh', () => R.draw());
+      widget.addEventListener('settingschange', (event) => {
+        event.preventDefault();
+        const names = (event.detail && event.detail.names) || [];
+        if (names.includes('hide')) R.rehide();
+        else R.draw();
+      });
+      widget.addEventListener('action', (event) => {
+        if (event.detail.id === 'download') R.download(event);
+        if (event.detail.id === 'clear') {
+          for (let i = 0; i < R.PARTS; i++) widget.settings.set('gpx' + i, '');
+          widget.settings.set('run', '');
+          widget.settings.set('title', '');
+          widget.storage.memory.delete('original').catch(() => {});
+          R.ask();
+          R.$('.sr-pick').focus();
+        }
+      });
+    </script>
+  </body>
+</html>

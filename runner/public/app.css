@@ -1,0 +1,596 @@
+/* The page's look. Its variables are also what each widget's frame is given (app.js). From smallside's public/app.css
+   (December 11, 2026), with the host panel at the end. */
+
+:root {
+  --accent: #2b6fd6;
+  --accent-ink: #2866c5;
+  --accent-glow: #84abe7;
+  --page-bg: #f4f5f7;
+  --text: #2a2f36;
+  --muted: #6b7280;
+  --link: #2866c5;
+  --link-visited: #6f4aa3;
+  --bg: #ffffff;
+  --border: #dde1e6;
+  --hover: #f7f8fa;
+  --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  color-scheme: light;
+}
+
+/* Dark: chosen, or the system's (data-mode is always the mode in use: index.html's first script, then app.js). */
+:root[data-mode='dark'] {
+  --page-bg: #14191f;
+  --text: #d6dce3;
+  --muted: #98a3af;
+  --link: #84abe7;
+  --link-visited: #b9a3f0;
+  --bg: #242d36;
+  --border: #11171d;
+  --hover: #2b3640;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--page-bg);
+  color: var(--text);
+  font: 13px/1.4 var(--font-body);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.top {
+  /* Add content on the left, the title centered, the menus on the right. */
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 16px;
+}
+
+/* A narrow window: the title on its own row, above Add content and the menus. */
+@media (max-width: 600px) {
+  .top {
+    grid-template-columns: 1fr auto;
+  }
+
+  .top h1 {
+    grid-row: 1;
+    grid-column: 1 / -1;
+    text-align: center;
+  }
+}
+
+.top h1 {
+  margin: 0;
+  font-size: 18px;
+}
+
+#controls {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-self: end;
+}
+
+#controls label {
+  color: var(--muted);
+}
+
+/* Add content: a green plus, as Netvibes' own, and a sidebar pushing the columns aside. */
+#add-toggle {
+  justify-self: start;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#add-toggle::first-letter {
+  color: #3a9d23;
+}
+
+.page {
+  display: flex;
+  align-items: flex-start;
+}
+
+.page #board {
+  flex: 1;
+  min-width: 0;
+}
+
+#catalog {
+  flex: none;
+  width: 200px;
+  margin-left: 16px;
+  padding: 4px 0 16px;
+}
+
+#catalog-list h2 {
+  margin: 12px 0 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+#catalog-list button {
+  display: block;
+  width: 100%;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  /* One line each: a long title is cut. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+#catalog-list button:hover {
+  background: var(--hover);
+}
+
+#catalog-list p {
+  margin: 0;
+  color: var(--muted);
+}
+
+/* From a file…: the first thing in Add content, as a button. */
+#from-file,
+#export,
+#import {
+  padding: 3px 10px;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* What went wrong with files from disk, one line each. */
+#catalog-notice {
+  margin: 8px 0 0;
+  color: var(--text);
+  white-space: pre-line;
+}
+
+#catalog-notice:empty {
+  display: none;
+}
+
+/* A file from disk: its entry, and × to forget it. */
+.local-file {
+  display: flex;
+}
+
+#catalog-list .local-file button:last-child {
+  width: auto;
+  color: var(--muted);
+}
+
+/* A widget's icon, or its monogram (frame.js, widgetIcon). */
+.icon {
+  display: inline-flex;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  vertical-align: -3px;
+}
+
+.icon img {
+  width: 16px;
+  height: 16px;
+}
+
+.icon.monogram {
+  align-items: center;
+  justify-content: center;
+  border-radius: 3px;
+  background: var(--chrome, var(--accent));
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+/* A monogram in a colored title bar: the bar's own text color, never its color on its color. */
+.widget.tinted .bar .icon.monogram {
+  background: color-mix(in srgb, var(--chrome-ink) 22%, transparent);
+  color: var(--chrome-ink);
+}
+
+#board {
+  display: grid;
+  /* --columns: as many as fit at the column width (app.js). */
+  grid-template-columns: repeat(var(--columns, 3), minmax(0, 1fr));
+  gap: 12px;
+  padding: 0 16px 16px;
+  /* Every column as tall as the page's tallest, at least the window's: a widget can be dropped below a short one. */
+  align-items: stretch;
+  min-height: calc(100vh - 60px);
+}
+
+.column[hidden] {
+  display: none;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 80px;
+}
+
+.widget {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.widget[aria-busy='true'] .bar h2::after {
+  content: ' …';
+  color: var(--muted);
+}
+
+/* A widget's own color (its chromeColor): its title bar and border. */
+.widget.tinted {
+  border-color: var(--chrome);
+}
+
+.widget.tinted .bar {
+  background: var(--chrome);
+  border-bottom-color: var(--chrome);
+  color: var(--chrome-ink);
+}
+
+.widget.tinted .bar > button {
+  color: inherit;
+  opacity: 0.85;
+}
+
+.widget.tinted .bar > button:hover,
+.widget.tinted .bar > button:has(+ .menu:popover-open) {
+  background: color-mix(in srgb, var(--chrome-ink) 15%, transparent);
+  color: inherit;
+  opacity: 1;
+}
+
+.widget.dragging {
+  opacity: 0.5;
+}
+
+#board.moving iframe,
+#board.dropping iframe {
+  pointer-events: none;
+}
+
+/* Widget files dragged over the page: the board takes them (app.js). */
+#board.dropping {
+  outline: 2px dashed var(--accent);
+  outline-offset: -6px;
+  border-radius: 8px;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 10px;
+  border-bottom: 1px solid var(--border);
+  cursor: grab;
+}
+
+.bar h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The title bar's ▾, highlighted while its menu is open. */
+.bar > button {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.bar > button:hover,
+.bar > button:has(+ .menu:popover-open) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+/* Its menu, a popover placed under it (frame.js). */
+.menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
+}
+
+.menu button {
+  display: block;
+  width: 100%;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu button:hover:not(:disabled),
+.menu button:focus-visible {
+  background: var(--hover);
+}
+
+.menu button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.settings-box {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--hover);
+}
+
+.settings {
+  display: grid;
+  gap: 6px;
+}
+
+.setting {
+  display: grid;
+  grid-template-columns: 8em minmax(0, 1fr);
+  gap: 2px 8px;
+  align-items: center;
+}
+
+.setting.check {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+/* Done: closes the settings, which apply as they change. */
+.settings .done {
+  justify-self: end;
+  padding: 2px 14px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.setting small {
+  grid-column: 2;
+  color: var(--muted);
+}
+
+.setting[hidden] {
+  display: none;
+}
+
+.muted {
+  margin: 0;
+  color: var(--muted);
+}
+
+.content iframe {
+  display: block;
+  width: 100%;
+  height: 0;
+  border: 0;
+}
+
+.message {
+  margin: 0;
+  padding: 10px;
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Add content fades and slides in from the left, and out the same way: `display` waits for the way out to end. */
+  #catalog {
+    transition:
+      opacity 0.15s,
+      translate 0.15s,
+      display 0.15s allow-discrete;
+
+    @starting-style {
+      opacity: 0;
+      translate: -12px 0;
+    }
+  }
+
+  #catalog[hidden] {
+    opacity: 0;
+    translate: -12px 0;
+  }
+
+  .bar > button {
+    transition: background-color 0.1s;
+  }
+}
+
+/* --- The runner's own: the host panel, a widget's badge, maximized, a test's page. */
+
+.page #panel {
+  flex: none;
+  width: 340px;
+  max-height: calc(100vh - 56px);
+  position: sticky;
+  top: 0;
+  overflow: auto;
+  margin-right: 16px;
+  padding: 0 0 16px;
+  font-size: 12px;
+}
+
+#panel[hidden] {
+  display: none;
+}
+
+#panel h2 {
+  margin: 12px 0 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+#panel button,
+#panel select,
+#panel input:not([type='checkbox']) {
+  font: inherit;
+}
+
+#panel .buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+#panel .buttons button[aria-pressed='true'] {
+  outline: 2px solid var(--accent);
+  font-weight: 700;
+}
+
+#panel .row,
+.panel-target {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 6px;
+}
+
+#panel .row input {
+  flex: 1;
+  min-width: 0;
+}
+
+#panel small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+}
+
+#features {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  gap: 2px 8px;
+  margin: 8px 0 0;
+  padding: 4px 8px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+#features legend {
+  color: var(--muted);
+}
+
+#actions {
+  margin-top: 6px;
+}
+
+#held {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+#held li {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+#held span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#log {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  /* Its own scroll, the newest line at the bottom (app.js): the panel's buttons stay in view. */
+  max-height: 45vh;
+  overflow: auto;
+  font:
+    11px/1.45 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  overflow-wrap: anywhere;
+}
+
+#log li.out {
+  color: var(--link);
+}
+
+#log li.note,
+#log li.load {
+  color: var(--muted);
+}
+
+#log li.event {
+  font-weight: 700;
+}
+
+#log-clear {
+  float: right;
+  font-size: 11px;
+}
+
+/* A widget's preview mark and unread count, in its title bar. */
+.bar .badge {
+  flex: none;
+  opacity: 0.8;
+  font-size: 11px;
+}
+
+.bar .badge[hidden] {
+  display: none;
+}
+
+/* Maximized (widget.openFull): the widget over the page. */
+.widget.full {
+  position: fixed;
+  inset: 16px;
+  z-index: 10;
+  overflow: auto;
+}
+
+/* A test's page: its columns exactly the width asked, so a picture is the widget at that size. */
+.testing #board {
+  grid-template-columns: repeat(var(--columns, 1), var(--column-width, 400px));
+}

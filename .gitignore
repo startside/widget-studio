@@ -1,0 +1,8 @@
+node_modules/
+# local/: the folder is kept, what's in it stays on this machine
+local/*
+!local/.gitkeep
+shots/
+.DS_Store
+.env*
+.secrets/

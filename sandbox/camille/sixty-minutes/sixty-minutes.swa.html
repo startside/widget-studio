@@ -1,0 +1,1798 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>60 minutes de classique</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta
+      name="description"
+      content="Chaque jour, une heure de musique classique calme, choisie selon la saison, le jour ou un anniversaire, dans des enregistrements libres de Wikimedia Commons."
+    />
+    <meta name="apiVersion" content="1.0" />
+    <meta name="category" content="Music &amp; Radio" />
+    <meta name="version" content="1.5" />
+    <meta name="author" content="Lou, for Camille" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%232b2420'/%3E%3Ccircle cx='8' cy='8' r='4.6' fill='none' stroke='%23e9dcc3' stroke-width='1.2'/%3E%3Cpath d='M8 8V4.6' stroke='%23e9dcc3' stroke-width='1.2' stroke-linecap='round'/%3E%3Cpath d='M8 8l2.4 1.4' stroke='%23d9a441' stroke-width='1.2' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
+    <style>
+      /* A small radio, edge to edge: its dial on top (the day's theme, what plays, the controls), the hour's programme
+         below on paper. Its height never changes: the title and the credit keep two lines, the programme a fixed band
+         its 10 to 16 pieces share. */
+      .sm {
+        --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', 'Georgia', 'Times New Roman', serif;
+        --sans: var(--font-body, system-ui, sans-serif);
+        /* The dial follows the page (François, November 21, 2026: "Le widget devrait mieux réagir aux accents et light
+           mode, dark mode"): a warm light panel in light mode, warm dark in dark; the needle (play, progress, the piece
+           playing) is the page's accent, read in CSS so a new accent applies at once; text on it in the accent's ink.
+           The composer's name mixes the accent into the ink, so it reads on either panel whatever the accent. */
+        --dial: light-dark(#efe6d6, #2b2420);
+        --dial-ink: light-dark(#2b2420, #f2e8d5);
+        --dial-soft: light-dark(#5f5346, #c9bba3);
+        --needle: var(--accent, #e0ab4a);
+        --needle-ink: var(--accent-ink, #1f1a16);
+        --needle-text: color-mix(in srgb, var(--needle) 55%, var(--dial-ink));
+        --paper: var(--widget-bg, light-dark(#fbf8f2, #1d1b19));
+        --ink: var(--text, light-dark(#26211d, #ece6dc));
+        --soft: var(--muted, light-dark(#655c53, #b0a698));
+        --rule: light-dark(#e6dfd3, #3a3530);
+        --here: color-mix(in srgb, var(--accent, #e0ab4a) 20%, var(--paper));
+        margin: 0;
+        color: var(--ink);
+        background: var(--paper);
+        font: 14px/1.4 var(--sans);
+      }
+      .sm [hidden] {
+        display: none !important;
+      }
+      .sm .sm-said {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      .sm .sm-dial {
+        padding: 12px 14px 12px;
+        background: var(--dial);
+        color: var(--dial-ink);
+      }
+      .sm .sm-day {
+        margin: 0;
+        font-size: 11.5px;
+        letter-spacing: 0.04em;
+        color: var(--dial-soft);
+      }
+      .sm .sm-day::first-letter {
+        text-transform: uppercase;
+      }
+      .sm h2 {
+        margin: 2px 0 0;
+        font: italic 600 18px/1.25 var(--serif);
+        color: var(--dial-ink);
+      }
+      .sm .sm-note {
+        margin: 2px 0 10px;
+        height: 2.8em;
+        overflow: hidden;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        font-size: 12px;
+        line-height: 1.4;
+        color: var(--dial-soft);
+      }
+      /* What plays: its window on the dial. */
+      .sm .sm-now {
+        padding: 10px 12px;
+        border-radius: 8px;
+        background: color-mix(in srgb, var(--dial-ink) 8%, var(--dial));
+        box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.35);
+      }
+      .sm .sm-composer {
+        margin: 0;
+        font: 12.5px/1.3 var(--serif);
+        font-variant: small-caps;
+        letter-spacing: 0.06em;
+        color: var(--needle-text);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .sm .sm-work {
+        margin: 1px 0 0;
+        height: 2.6em;
+        overflow: hidden;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        font: italic 15px/1.3 var(--serif);
+      }
+      .sm .sm-performer {
+        margin: 2px 0 0;
+        font-size: 12px;
+        color: var(--dial-soft);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .sm .sm-bar {
+        position: relative;
+        height: 3px;
+        margin: 9px 0 0;
+        border-radius: 2px;
+        background: color-mix(in srgb, var(--dial-ink) 22%, var(--dial));
+        overflow: hidden;
+      }
+      .sm .sm-fill {
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: 0;
+        background: var(--needle);
+      }
+      .sm .sm-controls {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 10px;
+      }
+      :root .sm .sm-btn {
+        flex: none;
+        display: grid;
+        place-items: center;
+        width: 34px;
+        height: 34px;
+        padding: 0;
+        border: 1px solid color-mix(in srgb, var(--dial-ink) 35%, var(--dial));
+        border-radius: 50%;
+        background: none;
+        color: var(--dial-ink);
+        cursor: pointer;
+      }
+      :root .sm .sm-play {
+        width: 44px;
+        height: 44px;
+        border: none;
+        background: var(--needle);
+        color: var(--needle-ink);
+      }
+      :root .sm .sm-btn:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      .sm .sm-btn svg {
+        width: 16px;
+        height: 16px;
+        fill: currentColor;
+      }
+      .sm .sm-play svg {
+        width: 18px;
+        height: 18px;
+      }
+      .sm .sm-play.busy svg {
+        opacity: 0.55;
+      }
+      .sm .sm-time {
+        min-width: 0;
+        flex: 1;
+        font-size: 12px;
+        line-height: 1.3;
+        font-variant-numeric: tabular-nums;
+        color: var(--dial-soft);
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        height: 2.6em;
+        align-content: center;
+      }
+      .sm .sm-time.warn {
+        color: light-dark(#a1301f, #ffb4a8);
+      }
+      /* The hour: a fixed band its pieces share, one line each. */
+      .sm .sm-hour {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        margin: 0;
+        padding: 9px 14px 3px;
+        font-size: 11.5px;
+        color: var(--soft);
+      }
+      /* The programme shows or hides, as MP3 Album's tracks (François, November 21, 2026: "playlist should be on/off
+         like in some spotify widgets or mp3"); the choice is the "list" setting, kept. */
+      .sm .sm-hour-toggle {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 4px;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: none;
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+      }
+      .sm .sm-hour-toggle:hover .sm-hour-what {
+        text-decoration: underline;
+      }
+      .sm .sm-hour-toggle:focus-visible {
+        outline: 2px solid var(--needle);
+        outline-offset: 2px;
+        border-radius: 2px;
+      }
+      .sm .sm-list {
+        display: flex;
+        flex-direction: column;
+        height: 272px;
+        margin: 0;
+        padding: 0 6px 4px;
+        list-style: none;
+      }
+      .sm .sm-list li {
+        flex: 1 1 0;
+        min-height: 0;
+        display: flex;
+        padding: 0;
+        list-style: none;
+      }
+      /* The host's bullet (xwa.css, li::before): none here, the numbers say the order. */
+      .sm .sm-list li::before {
+        content: none;
+      }
+      :root .sm .sm-item {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin: 0;
+        padding: 0 8px;
+        border: none;
+        border-radius: 5px;
+        background: none;
+        color: var(--ink);
+        font: 12.5px/1.2 var(--sans);
+        text-align: left;
+        cursor: pointer;
+      }
+      :root .sm .sm-item:hover {
+        background: color-mix(in srgb, var(--here) 60%, transparent);
+      }
+      :root .sm .sm-item[aria-current='true'] {
+        background: var(--here);
+        font-weight: 600;
+      }
+      .sm .sm-n {
+        flex: none;
+        width: 1.6em;
+        color: var(--soft);
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+      }
+      .sm .sm-who {
+        flex: none;
+        font-variant: small-caps;
+        letter-spacing: 0.03em;
+      }
+      .sm .sm-what {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        color: var(--soft);
+      }
+      :root .sm .sm-item[aria-current='true'] .sm-what {
+        color: var(--ink);
+      }
+      .sm .sm-dur {
+        flex: none;
+        color: var(--soft);
+        font-variant-numeric: tabular-nums;
+      }
+      /* The footer: a zone of its own, compact (François, November 21, 2026: "footer, compact, separate from the 2 other
+         zones"): its own band under the programme, two lines at most, small. */
+      .sm .sm-credits {
+        margin: 0;
+        padding: 4px 14px 5px;
+        overflow: hidden;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        border-top: 1px solid var(--rule);
+        background: light-dark(#f2ece2, #161412);
+        font-size: 10.5px;
+        line-height: 1.4;
+        color: var(--soft);
+      }
+      .sm .sm-credits a {
+        color: var(--link, light-dark(#1e5bb8, #8ab4f8));
+      }
+      .sm .sm-btn:focus-visible,
+      .sm .sm-item:focus-visible,
+      .sm a:focus-visible {
+        outline: 2px solid var(--accent, #1877d2);
+        outline-offset: 2px;
+      }
+      .sm .sm-dial .sm-btn:focus-visible {
+        outline-color: var(--needle);
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <label>Montrer le programme <input type="checkbox" name="list" checked /></label>
+    </form>
+
+    <article class="sm" aria-labelledby="sm-title">
+      <div class="sm-dial">
+        <p class="sm-day"></p>
+        <h2 id="sm-title"></h2>
+        <p class="sm-note"></p>
+        <section class="sm-now" aria-label="En cours">
+          <p class="sm-composer"></p>
+          <p class="sm-work"></p>
+          <p class="sm-performer"></p>
+          <div class="sm-bar" aria-hidden="true"><span class="sm-fill"></span></div>
+          <div class="sm-controls">
+            <button type="button" class="sm-btn sm-prev" aria-label="Morceau précédent">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h2v10H3zM13 3v10L6 8z" /></svg>
+            </button>
+            <button type="button" class="sm-btn sm-play" aria-label="Écouter l’heure">
+              <svg viewBox="0 0 18 18" aria-hidden="true"><path class="sm-icon" d="M5 3l10 6-10 6z" /></svg>
+            </button>
+            <button type="button" class="sm-btn sm-next" aria-label="Morceau suivant">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11 3h2v10h-2zM3 3v10l7-5z" /></svg>
+            </button>
+            <span class="sm-time"></span>
+          </div>
+        </section>
+      </div>
+      <p class="sm-hour">
+        <button type="button" class="sm-hour-toggle" aria-expanded="true" aria-controls="sm-list">
+          <span class="sm-hour-what">Le programme</span> <span class="sm-caret" aria-hidden="true">▴</span>
+        </button>
+        <span class="sm-hour-total"></span>
+      </p>
+      <ol class="sm-list" id="sm-list" aria-label="Le programme de l’heure"></ol>
+      <p class="sm-credits"></p>
+      <p class="sm-said" role="status"></p>
+    </article>
+
+    <!-- The recordings, in the file (a widget file dropped on a page has nothing beside it). Filled from
+         agents/camille/widgets/data/sixty-minutes.json (tools/sixty-minutes.mjs, from Sacha's Commons candidates) by
+         tools/inline-data.mjs, in its shape:
+         { composer, title, performer (null: none named, for a public-domain or CC0 recording only), url (the MP3 on
+           upload.wikimedia.org), page (its Commons file page), licence, licenceUrl?, duration (seconds), tags }.
+         The works are public domain; each recording carries its own licence, credited as it requires. -->
+    <script type="application/json" id="sm-data">
+      [
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "Concerto pour clavecin, BWV 1055 : Larghetto",
+          "performer": "Advent Chamber Orchestra, Matthew Ganong (clavecin)",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/e/e3/Bach_-_Harpsichord_Concerto_BWV_1055_-_2._Larghetto.ogg/Bach_-_Harpsichord_Concerto_BWV_1055_-_2._Larghetto.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Bach_-_Harpsichord_Concerto_BWV_1055_-_2._Larghetto.ogg",
+          "licence": "CC BY-SA 2.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+          "duration": 317,
+          "tags": ["clavier", "dimanche"]
+        },
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "Variations Goldberg, BWV 988 : Aria",
+          "performer": "eldüendesüarez",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/5/51/Bach%2C_JS_-_Aria_%28Goldberg_Variations%29_%28Piano_Performance_by_eld%C3%BCendes%C3%BCarez%29.wav/Bach%2C_JS_-_Aria_%28Goldberg_Variations%29_%28Piano_Performance_by_eld%C3%BCendes%C3%BCarez%29.wav.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Bach,_JS_-_Aria_(Goldberg_Variations)_(Piano_Performance_by_eld%C3%BCendes%C3%BCarez).wav",
+          "licence": "CC BY-SA 4.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+          "duration": 142,
+          "tags": ["piano", "matin", "nuit"]
+        },
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "« Jésus, que ma joie demeure » (piano)",
+          "performer": "eldüendesüarez",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/6/69/Bach%2C_JS_-_Jesu_Joy_of_Man%27s_Desiring_%28Piano_Performance_by_eld%C3%BCendes%C3%BCarez%29.wav/Bach%2C_JS_-_Jesu_Joy_of_Man%27s_Desiring_%28Piano_Performance_by_eld%C3%BCendes%C3%BCarez%29.wav.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Bach,_JS_-_Jesu_Joy_of_Man%27s_Desiring_(Piano_Performance_by_eld%C3%BCendes%C3%BCarez).wav",
+          "licence": "CC BY-SA 4.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+          "duration": 205,
+          "tags": ["piano", "dimanche", "hiver"]
+        },
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "Cantate BWV 82 : air « Ich habe genung »",
+          "performer": "Hans Hotter, Philharmonia",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/3/3b/BWV_82_Aria_Ich_habe_genung_Hotter_Philharmonia.oga/BWV_82_Aria_Ich_habe_genung_Hotter_Philharmonia.oga.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:BWV_82_Aria_Ich_habe_genung_Hotter_Philharmonia.oga",
+          "licence": "Public domain",
+          "duration": 478,
+          "tags": ["voix", "dimanche"]
+        },
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "Variations Goldberg, BWV 988 : variation 21",
+          "performer": "Kimiko Ishizaka",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/a/ad/Goldberg_Variations_BWV_988_22_Variatio_21_Canone_alla_Settima.flac/Goldberg_Variations_BWV_988_22_Variatio_21_Canone_alla_Settima.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Goldberg_Variations_BWV_988_22_Variatio_21_Canone_alla_Settima.flac",
+          "licence": "CC0",
+          "duration": 235,
+          "tags": ["piano"]
+        },
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "Concerto italien, BWV 971 : Andante",
+          "performer": null,
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/c/c4/J._S._Bach_-_Italian_Concerto%2C_BWV._971_-_2._Andante.ogg/J._S._Bach_-_Italian_Concerto%2C_BWV._971_-_2._Andante.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:J._S._Bach_-_Italian_Concerto,_BWV._971_-_2._Andante.ogg",
+          "licence": "CC0",
+          "duration": 309,
+          "tags": ["clavier"]
+        },
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "Sonate pour violon seul nº 1, BWV 1001 : Adagio",
+          "performer": null,
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/8/8f/J._S._Bach_%E2%80%93_Violin_Sonata_No.1_in_G_minor%2C_BWV_1001%2C_I._Adagio.ogg/J._S._Bach_%E2%80%93_Violin_Sonata_No.1_in_G_minor%2C_BWV_1001%2C_I._Adagio.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:J._S._Bach_%E2%80%93_Violin_Sonata_No.1_in_G_minor,_BWV_1001,_I._Adagio.ogg",
+          "licence": "CC0",
+          "duration": 271,
+          "tags": ["cordes", "nuit"]
+        },
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "Toccata, adagio et fugue, BWV 564 : Adagio",
+          "performer": "Kerstin Wolf",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/1/1b/J.S.Bach_-_Adagio_%28BWV_564%29.ogg/J.S.Bach_-_Adagio_%28BWV_564%29.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:J.S.Bach_-_Adagio_(BWV_564).ogg",
+          "licence": "CC BY 3.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by/3.0",
+          "duration": 333,
+          "tags": ["clavier", "dimanche"]
+        },
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "Suite pour luth nº 2, BWV 997 : Sarabande (flûte et clavecin)",
+          "performer": "Alex Murray, Martha Goldstein",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/a/aa/Johann_Sebastian_Bach_-_BWV_997_-_Lute_Suite_No._2_in_C_minor_-_3._Sarabande_-_Flute_and_Harpsichord.ogg/Johann_Sebastian_Bach_-_BWV_997_-_Lute_Suite_No._2_in_C_minor_-_3._Sarabande_-_Flute_and_Harpsichord.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Johann_Sebastian_Bach_-_BWV_997_-_Lute_Suite_No._2_in_C_minor_-_3._Sarabande_-_Flute_and_Harpsichord.ogg",
+          "licence": "CC BY-SA 2.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+          "duration": 256,
+          "tags": ["vents", "soir"]
+        },
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "Suite en mi mineur, BWV 996 : Sarabande",
+          "performer": "Martha Goldstein",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/1/1b/Johann_Sebastian_Bach_-_Suite_BWV_996%2C_E_Minor_-_IV_%28Sarabande%29.ogg/Johann_Sebastian_Bach_-_Suite_BWV_996%2C_E_Minor_-_IV_%28Sarabande%29.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Johann_Sebastian_Bach_-_Suite_BWV_996,_E_Minor_-_IV_(Sarabande).ogg",
+          "licence": "CC BY-SA 2.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+          "duration": 193,
+          "tags": ["clavier", "automne"]
+        },
+        {
+          "composer": "Charles Gounod",
+          "title": "Ave Maria, sur le Prélude nº 1 de Bach (violoncelle)",
+          "performer": "John Michel",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/d/d4/JOHN_MICHEL_CELLO-BACH_AVE_MARIA.ogg/JOHN_MICHEL_CELLO-BACH_AVE_MARIA.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:JOHN_MICHEL_CELLO-BACH_AVE_MARIA.ogg",
+          "licence": "Public domain",
+          "duration": 301,
+          "tags": ["cordes", "dimanche", "hiver"]
+        },
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "Suite pour violoncelle nº 1, BWV 1007 : Prélude",
+          "performer": "John Michel",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/4/43/JOHN_MICHEL_CELLO-J_S_BACH_CELLO_SUITE_1_in_G_Prelude.ogg/JOHN_MICHEL_CELLO-J_S_BACH_CELLO_SUITE_1_in_G_Prelude.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:JOHN_MICHEL_CELLO-J_S_BACH_CELLO_SUITE_1_in_G_Prelude.ogg",
+          "licence": "CC BY-SA 3.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+          "duration": 130,
+          "tags": ["cordes", "matin"]
+        },
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "Suite pour violoncelle nº 1, BWV 1007 : Allemande",
+          "performer": "John Michel",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/6/6c/JOHN_MICHEL_CELLO-J_S_BACH_CELLO_SUITE_1_in_G_Allemande.ogg/JOHN_MICHEL_CELLO-J_S_BACH_CELLO_SUITE_1_in_G_Allemande.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:JOHN_MICHEL_CELLO-J_S_BACH_CELLO_SUITE_1_in_G_Allemande.ogg",
+          "licence": "CC BY-SA 3.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+          "duration": 260,
+          "tags": ["cordes"]
+        },
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "Suite pour violoncelle nº 3, BWV 1009 : Sarabande",
+          "performer": "John Michel",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/c/c0/JOHN_MICHEL_CELLO-J_S_BACH_CELLO_SUITE_3_in_C_Sarabande.ogg/JOHN_MICHEL_CELLO-J_S_BACH_CELLO_SUITE_3_in_C_Sarabande.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:JOHN_MICHEL_CELLO-J_S_BACH_CELLO_SUITE_3_in_C_Sarabande.ogg",
+          "licence": "CC BY-SA 3.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+          "duration": 184,
+          "tags": ["cordes", "soir", "automne"]
+        },
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "Le Clavier bien tempéré, livre I : prélude et fugue nº 1",
+          "performer": null,
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/a/ac/JS_Bach_-_Well_Tempered_Clavier_-_Prelude_in_Fugue_No.1_in_C_major.ogg/JS_Bach_-_Well_Tempered_Clavier_-_Prelude_in_Fugue_No.1_in_C_major.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:JS_Bach_-_Well_Tempered_Clavier_-_Prelude_in_Fugue_No.1_in_C_major.ogg",
+          "licence": "CC0",
+          "duration": 254,
+          "tags": ["piano", "matin"]
+        },
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "Le Clavier bien tempéré, livre I : prélude nº 9",
+          "performer": "Kimiko Ishizaka",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/b/bc/Kimiko_Ishizaka_-_Bach_-_Well-Tempered_Clavier%2C_Book_1_-_17_Prelude_No._9_in_E_major%2C_BWV_854.ogg/Kimiko_Ishizaka_-_Bach_-_Well-Tempered_Clavier%2C_Book_1_-_17_Prelude_No._9_in_E_major%2C_BWV_854.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Kimiko_Ishizaka_-_Bach_-_Well-Tempered_Clavier,_Book_1_-_17_Prelude_No._9_in_E_major,_BWV_854.ogg",
+          "licence": "CC0",
+          "duration": 105,
+          "tags": ["piano", "printemps"]
+        },
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "Concerto en ré majeur d’après Vivaldi, BWV 972 : Larghetto",
+          "performer": "Wanda Landowska",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/2/25/VIVALDI-BACH%3B_Concerto_in_D_Major_2._Larghetto%2C_BWV._972.ogg/VIVALDI-BACH%3B_Concerto_in_D_Major_2._Larghetto%2C_BWV._972.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:VIVALDI-BACH;_Concerto_in_D_Major_2._Larghetto,_BWV._972.ogg",
+          "licence": "Public domain",
+          "duration": 215,
+          "tags": ["clavier"]
+        },
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "Prélude en si mineur (arr. Siloti, d’après BWV 855a)",
+          "performer": "Felipe Sarro",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/e/e0/Bach-Siloti%2C_Prelude_in_B_minor_%28J._S._Bach%2C_arranged_Siloti%29%2C_arrangement_of_Prelude_in_E_minor_BWV_855a.ogg/Bach-Siloti%2C_Prelude_in_B_minor_%28J._S._Bach%2C_arranged_Siloti%29%2C_arrangement_of_Prelude_in_E_minor_BWV_855a.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Bach-Siloti,_Prelude_in_B_minor_(J._S._Bach,_arranged_Siloti),_arrangement_of_Prelude_in_E_minor_BWV_855a.ogg",
+          "licence": "CC0",
+          "duration": 266,
+          "tags": ["piano", "nuit", "hiver"]
+        },
+        {
+          "composer": "Johann Sebastian Bach",
+          "title": "Cantate BWV 147 : « Jesus bleibet meine Freude »",
+          "performer": "Orchestra Gli Armonici",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/2/27/Bach%2C_BWV_147%2C_10._Jesus_bleibet_meine_Freude.ogg/Bach%2C_BWV_147%2C_10._Jesus_bleibet_meine_Freude.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Bach,_BWV_147,_10._Jesus_bleibet_meine_Freude.ogg",
+          "licence": "CC0",
+          "duration": 202,
+          "tags": ["voix", "dimanche", "matin"]
+        },
+        {
+          "composer": "Antonio Vivaldi",
+          "title": "Les Quatre Saisons, « Le Printemps » : Largo",
+          "performer": "John Harrison",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/9/9f/Vivaldi_-_Four_Seasons_1_Spring_mvt_2_Largo_-_John_Harrison_violin.oga/Vivaldi_-_Four_Seasons_1_Spring_mvt_2_Largo_-_John_Harrison_violin.oga.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Vivaldi_-_Four_Seasons_1_Spring_mvt_2_Largo_-_John_Harrison_violin.oga",
+          "licence": "CC BY-SA 4.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0/deed.en",
+          "duration": 172,
+          "tags": ["cordes", "printemps"]
+        },
+        {
+          "composer": "Antonio Vivaldi",
+          "title": "Les Quatre Saisons, « L’Été » : Adagio",
+          "performer": "John Harrison",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/5/55/Vivaldi_-_Four_Seasons_2_Summer_mvt_2_Adagio_-_John_Harrison_violin.oga/Vivaldi_-_Four_Seasons_2_Summer_mvt_2_Adagio_-_John_Harrison_violin.oga.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Vivaldi_-_Four_Seasons_2_Summer_mvt_2_Adagio_-_John_Harrison_violin.oga",
+          "licence": "CC BY-SA 4.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0/deed.en",
+          "duration": 108,
+          "tags": ["cordes", "été"]
+        },
+        {
+          "composer": "Antonio Vivaldi",
+          "title": "Les Quatre Saisons, « L’Automne » : Adagio molto",
+          "performer": "John Harrison",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/8/8b/Vivaldi_-_Four_Seasons_3_Autumn_mvt_2_Adagio_molto_-_John_Harrison_violin.oga/Vivaldi_-_Four_Seasons_3_Autumn_mvt_2_Adagio_molto_-_John_Harrison_violin.oga.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Vivaldi_-_Four_Seasons_3_Autumn_mvt_2_Adagio_molto_-_John_Harrison_violin.oga",
+          "licence": "CC BY-SA 4.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0/deed.en",
+          "duration": 153,
+          "tags": ["cordes", "automne", "nuit"]
+        },
+        {
+          "composer": "Antonio Vivaldi",
+          "title": "Les Quatre Saisons, « L’Hiver » : Largo",
+          "performer": "John Harrison",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/b/b1/11_-_Vivaldi_Winter_mvt_2_Largo_-_John_Harrison_violin.ogg/11_-_Vivaldi_Winter_mvt_2_Largo_-_John_Harrison_violin.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:11_-_Vivaldi_Winter_mvt_2_Largo_-_John_Harrison_violin.ogg",
+          "licence": "CC BY-SA 4.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0/deed.en",
+          "duration": 132,
+          "tags": ["cordes", "hiver"]
+        },
+        {
+          "composer": "Antonio Vivaldi",
+          "title": "Concerto pour violoncelle en sol majeur : Largo",
+          "performer": "Advent Chamber Orchestra, Stephen Balderston (violoncelle)",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/0/01/Vivaldi_-_Cello_Concerto_Gmaj_-_2._Largo.ogg/Vivaldi_-_Cello_Concerto_Gmaj_-_2._Largo.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Vivaldi_-_Cello_Concerto_Gmaj_-_2._Largo.ogg",
+          "licence": "CC BY-SA 2.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+          "duration": 238,
+          "tags": ["cordes", "soir"]
+        },
+        {
+          "composer": "Antonio Vivaldi",
+          "title": "Concerto pour deux violons, op. 3 nº 11 : Largo e spiccato",
+          "performer": "Advent Chamber Orchestra, David Parry, Roxana Pavel Goldstein",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/7/7d/Antonio_Vivaldi_-_Concerto_for_Two_Violins_in_D_minor_Op._3_No._11_-_2._Largo_e_spiccato.ogg/Antonio_Vivaldi_-_Concerto_for_Two_Violins_in_D_minor_Op._3_No._11_-_2._Largo_e_spiccato.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Antonio_Vivaldi_-_Concerto_for_Two_Violins_in_D_minor_Op._3_No._11_-_2._Largo_e_spiccato.ogg",
+          "licence": "CC BY-SA 2.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+          "duration": 134,
+          "tags": ["cordes", "automne"]
+        },
+        {
+          "composer": "Wolfgang Amadeus Mozart",
+          "title": "Sonate pour piano nº 13, K. 333 : Andante cantabile",
+          "performer": null,
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/7/78/Wolfgang_Amadeus_Mozart_-_sonata_no._13_in_b_flat_major%2C_k.333_-_ii._andante_cantabile.ogg/Wolfgang_Amadeus_Mozart_-_sonata_no._13_in_b_flat_major%2C_k.333_-_ii._andante_cantabile.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Wolfgang_Amadeus_Mozart_-_sonata_no._13_in_b_flat_major,_k.333_-_ii._andante_cantabile.ogg",
+          "licence": "Public domain",
+          "duration": 376,
+          "tags": ["piano", "matin"]
+        },
+        {
+          "composer": "Wolfgang Amadeus Mozart",
+          "title": "Concerto pour piano nº 25, K. 503 : Andante",
+          "performer": null,
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/1/13/Mozart%3B_Concerto_No._25_in_C-_II._Andante.ogg/Mozart%3B_Concerto_No._25_in_C-_II._Andante.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Mozart;_Concerto_No._25_in_C-_II._Andante.ogg",
+          "licence": "Public domain",
+          "duration": 494,
+          "tags": ["orchestre"]
+        },
+        {
+          "composer": "Wolfgang Amadeus Mozart",
+          "title": "Concerto pour piano nº 27, K. 595 : Larghetto",
+          "performer": null,
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/f/fd/Mozart%3B_Piano_Concerto_No._27%2C_2._Larghetto_in_E_Flat_Major.ogg/Mozart%3B_Piano_Concerto_No._27%2C_2._Larghetto_in_E_Flat_Major.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Mozart;_Piano_Concerto_No._27,_2._Larghetto_in_E_Flat_Major.ogg",
+          "licence": "Public domain",
+          "duration": 652,
+          "tags": ["orchestre", "soir"]
+        },
+        {
+          "composer": "Wolfgang Amadeus Mozart",
+          "title": "Concerto pour piano nº 26 « du Couronnement », K. 537 : Larghetto",
+          "performer": null,
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/2/20/Mozart%3B_Piano_Concerto_No._26_in_D_Major%2C_KV_537_%22Coronation%22%2C_2._Larghetto.flac/Mozart%3B_Piano_Concerto_No._26_in_D_Major%2C_KV_537_%22Coronation%22%2C_2._Larghetto.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Mozart;_Piano_Concerto_No._26_in_D_Major,_KV_537_%22Coronation%22,_2._Larghetto.flac",
+          "licence": "Public domain",
+          "duration": 387,
+          "tags": ["orchestre", "dimanche"]
+        },
+        {
+          "composer": "Wolfgang Amadeus Mozart",
+          "title": "Concerto pour piano nº 18, K. 456 : Andante un poco sostenuto",
+          "performer": null,
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/4/4a/Mozart%3B_Concerto_No._18_in_G-Flat-_II._Andante_un_poco_sostenuto.ogg/Mozart%3B_Concerto_No._18_in_G-Flat-_II._Andante_un_poco_sostenuto.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Mozart;_Concerto_No._18_in_G-Flat-_II._Andante_un_poco_sostenuto.ogg",
+          "licence": "Public domain",
+          "duration": 538,
+          "tags": ["orchestre", "automne"]
+        },
+        {
+          "composer": "Wolfgang Amadeus Mozart",
+          "title": "Sérénade pour vents, K. 375 : Menuetto",
+          "performer": "Soni Ventorum Wind Quintet",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/2/27/Wolfgang_Amadeus_Mozart_-_Serenade_K.375_-_4._Menuetto.ogg/Wolfgang_Amadeus_Mozart_-_Serenade_K.375_-_4._Menuetto.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Wolfgang_Amadeus_Mozart_-_Serenade_K.375_-_4._Menuetto.ogg",
+          "licence": "CC BY-SA 2.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+          "duration": 176,
+          "tags": ["vents", "été"]
+        },
+        {
+          "composer": "Ludwig van Beethoven",
+          "title": "Sonate « Pathétique », op. 13 : Adagio cantabile",
+          "performer": null,
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/6/63/Beethoven%2C_Sonata_No._8_in_C_Minor_Pathetique%2C_Op._13_-_II._Adagio_cantabile.ogg/Beethoven%2C_Sonata_No._8_in_C_Minor_Pathetique%2C_Op._13_-_II._Adagio_cantabile.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Beethoven,_Sonata_No._8_in_C_Minor_Pathetique,_Op._13_-_II._Adagio_cantabile.ogg",
+          "licence": "CC0",
+          "duration": 298,
+          "tags": ["piano", "soir"]
+        },
+        {
+          "composer": "Ludwig van Beethoven",
+          "title": "Concerto pour piano nº 4, op. 58 : Andante con moto",
+          "performer": "Wilhelm Kempff, Berliner Philharmoniker, Ferdinand Leitner (1962)",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/a/a9/Ludwig_van_Beethoven_-_Concerto_for_Piano_and_Orchestra_no._4_in_G_major_-_2._Andante_con_moto_%28Wilhelm_Kempff%2C_Ferdinand_Leitner%2C_Berliner_Philharmoniker%2C_1962%29.flac/Ludwig_van_Beethoven_-_Concerto_for_Piano_and_Orchestra_no._4_in_G_major_-_2._Andante_con_moto_%28Wilhelm_Kempff%2C_Ferdinand_Leitner%2C_Berliner_Philharmoniker%2C_1962%29.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Ludwig_van_Beethoven_-_Concerto_for_Piano_and_Orchestra_no._4_in_G_major_-_2._Andante_con_moto_(Wilhelm_Kempff,_Ferdinand_Leitner,_Berliner_Philharmoniker,_1962).flac",
+          "licence": "Public domain",
+          "duration": 289,
+          "tags": ["orchestre", "hiver"]
+        },
+        {
+          "composer": "Ludwig van Beethoven",
+          "title": "Concerto pour piano nº 1, op. 15 : Largo",
+          "performer": null,
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/b/b4/Ludwig_van_Beethoven_-_piano_concerto_no._1_in_c_major%2C_op._15_-_ii._largo.ogg/Ludwig_van_Beethoven_-_piano_concerto_no._1_in_c_major%2C_op._15_-_ii._largo.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Ludwig_van_Beethoven_-_piano_concerto_no._1_in_c_major,_op._15_-_ii._largo.ogg",
+          "licence": "Public domain",
+          "duration": 594,
+          "tags": ["orchestre", "dimanche"]
+        },
+        {
+          "composer": "Ludwig van Beethoven",
+          "title": "Sonate « Pastorale », op. 28 : Andante",
+          "performer": null,
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/4/49/Ludwig_van_Beethoven_-_sonata_no._15_in_d_major%2C_op._28_%27pastorale%27_-_ii._andante.ogg/Ludwig_van_Beethoven_-_sonata_no._15_in_d_major%2C_op._28_%27pastorale%27_-_ii._andante.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Ludwig_van_Beethoven_-_sonata_no._15_in_d_major,_op._28_%27pastorale%27_-_ii._andante.ogg",
+          "licence": "Public domain",
+          "duration": 438,
+          "tags": ["piano", "printemps"]
+        },
+        {
+          "composer": "Ludwig van Beethoven",
+          "title": "Symphonie nº 4, op. 60 : Adagio",
+          "performer": null,
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/8/8c/Ludwig_van_Beethoven_-_symphony_no._4_in_b_flat_major%2C_op._60_-_ii._adagio.ogg/Ludwig_van_Beethoven_-_symphony_no._4_in_b_flat_major%2C_op._60_-_ii._adagio.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Ludwig_van_Beethoven_-_symphony_no._4_in_b_flat_major,_op._60_-_ii._adagio.ogg",
+          "licence": "Public domain",
+          "duration": 613,
+          "tags": ["orchestre"]
+        },
+        {
+          "composer": "Ludwig van Beethoven",
+          "title": "Symphonie « Pastorale », op. 68 : Scène au bord du ruisseau",
+          "performer": null,
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/a/a9/Ludwig_van_Beethoven_-_symphony_no._6_in_f_major_%27pastoral%27%2C_op._68_-_ii._andante_molto_mosso.ogg/Ludwig_van_Beethoven_-_symphony_no._6_in_f_major_%27pastoral%27%2C_op._68_-_ii._andante_molto_mosso.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Ludwig_van_Beethoven_-_symphony_no._6_in_f_major_%27pastoral%27,_op._68_-_ii._andante_molto_mosso.ogg",
+          "licence": "Public domain",
+          "duration": 646,
+          "tags": ["orchestre", "printemps", "été"]
+        },
+        {
+          "composer": "Ludwig van Beethoven",
+          "title": "Lettre à Élise",
+          "performer": "Jason M. C. Han",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/1/15/For_Elise_%28F%C3%BCr_Elise%29_Beethoven_JMC_Han.ogg/For_Elise_%28F%C3%BCr_Elise%29_Beethoven_JMC_Han.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:For_Elise_(F%C3%BCr_Elise)_Beethoven_JMC_Han.ogg",
+          "licence": "CC BY-SA 4.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+          "duration": 160,
+          "tags": ["piano"]
+        },
+        {
+          "composer": "Franz Schubert",
+          "title": "Sonate en si bémol, D. 960 : Andante sostenuto",
+          "performer": null,
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/e/e3/Franz_Schubert_-_sonata_in_b_flat%2C_d._960_-_ii._andante_sostenuto.ogg/Franz_Schubert_-_sonata_in_b_flat%2C_d._960_-_ii._andante_sostenuto.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Franz_Schubert_-_sonata_in_b_flat,_d._960_-_ii._andante_sostenuto.ogg",
+          "licence": "Public domain",
+          "duration": 482,
+          "tags": ["piano", "nuit", "hiver"]
+        },
+        {
+          "composer": "Franz Schubert",
+          "title": "Ave Maria (violon et piano)",
+          "performer": "Yehudi Menuhin, Adolph Baller",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/5/5d/Schubert_-_Ave_Maria%2C_arr._for_violin_and_piano_%28Menuhin%2C_Baller%29.flac/Schubert_-_Ave_Maria%2C_arr._for_violin_and_piano_%28Menuhin%2C_Baller%29.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Schubert_-_Ave_Maria,_arr._for_violin_and_piano_(Menuhin,_Baller).flac",
+          "licence": "Public domain",
+          "duration": 263,
+          "tags": ["cordes", "dimanche"]
+        },
+        {
+          "composer": "Franz Schubert",
+          "title": "Sonate nº 13, D. 664 : Andante",
+          "performer": "Paul Pitman",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/d/df/Schubert_-_Piano_Sonata_No._13_in_A_major%2C_D664_-_II._Andante_%28Paul_Pitman%29.flac/Schubert_-_Piano_Sonata_No._13_in_A_major%2C_D664_-_II._Andante_%28Paul_Pitman%29.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Schubert_-_Piano_Sonata_No._13_in_A_major,_D664_-_II._Andante_(Paul_Pitman).flac",
+          "licence": "Public domain",
+          "duration": 291,
+          "tags": ["piano", "printemps"]
+        },
+        {
+          "composer": "Franz Schubert",
+          "title": "Impromptu en sol bémol, D. 899 nº 3",
+          "performer": "Mark Gasser",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/d/d4/Schubert_Gb_Impromptu_Mark_Gasser_%28Live%29.ogg/Schubert_Gb_Impromptu_Mark_Gasser_%28Live%29.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Schubert_Gb_Impromptu_Mark_Gasser_(Live).ogg",
+          "licence": "CC BY-SA 3.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+          "duration": 354,
+          "tags": ["piano", "soir"]
+        },
+        {
+          "composer": "Franz Schubert",
+          "title": "Impromptu en la bémol, D. 899 nº 4",
+          "performer": "Bernd Krueger",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/d/df/Schubert_Impromptus_D899_No_4.ogg/Schubert_Impromptus_D899_No_4.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Schubert_Impromptus_D899_No_4.ogg",
+          "licence": "CC BY-SA 2.0 de",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0/de/deed.en",
+          "duration": 425,
+          "tags": ["piano", "printemps"]
+        },
+        {
+          "composer": "Franz Schubert",
+          "title": "Sérénade, D. 957 nº 4 (« Ständchen », piano)",
+          "performer": "Jason M. C. Han",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/c/ca/St%C3%A4ndchen_%28Schubert%29-Serenade_D957_No.4%2C_Player_Jason%2C_Han.ogg/St%C3%A4ndchen_%28Schubert%29-Serenade_D957_No.4%2C_Player_Jason%2C_Han.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:St%C3%A4ndchen_(Schubert)-Serenade_D957_No.4,_Player_Jason,_Han.ogg",
+          "licence": "CC BY-SA 4.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+          "duration": 220,
+          "tags": ["piano", "soir"]
+        },
+        {
+          "composer": "Franz Schubert",
+          "title": "Fantaisie « Wanderer », D. 760 : Adagio",
+          "performer": "Daniel Blanch",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/6/60/Daniel_Blanch_-_Franz_Schubert_-_Fantasy_in_C_major_D760_op15_Wanderer_-_II_Adagio.ogg/Daniel_Blanch_-_Franz_Schubert_-_Fantasy_in_C_major_D760_op15_Wanderer_-_II_Adagio.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Daniel_Blanch_-_Franz_Schubert_-_Fantasy_in_C_major_D760_op15_Wanderer_-_II_Adagio.ogg",
+          "licence": "CC0",
+          "duration": 429,
+          "tags": ["piano", "automne"]
+        },
+        {
+          "composer": "Frédéric Chopin",
+          "title": "Nocturne en mi bémol, op. 9 nº 2",
+          "performer": "eldüendesüarez",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/b/bc/Chopin_-_Nocturne_in_E-flat_Op-9_No-2_%28Piano_Performance_by_eld%C3%BCendes%C3%BCarez%29.wav/Chopin_-_Nocturne_in_E-flat_Op-9_No-2_%28Piano_Performance_by_eld%C3%BCendes%C3%BCarez%29.wav.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Chopin_-_Nocturne_in_E-flat_Op-9_No-2_(Piano_Performance_by_eld%C3%BCendes%C3%BCarez).wav",
+          "licence": "CC BY-SA 4.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+          "duration": 247,
+          "tags": ["piano", "nuit"]
+        },
+        {
+          "composer": "Frédéric Chopin",
+          "title": "Nocturne en si bémol mineur, op. 9 nº 1",
+          "performer": "Florence Robineau",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/4/4b/Fr%C3%A9d%C3%A9ric_Chopin_-_Nocturne_in_B-flat_minor%2C_Op._9%2C_No._1.ogg/Fr%C3%A9d%C3%A9ric_Chopin_-_Nocturne_in_B-flat_minor%2C_Op._9%2C_No._1.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Fr%C3%A9d%C3%A9ric_Chopin_-_Nocturne_in_B-flat_minor,_Op._9,_No._1.ogg",
+          "licence": "CC BY 3.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by/3.0",
+          "duration": 332,
+          "tags": ["piano", "nuit", "automne"]
+        },
+        {
+          "composer": "Frédéric Chopin",
+          "title": "Nocturne en fa dièse, op. 15 nº 2",
+          "performer": "eldüendesüarez",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/d/da/Chopin_-_Nocturne_in_F-sharp_Op-15_No-2_%28Piano_Performance_by_eld%C3%BCendes%C3%BCarez%29.wav/Chopin_-_Nocturne_in_F-sharp_Op-15_No-2_%28Piano_Performance_by_eld%C3%BCendes%C3%BCarez%29.wav.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Chopin_-_Nocturne_in_F-sharp_Op-15_No-2_(Piano_Performance_by_eld%C3%BCendes%C3%BCarez).wav",
+          "licence": "CC BY-SA 4.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+          "duration": 203,
+          "tags": ["piano", "soir"]
+        },
+        {
+          "composer": "Frédéric Chopin",
+          "title": "Nocturne en ré bémol, op. 27 nº 2",
+          "performer": "eldüendesüarez",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/f/f1/Chopin_-_Nocturne_in_D-flat_Op-27_No-2_%28Piano_Performance_by_eld%C3%BCendes%C3%BCarez%29.wav/Chopin_-_Nocturne_in_D-flat_Op-27_No-2_%28Piano_Performance_by_eld%C3%BCendes%C3%BCarez%29.wav.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Chopin_-_Nocturne_in_D-flat_Op-27_No-2_(Piano_Performance_by_eld%C3%BCendes%C3%BCarez).wav",
+          "licence": "CC BY-SA 4.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+          "duration": 320,
+          "tags": ["piano", "nuit"]
+        },
+        {
+          "composer": "Frédéric Chopin",
+          "title": "Nocturne en si, op. 32 nº 1",
+          "performer": "Constantin Stephan",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/a/a7/Chopin%2C_Nocturne_op_32_no_1.ogg/Chopin%2C_Nocturne_op_32_no_1.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Chopin,_Nocturne_op_32_no_1.ogg",
+          "licence": "CC BY-SA 4.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+          "duration": 283,
+          "tags": ["piano", "soir"]
+        },
+        {
+          "composer": "Frédéric Chopin",
+          "title": "Nocturne en sol mineur, op. 37 nº 1",
+          "performer": null,
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/6/6d/Chopin-_Nocturne_op._37_no._1.ogg/Chopin-_Nocturne_op._37_no._1.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Chopin-_Nocturne_op._37_no._1.ogg",
+          "licence": "CC0",
+          "duration": 321,
+          "tags": ["piano", "nuit", "hiver"]
+        },
+        {
+          "composer": "Frédéric Chopin",
+          "title": "Nocturne en fa mineur, op. 55 nº 1",
+          "performer": null,
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/2/2f/Chopin_-_Nocturne-op-55-no-1.ogg/Chopin_-_Nocturne-op-55-no-1.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Chopin_-_Nocturne-op-55-no-1.ogg",
+          "licence": "CC0",
+          "duration": 317,
+          "tags": ["piano", "nuit"]
+        },
+        {
+          "composer": "Frédéric Chopin",
+          "title": "Nocturne en si, op. 62 nº 1",
+          "performer": "Olga Gurevich",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/1/1a/Frederic_Chopin_-_nocturne_no._1_in_b_major%2C_op._62.oga/Frederic_Chopin_-_nocturne_no._1_in_b_major%2C_op._62.oga.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Frederic_Chopin_-_nocturne_no._1_in_b_major,_op._62.oga",
+          "licence": "CC0",
+          "duration": 380,
+          "tags": ["piano", "soir"]
+        },
+        {
+          "composer": "Frédéric Chopin",
+          "title": "Prélude « La Goutte d’eau », op. 28 nº 15",
+          "performer": "eldüendesüarez",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/a/a4/Chopin_-_Prelude_in_D-flat_Op-28_No-15_%28Raindrop%29_%28Piano_Performance_by_eld%C3%BCendes%C3%BCarez%29.wav/Chopin_-_Prelude_in_D-flat_Op-28_No-15_%28Raindrop%29_%28Piano_Performance_by_eld%C3%BCendes%C3%BCarez%29.wav.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Chopin_-_Prelude_in_D-flat_Op-28_No-15_(Raindrop)_(Piano_Performance_by_eld%C3%BCendes%C3%BCarez).wav",
+          "licence": "CC BY-SA 4.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+          "duration": 267,
+          "tags": ["piano", "automne"]
+        },
+        {
+          "composer": "Frédéric Chopin",
+          "title": "Prélude en mi mineur, op. 28 nº 4",
+          "performer": "eldüendesüarez",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/5/5d/Chopin_-_Prelude_in_E_Op-28_No-4_%28Piano_Performance_by_eld%C3%BCendes%C3%BCarez%29.wav/Chopin_-_Prelude_in_E_Op-28_No-4_%28Piano_Performance_by_eld%C3%BCendes%C3%BCarez%29.wav.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Chopin_-_Prelude_in_E_Op-28_No-4_(Piano_Performance_by_eld%C3%BCendes%C3%BCarez).wav",
+          "licence": "CC BY-SA 4.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+          "duration": 128,
+          "tags": ["piano", "hiver"]
+        },
+        {
+          "composer": "Frédéric Chopin",
+          "title": "Berceuse, op. 57",
+          "performer": null,
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/d/d5/Chopin-Berceuse.ogg/Chopin-Berceuse.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Chopin-Berceuse.ogg",
+          "licence": "Public domain",
+          "duration": 290,
+          "tags": ["piano", "nuit", "rêve"]
+        },
+        {
+          "composer": "Frédéric Chopin",
+          "title": "Barcarolle, op. 60",
+          "performer": "Martha Argerich (1962)",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/f/f6/Fr%C3%A9d%C3%A9ric_Chopin_-_Barcarolle_in_F-sharp_major%2C_op._60_%28Martha_Argerich%2C_1962%29.flac/Fr%C3%A9d%C3%A9ric_Chopin_-_Barcarolle_in_F-sharp_major%2C_op._60_%28Martha_Argerich%2C_1962%29.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Fr%C3%A9d%C3%A9ric_Chopin_-_Barcarolle_in_F-sharp_major,_op._60_(Martha_Argerich,_1962).flac",
+          "licence": "Public domain",
+          "duration": 486,
+          "tags": ["piano", "été"]
+        },
+        {
+          "composer": "Frédéric Chopin",
+          "title": "Valse en mi mineur, B. 56",
+          "performer": "Olga Gurevich",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/0/0f/Chopin_-_Waltz_No._14_in_E_minor%2C_B._56_%28Olga_Gurevich%29.flac/Chopin_-_Waltz_No._14_in_E_minor%2C_B._56_%28Olga_Gurevich%29.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Chopin_-_Waltz_No._14_in_E_minor,_B._56_(Olga_Gurevich).flac",
+          "licence": "Public domain",
+          "duration": 176,
+          "tags": ["piano"]
+        },
+        {
+          "composer": "Frédéric Chopin",
+          "title": "Valse en ut dièse mineur, op. 64 nº 2",
+          "performer": null,
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/1/17/Chopin-waltz-op-64-no-2-in-c-sharp-minor.oga/Chopin-waltz-op-64-no-2-in-c-sharp-minor.oga.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Chopin-waltz-op-64-no-2-in-c-sharp-minor.oga",
+          "licence": "CC0",
+          "duration": 230,
+          "tags": ["piano", "soir"]
+        },
+        {
+          "composer": "Frédéric Chopin",
+          "title": "Valse en fa mineur, op. 70 nº 2",
+          "performer": "Muriel Nguyen Xuan",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/2/22/Muriel-Nguyen-Xuan-Chopin-valse-f-minor-op70-2.flac.oga/Muriel-Nguyen-Xuan-Chopin-valse-f-minor-op70-2.flac.oga.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Muriel-Nguyen-Xuan-Chopin-valse-f-minor-op70-2.flac.oga",
+          "licence": "CC BY-SA 3.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+          "duration": 123,
+          "tags": ["piano", "automne"]
+        },
+        {
+          "composer": "Frédéric Chopin",
+          "title": "Mazurka en la mineur, op. 7 nº 2",
+          "performer": "Luis Sarro",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/7/7a/Chopin_-_Mazurka_No._6_in_A_minor%2C_Op._7_No._2_%28Luis_Sarro%29.flac/Chopin_-_Mazurka_No._6_in_A_minor%2C_Op._7_No._2_%28Luis_Sarro%29.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Chopin_-_Mazurka_No._6_in_A_minor,_Op._7_No._2_(Luis_Sarro).flac",
+          "licence": "Public domain",
+          "duration": 216,
+          "tags": ["piano"]
+        },
+        {
+          "composer": "Robert Schumann",
+          "title": "Scènes d’enfants, op. 15 : Rêverie (« Träumerei »)",
+          "performer": "Edigarmonteiro",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/4/43/Tr%C3%A4umerei_%28Kinderszenen%2C_Op_15_No_7%29_-_Robert_Schumann.wav/Tr%C3%A4umerei_%28Kinderszenen%2C_Op_15_No_7%29_-_Robert_Schumann.wav.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Tr%C3%A4umerei_(Kinderszenen,_Op_15_No_7)_-_Robert_Schumann.wav",
+          "licence": "CC BY-SA 3.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+          "duration": 159,
+          "tags": ["piano", "rêve", "soir"]
+        },
+        {
+          "composer": "Robert Schumann",
+          "title": "Scènes d’enfants, op. 15 : L’enfant s’endort",
+          "performer": null,
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/f/fa/Robert_Schumann_-_scenes_from_childhood%2C_op._15_-_xii._child_falling_asleep.ogg/Robert_Schumann_-_scenes_from_childhood%2C_op._15_-_xii._child_falling_asleep.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Robert_Schumann_-_scenes_from_childhood,_op._15_-_xii._child_falling_asleep.ogg",
+          "licence": "Public domain",
+          "duration": 121,
+          "tags": ["piano", "nuit", "rêve"]
+        },
+        {
+          "composer": "Robert Schumann",
+          "title": "Liederkreis, op. 39 : « Mondnacht »",
+          "performer": "Elisabeth Schumann",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/3/37/Robert_Schumann%3B_Liederkreis%2C_Mondnacht%2C_by_Elisabeth_Schumann.flac/Robert_Schumann%3B_Liederkreis%2C_Mondnacht%2C_by_Elisabeth_Schumann.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Robert_Schumann;_Liederkreis,_Mondnacht,_by_Elisabeth_Schumann.flac",
+          "licence": "Public domain",
+          "duration": 225,
+          "tags": ["voix", "nuit"]
+        },
+        {
+          "composer": "Edvard Grieg",
+          "title": "Peer Gynt : Au matin",
+          "performer": "Musopen Symphony",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/c/c2/Grieg_-_Peer_Gynt_Suite_No._1%2C_Op._46_-_I._Morning_Mood_%28Musopen_Symphony%29.flac/Grieg_-_Peer_Gynt_Suite_No._1%2C_Op._46_-_I._Morning_Mood_%28Musopen_Symphony%29.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Grieg_-_Peer_Gynt_Suite_No._1,_Op._46_-_I._Morning_Mood_(Musopen_Symphony).flac",
+          "licence": "Public domain",
+          "duration": 229,
+          "tags": ["orchestre", "matin", "printemps"]
+        },
+        {
+          "composer": "Edvard Grieg",
+          "title": "Suite Holberg, op. 40 : Air",
+          "performer": "Orchestre de chambre de l’US Marine Band",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/2/28/Grieg%27s_Suite_for_Strings%2C_Op._40%2C_%22From_Holberg%E2%80%99s_Time%22_-_IV._Air_-_Chamber_Orchestra_-_United_States_Marine_Band.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Grieg%27s_Suite_for_Strings,_Op._40,_%22From_Holberg%E2%80%99s_Time%22_-_IV._Air_-_Chamber_Orchestra_-_United_States_Marine_Band.mp3",
+          "licence": "Public domain",
+          "duration": 317,
+          "tags": ["cordes", "dimanche"]
+        },
+        {
+          "composer": "Edvard Grieg",
+          "title": "Suite Holberg, op. 40 : Sarabande",
+          "performer": "Orchestre de chambre de l’US Marine Band",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/2/20/Grieg%27s_Suite_for_Strings%2C_Op._40%2C_%22From_Holberg%E2%80%99s_Time%22_-_II._Sarabande_-_Chamber_Orchestra_-_United_States_Marine_Band.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Grieg%27s_Suite_for_Strings,_Op._40,_%22From_Holberg%E2%80%99s_Time%22_-_II._Sarabande_-_Chamber_Orchestra_-_United_States_Marine_Band.mp3",
+          "licence": "Public domain",
+          "duration": 252,
+          "tags": ["cordes", "hiver"]
+        },
+        {
+          "composer": "Edvard Grieg",
+          "title": "Concerto pour piano, op. 16 : Adagio",
+          "performer": null,
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/9/9d/Edvard_Grieg_-_piano_concerto_in_a_minor%2C_op._16_-_ii._adagio.ogg/Edvard_Grieg_-_piano_concerto_in_a_minor%2C_op._16_-_ii._adagio.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Edvard_Grieg_-_piano_concerto_in_a_minor,_op._16_-_ii._adagio.ogg",
+          "licence": "Public domain",
+          "duration": 381,
+          "tags": ["orchestre", "hiver"]
+        },
+        {
+          "composer": "Gabriel Fauré",
+          "title": "Dolly, op. 56 : Berceuse",
+          "performer": "Brian M. Jones",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/5/5c/Berceuse_by_Gabriel_Faur%C3%A9_op56_no1.ogg/Berceuse_by_Gabriel_Faur%C3%A9_op56_no1.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Berceuse_by_Gabriel_Faur%C3%A9_op56_no1.ogg",
+          "licence": "Public domain",
+          "duration": 215,
+          "tags": ["piano", "rêve", "matin"]
+        },
+        {
+          "composer": "Gabriel Fauré",
+          "title": "Élégie, op. 24 (violoncelle et piano)",
+          "performer": "Hans Goldstein, Eli Kalman",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/e/ef/Faure_-_Elegie.ogg/Faure_-_Elegie.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Faure_-_Elegie.ogg",
+          "licence": "CC BY-SA 2.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+          "duration": 426,
+          "tags": ["cordes", "automne"]
+        },
+        {
+          "composer": "Gabriel Fauré",
+          "title": "Sonate pour violon nº 1, op. 13 : Andante",
+          "performer": "Yeh Che-Jui",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/c/c9/Faur%C3%A9_-_Violin_Sonata_No._1_-_II._Andante.ogg/Faur%C3%A9_-_Violin_Sonata_No._1_-_II._Andante.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Faur%C3%A9_-_Violin_Sonata_No._1_-_II._Andante.ogg",
+          "licence": "CC BY 3.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by/3.0",
+          "duration": 449,
+          "tags": ["cordes", "soir"]
+        },
+        {
+          "composer": "Gabriel Fauré",
+          "title": "Cantique de Jean Racine, op. 11",
+          "performer": null,
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/2/2e/Cantique_de_Jean_Racine_%28Op._11%29.webm/Cantique_de_Jean_Racine_%28Op._11%29.webm.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Cantique_de_Jean_Racine_(Op._11).webm",
+          "licence": "CC0",
+          "duration": 277,
+          "tags": ["voix", "dimanche"]
+        },
+        {
+          "composer": "Claude Debussy",
+          "title": "Suite bergamasque : Clair de lune",
+          "performer": null,
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/b/be/Clair_de_lune_%28Claude_Debussy%29_Suite_bergamasque.ogg/Clair_de_lune_%28Claude_Debussy%29_Suite_bergamasque.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Clair_de_lune_(Claude_Debussy)_Suite_bergamasque.ogg",
+          "licence": "Public domain",
+          "duration": 304,
+          "tags": ["piano", "nuit", "rêve"]
+        },
+        {
+          "composer": "Claude Debussy",
+          "title": "Première Arabesque",
+          "performer": "Patrizia Prati",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/0/0f/Claude_Debussy_-_Premi%C3%A8re_Arabesque_-_Patrizia_Prati.ogg/Claude_Debussy_-_Premi%C3%A8re_Arabesque_-_Patrizia_Prati.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Claude_Debussy_-_Premi%C3%A8re_Arabesque_-_Patrizia_Prati.ogg",
+          "licence": "CC BY-SA 4.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+          "duration": 293,
+          "tags": ["piano", "printemps", "matin"]
+        },
+        {
+          "composer": "Claude Debussy",
+          "title": "Deuxième Arabesque",
+          "performer": "Patrizia Prati",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/8/89/Claude_Debussy_-_Deuxi%C3%A8me_Arabesque_-_Patrizia_Prati.ogg/Claude_Debussy_-_Deuxi%C3%A8me_Arabesque_-_Patrizia_Prati.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Claude_Debussy_-_Deuxi%C3%A8me_Arabesque_-_Patrizia_Prati.ogg",
+          "licence": "CC BY-SA 4.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+          "duration": 240,
+          "tags": ["piano", "été"]
+        },
+        {
+          "composer": "Claude Debussy",
+          "title": "Préludes, livre I : La Fille aux cheveux de lin",
+          "performer": "Marcelle Meyer (1956)",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/6/62/Claude_Debussy_-_Pr%C3%A9ludes_%28Livre_I%29_-_VIII._La_Fille_aux_cheveux_de_lin_%28Marcelle_Meyer%2C_1956%29.flac/Claude_Debussy_-_Pr%C3%A9ludes_%28Livre_I%29_-_VIII._La_Fille_aux_cheveux_de_lin_%28Marcelle_Meyer%2C_1956%29.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Claude_Debussy_-_Pr%C3%A9ludes_(Livre_I)_-_VIII._La_Fille_aux_cheveux_de_lin_(Marcelle_Meyer,_1956).flac",
+          "licence": "Public domain",
+          "duration": 120,
+          "tags": ["piano", "matin", "été"]
+        },
+        {
+          "composer": "Claude Debussy",
+          "title": "Préludes, livre I : La Cathédrale engloutie",
+          "performer": "Marcelle Meyer (1956)",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/9/9f/Claude_Debussy_-_Pr%C3%A9ludes_%28Livre_I%29_-_X._La_Cath%C3%A9drale_engloutie_%28Marcelle_Meyer%2C_1956%29.flac/Claude_Debussy_-_Pr%C3%A9ludes_%28Livre_I%29_-_X._La_Cath%C3%A9drale_engloutie_%28Marcelle_Meyer%2C_1956%29.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Claude_Debussy_-_Pr%C3%A9ludes_(Livre_I)_-_X._La_Cath%C3%A9drale_engloutie_(Marcelle_Meyer,_1956).flac",
+          "licence": "Public domain",
+          "duration": 340,
+          "tags": ["piano", "dimanche"]
+        },
+        {
+          "composer": "Claude Debussy",
+          "title": "Préludes, livre I : Des pas sur la neige",
+          "performer": "Marcelle Meyer (1956)",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/3/39/Claude_Debussy_-_Pr%C3%A9ludes_%28Livre_I%29_-_VI._Des_pas_sur_la_neige_%28Marcelle_Meyer%2C_1956%29.flac/Claude_Debussy_-_Pr%C3%A9ludes_%28Livre_I%29_-_VI._Des_pas_sur_la_neige_%28Marcelle_Meyer%2C_1956%29.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Claude_Debussy_-_Pr%C3%A9ludes_(Livre_I)_-_VI._Des_pas_sur_la_neige_(Marcelle_Meyer,_1956).flac",
+          "licence": "Public domain",
+          "duration": 275,
+          "tags": ["piano", "hiver"]
+        },
+        {
+          "composer": "Claude Debussy",
+          "title": "Préludes, livre II : Feuilles mortes",
+          "performer": "Marcelle Meyer (1956)",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/0/0d/Claude_Debussy_-_Pr%C3%A9ludes_%28Livre_II%29_-_II._Feuilles_mortes_%28Marcelle_Meyer%2C_1956%29.flac/Claude_Debussy_-_Pr%C3%A9ludes_%28Livre_II%29_-_II._Feuilles_mortes_%28Marcelle_Meyer%2C_1956%29.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Claude_Debussy_-_Pr%C3%A9ludes_(Livre_II)_-_II._Feuilles_mortes_(Marcelle_Meyer,_1956).flac",
+          "licence": "Public domain",
+          "duration": 185,
+          "tags": ["piano", "automne"]
+        },
+        {
+          "composer": "Claude Debussy",
+          "title": "Préludes, livre II : Brouillards",
+          "performer": "Marcelle Meyer (1956)",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/e/e3/Claude_Debussy_-_Pr%C3%A9ludes_%28Livre_II%29_-_I._Brouillards_%28Marcelle_Meyer%2C_1956%29.flac/Claude_Debussy_-_Pr%C3%A9ludes_%28Livre_II%29_-_I._Brouillards_%28Marcelle_Meyer%2C_1956%29.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Claude_Debussy_-_Pr%C3%A9ludes_(Livre_II)_-_I._Brouillards_(Marcelle_Meyer,_1956).flac",
+          "licence": "Public domain",
+          "duration": 161,
+          "tags": ["piano", "automne", "matin"]
+        },
+        {
+          "composer": "Claude Debussy",
+          "title": "Préludes, livre I : Les sons et les parfums tournent dans l’air du soir",
+          "performer": "Marcelle Meyer (1956)",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/8/8b/Claude_Debussy_-_Pr%C3%A9ludes_%28Livre_I%29_-_IV._Les_sons_et_les_parfums_tournent_dans_l%27air_du_soir_%28Marcelle_Meyer%2C_1956%29.flac/Claude_Debussy_-_Pr%C3%A9ludes_%28Livre_I%29_-_IV._Les_sons_et_les_parfums_tournent_dans_l%27air_du_soir_%28Marcelle_Meyer%2C_1956%29.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Claude_Debussy_-_Pr%C3%A9ludes_(Livre_I)_-_IV._Les_sons_et_les_parfums_tournent_dans_l%27air_du_soir_(Marcelle_Meyer,_1956).flac",
+          "licence": "Public domain",
+          "duration": 173,
+          "tags": ["piano", "soir", "été"]
+        },
+        {
+          "composer": "Claude Debussy",
+          "title": "Préludes, livre II : La Terrasse des audiences du clair de lune",
+          "performer": "Marcelle Meyer (1956)",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/f/f0/Claude_Debussy_-_Pr%C3%A9ludes_%28Livre_II%29_-_VII._La_Terrasse_des_audiences_du_clair_de_lune_%28Marcelle_Meyer%2C_1956%29.flac/Claude_Debussy_-_Pr%C3%A9ludes_%28Livre_II%29_-_VII._La_Terrasse_des_audiences_du_clair_de_lune_%28Marcelle_Meyer%2C_1956%29.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Claude_Debussy_-_Pr%C3%A9ludes_(Livre_II)_-_VII._La_Terrasse_des_audiences_du_clair_de_lune_(Marcelle_Meyer,_1956).flac",
+          "licence": "Public domain",
+          "duration": 250,
+          "tags": ["piano", "nuit"]
+        },
+        {
+          "composer": "Claude Debussy",
+          "title": "Préludes, livre I : Voiles",
+          "performer": "Marcelle Meyer (1956)",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/d/dd/Claude_Debussy_-_Pr%C3%A9ludes_%28Livre_I%29_-_II._Voiles_%28Marcelle_Meyer%2C_1956%29.flac/Claude_Debussy_-_Pr%C3%A9ludes_%28Livre_I%29_-_II._Voiles_%28Marcelle_Meyer%2C_1956%29.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Claude_Debussy_-_Pr%C3%A9ludes_(Livre_I)_-_II._Voiles_(Marcelle_Meyer,_1956).flac",
+          "licence": "Public domain",
+          "duration": 220,
+          "tags": ["piano", "été", "rêve"]
+        },
+        {
+          "composer": "Claude Debussy",
+          "title": "Préludes, livre II : Bruyères",
+          "performer": "Marcelle Meyer (1956)",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/b/b9/Claude_Debussy_-_Pr%C3%A9ludes_%28Livre_II%29_-_V._Bruy%C3%A8res_%28Marcelle_Meyer%2C_1956%29.flac/Claude_Debussy_-_Pr%C3%A9ludes_%28Livre_II%29_-_V._Bruy%C3%A8res_%28Marcelle_Meyer%2C_1956%29.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Claude_Debussy_-_Pr%C3%A9ludes_(Livre_II)_-_V._Bruy%C3%A8res_(Marcelle_Meyer,_1956).flac",
+          "licence": "Public domain",
+          "duration": 148,
+          "tags": ["piano", "printemps"]
+        },
+        {
+          "composer": "Claude Debussy",
+          "title": "Préludes, livre II : Canope",
+          "performer": "Marcelle Meyer (1956)",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/a/a8/Claude_Debussy_-_Pr%C3%A9ludes_%28Livre_II%29_-_X._Canope_%28Marcelle_Meyer%2C_1956%29.flac/Claude_Debussy_-_Pr%C3%A9ludes_%28Livre_II%29_-_X._Canope_%28Marcelle_Meyer%2C_1956%29.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Claude_Debussy_-_Pr%C3%A9ludes_(Livre_II)_-_X._Canope_(Marcelle_Meyer,_1956).flac",
+          "licence": "Public domain",
+          "duration": 156,
+          "tags": ["piano", "nuit"]
+        },
+        {
+          "composer": "Claude Debussy",
+          "title": "Rêverie (saxophone soprano et piano)",
+          "performer": "David Hernando Vitores",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/c/c0/Claude_Debussy_-_R%C3%AAverie_-_Arr_for_Soprano_saxophone_and_piano_-_David_Hernando_Vitores.ogg/Claude_Debussy_-_R%C3%AAverie_-_Arr_for_Soprano_saxophone_and_piano_-_David_Hernando_Vitores.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Claude_Debussy_-_R%C3%AAverie_-_Arr_for_Soprano_saxophone_and_piano_-_David_Hernando_Vitores.ogg",
+          "licence": "CC BY-SA 4.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+          "duration": 281,
+          "tags": ["vents", "rêve"]
+        },
+        {
+          "composer": "Claude Debussy",
+          "title": "Pour le piano : Sarabande",
+          "performer": "La Pianista",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/d/da/Debussy_-_Sarabande_from_Pour_le_piano.ogg/Debussy_-_Sarabande_from_Pour_le_piano.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Debussy_-_Sarabande_from_Pour_le_piano.ogg",
+          "licence": "CC BY-SA 3.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+          "duration": 333,
+          "tags": ["piano", "automne"]
+        },
+        {
+          "composer": "Claude Debussy",
+          "title": "La plus que lente (arr. Kowalewski)",
+          "performer": "Advent Chamber Orchestra",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/f/fa/Debussy_La_Plus_que_Lente.ogg/Debussy_La_Plus_que_Lente.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Debussy_La_Plus_que_Lente.ogg",
+          "licence": "CC BY-SA 2.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+          "duration": 284,
+          "tags": ["cordes", "soir"]
+        },
+        {
+          "composer": "Claude Debussy",
+          "title": "Petite Suite : Menuet",
+          "performer": "Wasei Duo (David Hernando Vitores, Kayoko Morimoto)",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/7/7a/Claude_Debussy_-_Menuet_N%C2%BA3_de_la_petite_Suite_-_David_Hernando_Vitores_-_Kayoko_Morimoto_%28Wasei_Duo%29.ogg/Claude_Debussy_-_Menuet_N%C2%BA3_de_la_petite_Suite_-_David_Hernando_Vitores_-_Kayoko_Morimoto_%28Wasei_Duo%29.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Claude_Debussy_-_Menuet_N%C2%BA3_de_la_petite_Suite_-_David_Hernando_Vitores_-_Kayoko_Morimoto_(Wasei_Duo).ogg",
+          "licence": "CC BY-SA 4.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+          "duration": 161,
+          "tags": ["vents", "printemps"]
+        },
+        {
+          "composer": "Claude Debussy",
+          "title": "Romance (« L’âme évaporée »)",
+          "performer": "Nellie Melba (1913)",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/b/b1/Debussy_-_Melba_-_Romance_%28L%27%C3%A2me_%C3%A9vapor%C3%A9e%29_-_1913.ogg/Debussy_-_Melba_-_Romance_%28L%27%C3%A2me_%C3%A9vapor%C3%A9e%29_-_1913.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Debussy_-_Melba_-_Romance_(L%27%C3%A2me_%C3%A9vapor%C3%A9e)_-_1913.ogg",
+          "licence": "Public domain",
+          "duration": 129,
+          "tags": ["voix", "rêve"]
+        },
+        {
+          "composer": "Erik Satie",
+          "title": "Gymnopédie nº 1",
+          "performer": "Michael Laucke",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/a/a6/Satie_Gymnopedie_No_1_performed_by_Michael_Laucke.flac/Satie_Gymnopedie_No_1_performed_by_Michael_Laucke.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Satie_Gymnopedie_No_1_performed_by_Michael_Laucke.flac",
+          "licence": "Public domain",
+          "duration": 172,
+          "tags": ["clavier", "matin", "rêve"]
+        },
+        {
+          "composer": "Erik Satie",
+          "title": "Gymnopédie nº 2",
+          "performer": "Michael Laucke",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/3/3d/Satie_Gymnopedie_No_2_performed_by_Michael_Laucke.flac/Satie_Gymnopedie_No_2_performed_by_Michael_Laucke.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Satie_Gymnopedie_No_2_performed_by_Michael_Laucke.flac",
+          "licence": "Public domain",
+          "duration": 147,
+          "tags": ["clavier", "été"]
+        },
+        {
+          "composer": "Erik Satie",
+          "title": "Gymnopédie nº 3",
+          "performer": "Michael Laucke",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/d/db/Satie_Gymnopedie_No_3_performed_by_Michael_Laucke.flac/Satie_Gymnopedie_No_3_performed_by_Michael_Laucke.flac.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Satie_Gymnopedie_No_3_performed_by_Michael_Laucke.flac",
+          "licence": "Public domain",
+          "duration": 123,
+          "tags": ["clavier", "automne"]
+        },
+        {
+          "composer": "Erik Satie",
+          "title": "Gnossienne nº 1",
+          "performer": "La Pianista",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/9/91/Satie_-_Gnossienne_1.ogg/Satie_-_Gnossienne_1.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Satie_-_Gnossienne_1.ogg",
+          "licence": "Public domain",
+          "duration": 218,
+          "tags": ["piano", "nuit"]
+        },
+        {
+          "composer": "Erik Satie",
+          "title": "Gnossienne nº 2",
+          "performer": "La Pianista",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/c/c8/Gnossienne_2_%28Satie%29.ogg/Gnossienne_2_%28Satie%29.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Gnossienne_2_(Satie).ogg",
+          "licence": "Public domain",
+          "duration": 102,
+          "tags": ["piano", "rêve"]
+        },
+        {
+          "composer": "Erik Satie",
+          "title": "Gnossienne nº 3",
+          "performer": "La Pianista",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/1/10/Gnossienne_3_%28Satie%29.ogg/Gnossienne_3_%28Satie%29.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Gnossienne_3_(Satie).ogg",
+          "licence": "Public domain",
+          "duration": 163,
+          "tags": ["piano", "soir"]
+        },
+        {
+          "composer": "Erik Satie",
+          "title": "Gnossienne nº 4",
+          "performer": "La Pianista",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/e/e9/Gnossienne_4_%28Satie%29.ogg/Gnossienne_4_%28Satie%29.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Gnossienne_4_(Satie).ogg",
+          "licence": "Public domain",
+          "duration": 139,
+          "tags": ["piano", "nuit"]
+        },
+        {
+          "composer": "Erik Satie",
+          "title": "Gnossienne nº 5",
+          "performer": "La Pianista",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/0/07/Gnossienne_5_%28Satie%29.ogg/Gnossienne_5_%28Satie%29.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Gnossienne_5_(Satie).ogg",
+          "licence": "Public domain",
+          "duration": 172,
+          "tags": ["piano", "printemps"]
+        },
+        {
+          "composer": "Erik Satie",
+          "title": "Gymnopédie nº 3 (saxophone soprano et cordes)",
+          "performer": "David Hernando Vitores",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/2/25/Erik_Satie_-_Gymnopedie_No.3_-_Arr_for_soprano_saxophone_and_strings_-_David_Hernando_Vitores.ogg/Erik_Satie_-_Gymnopedie_No.3_-_Arr_for_soprano_saxophone_and_strings_-_David_Hernando_Vitores.ogg.mp3",
+          "page": "https://commons.wikimedia.org/wiki/File:Erik_Satie_-_Gymnopedie_No.3_-_Arr_for_soprano_saxophone_and_strings_-_David_Hernando_Vitores.ogg",
+          "licence": "CC BY-SA 4.0",
+          "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+          "duration": 161,
+          "tags": ["vents", "soir"]
+        }
+      ]
+    </script>
+
+    <!-- The day's programme, pure (no page, no widget): tools/sixty-minutes.mjs --simulate runs it over a year. -->
+    <script id="planner">
+      const P = {
+        /** A seeded generator (mulberry32): the same day, the same hour, here and for a friend. */
+        rng(seed) {
+          let a = seed >>> 0;
+          return () => {
+            a = (a + 0x6d2b79f5) >>> 0;
+            let t = a;
+            t = Math.imul(t ^ (t >>> 15), t | 1);
+            t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+          };
+        },
+        /** Whole local days since 1 January 2026. */
+        dayNumber(d) {
+          return Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(2026, 0, 1)) / 86400000);
+        },
+        /** The season, in the northern hemisphere, by the month's day (20 March, 21 June, 22 September, 21 December). */
+        season(d) {
+          const md = (d.getMonth() + 1) * 100 + d.getDate();
+          return md >= 1221 || md < 320 ? 'hiver' : md < 621 ? 'printemps' : md < 922 ? 'été' : 'automne';
+        },
+        // Birthdays of the composers the list holds most of (their surname, the line said).
+        BIRTHDAYS: {
+          '1-27': ['Wolfgang Amadeus Mozart', 'né le 27 janvier 1756 à Salzbourg'],
+          '1-31': ['Franz Schubert', 'né le 31 janvier 1797 à Vienne'],
+          '3-1': ['Frédéric Chopin', 'né le 1ᵉʳ mars 1810 près de Varsovie'],
+          '3-4': ['Antonio Vivaldi', 'né le 4 mars 1678 à Venise'],
+          '3-21': ['Johann Sebastian Bach', 'né le 21 mars 1685 à Eisenach'],
+          '5-12': ['Gabriel Fauré', 'né le 12 mai 1845 à Pamiers'],
+          '5-17': ['Erik Satie', 'né le 17 mai 1866 à Honfleur'],
+          '6-8': ['Robert Schumann', 'né le 8 juin 1810 à Zwickau'],
+          '6-15': ['Edvard Grieg', 'né le 15 juin 1843 à Bergen'],
+          '8-22': ['Claude Debussy', 'né le 22 août 1862 à Saint-Germain-en-Laye'],
+          '12-17': ['Ludwig van Beethoven', 'baptisé le 17 décembre 1770 à Bonn'],
+        },
+        SEASONS: {
+          printemps: ['Le printemps arrive', 'Des pièces claires, comme une fenêtre qu’on ouvre le matin.'],
+          été: ['Une heure d’été', 'Lent et lumineux, pour les fins d’après-midi où il fait chaud.'],
+          automne: ['Un automne calme', 'Feuilles mortes, brouillards et nocturnes, pour les jours qui raccourcissent.'],
+          hiver: ['Au coin du feu', 'Des pièces douces et intimes, pour les longues soirées d’hiver.'],
+        },
+        // Monday to Saturday (Sunday has its own): each a way to hear the hour.
+        WEEKDAYS: [
+          null,
+          ['Piano seul', 'Une heure de piano, des Gymnopédies aux nocturnes.', (w) => (w.tags.includes('piano') ? 4 : 0.3)],
+          ['Les cordes', 'Violons, violoncelles et quatuors : des archets pour la journée.', (w) => (w.tags.includes('cordes') ? 4 : 0.5)],
+          [
+            'Autour de Bach',
+            'Bach, et Vivaldi qu’il recopiait : la musique qui remet tout en ordre.',
+            (w) => (/Bach|Vivaldi|Gounod/.test(w.composer) ? 4 : 0.5),
+          ],
+          [
+            'Nocturnes et rêveries',
+            'Des pièces du soir et de la nuit, pour ralentir.',
+            (w) => (w.tags.some((t) => ['nuit', 'rêve', 'soir'].includes(t)) ? 4 : 0.5),
+          ],
+          [
+            'Les grands mouvements lents',
+            'Les adagios et andantes des concertos et des symphonies.',
+            (w) => (w.tags.includes('orchestre') ? 4 : w.tags.includes('cordes') ? 2 : 0.6),
+          ],
+          [
+            'Promenade',
+            'Un peu de tout : clavecin, vents, voix et piano, au fil de l’heure.',
+            (w) => (w.tags.some((t) => ['vents', 'clavier', 'voix'].includes(t)) ? 3 : 1),
+          ],
+        ],
+        /** The day's inspiration: a composer's birthday, else Sunday morning, else the season (about one day in three) or the weekday. */
+        theme(d) {
+          const born = P.BIRTHDAYS[d.getMonth() + 1 + '-' + d.getDate()];
+          const season = P.season(d);
+          if (born) {
+            const [composer, line] = born;
+            const name = composer.split(' ').pop();
+            return {
+              kind: 'anniversaire',
+              title: 'L’anniversaire de ' + name,
+              note: composer + ', ' + line + ' : une heure qui lui fait la part belle.',
+              weight: (w) => (w.composer === composer ? 6 : 1),
+            };
+          }
+          if (d.getDay() === 0) {
+            return {
+              kind: 'dimanche',
+              title: 'Dimanche matin',
+              note: 'Des airs, des cantiques et des mouvements lents, pour commencer doucement.',
+              weight: (w) => (w.tags.includes('dimanche') ? 4 : w.tags.includes('voix') ? 2 : 1),
+            };
+          }
+          if (P.rng(P.dayNumber(d) * 7919 + 13)() < 0.34) {
+            const [title, note] = P.SEASONS[season];
+            return { kind: 'saison', title, note, weight: (w) => (w.tags.includes(season) ? 4 : 0.7) };
+          }
+          const [title, note, weight] = P.WEEKDAYS[d.getDay()];
+          return { kind: 'jour', title, note, weight };
+        },
+        /** The day's hour: 55 to 65 minutes, 16 pieces at most, never one composer twice in a row, none from yesterday. */
+        programme(list, d, look = true) {
+          const theme = P.theme(d);
+          const season = P.season(d);
+          const yesterday = look
+            ? new Set(P.programme(list, new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1), false).pieces.map((w) => w.url))
+            : new Set();
+          const rand = P.rng(P.dayNumber(d) * 2654435761 + 1);
+          const weight = (w) => theme.weight(w) * (w.tags.includes(season) ? 1.5 : 1);
+          const pool = list.filter((w) => !yesterday.has(w.url));
+          const pieces = [];
+          let seconds = 0;
+          for (let tries = 0; tries < 400 && seconds < 3300 && pieces.length < 16; tries++) {
+            const last = pieces[pieces.length - 1];
+            const open = pool.filter((w) => !pieces.includes(w) && (!last || w.composer !== last.composer) && seconds + w.duration <= 3900);
+            if (!open.length) break;
+            const total = open.reduce((s, w) => s + weight(w), 0);
+            let r = rand() * total;
+            let pick = open[open.length - 1];
+            for (const w of open) {
+              r -= weight(w);
+              if (r <= 0) {
+                pick = w;
+                break;
+              }
+            }
+            pieces.push(pick);
+            seconds += pick.duration;
+          }
+          return { theme, pieces, seconds };
+        },
+      };
+    </script>
+
+    <script>
+      const SM = {
+        $: (s) => widget.body.querySelector(s),
+        el(tag, cls, text) {
+          const e = document.createElement(tag);
+          if (cls) e.className = cls;
+          if (text) e.textContent = text;
+          return e;
+        },
+        https: (v) => typeof v === 'string' && /^https:\/\//.test(v),
+        read() {
+          let list = [];
+          try {
+            list = JSON.parse(document.getElementById('sm-data').textContent);
+          } catch {
+            list = [];
+          }
+          const text = (v) => typeof v === 'string' && v.trim() !== '';
+          return (Array.isArray(list) ? list : []).filter(
+            (w) => w && text(w.composer) && text(w.title) && SM.https(w.url) && Number(w.duration) > 0 && Array.isArray(w.tags),
+          );
+        },
+        clock(s) {
+          if (!Number.isFinite(s) || s < 0) return '';
+          s = Math.round(s);
+          return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+        },
+        surname: (c) => (c === 'Ludwig van Beethoven' ? 'Beethoven' : c.split(' ').pop()),
+
+        list: [],
+        day: null,
+        prog: { theme: { title: '', note: '' }, pieces: [], seconds: 0 },
+        index: 0,
+        /** A piece ended and the host didn't go on (one without playAudio's `next`): one press continues. */
+        held: false,
+
+        // ------------------------------------------------------------ the day
+
+        load(date) {
+          SM.day = P.dayNumber(date);
+          SM.date = date;
+          SM.prog = P.programme(SM.list, date);
+          SM.index = 0;
+          SM.held = false;
+        },
+
+        // ------------------------------------------------------------ sound: the page's player (Startside's audio bar)
+
+        // The page's sound as it concerns this hour: this copy's own (audioState.url) or one another copy plays
+        // (audioState.elsewhere, Startside's), when it's one of the hour's pieces.
+        sound() {
+          const st = widget.audioState || {};
+          const mine = SM.prog.pieces.findIndex((w) => w.url === st.url);
+          if (mine >= 0) return { i: mine, s: st };
+          const away = st.elsewhere;
+          const there = away && typeof away === 'object' ? SM.prog.pieces.findIndex((w) => w.url === away.url) : -1;
+          return there >= 0 ? { i: there, s: away } : null;
+        },
+        playing() {
+          const now = SM.sound();
+          return !!now && !!(now.s.playing || now.s.loading);
+        },
+        artist: (w) => w.composer + (w.performer ? ' · ' + w.performer : ''),
+        play(i) {
+          const w = SM.prog.pieces[i];
+          if (!w) return;
+          SM.index = i;
+          SM.held = false;
+          // A file, not a stream: paused, it goes on from where it was. The rest of the hour with it (SWA 7.12's
+          // `next`): the page plays each piece as the one before ends, from this one press.
+          const next = SM.prog.pieces.slice(i + 1).map((n) => ({ url: n.url, title: n.title, artist: SM.artist(n) }));
+          widget.playAudio({ url: w.url, live: false, next });
+          widget.audioInfo({ source: '60 minutes de classique', title: w.title, artist: SM.artist(w) });
+          SM.draw();
+        },
+        toggle() {
+          if (SM.playing()) return widget.pauseAudio();
+          SM.play(SM.index);
+        },
+        step(by) {
+          const i = Math.max(0, Math.min(SM.prog.pieces.length - 1, SM.index + by));
+          if (i === SM.index) return;
+          // Moving while the hour plays (or is paused in a piece): that piece plays; before it starts: chosen only.
+          if (SM.sound()) SM.play(i);
+          else {
+            SM.index = i;
+            SM.held = false;
+            SM.draw();
+          }
+          const w = SM.prog.pieces[i];
+          SM.say(i + 1 + ' sur ' + SM.prog.pieces.length + ' : ' + SM.surname(w.composer) + ', ' + w.title + '.');
+        },
+        heard() {
+          const st = widget.audioState || {};
+          const now = SM.sound();
+          // The page goes from piece to piece by itself: the display follows the one playing.
+          if (now && !SM.held) SM.index = now.i;
+          // Its own piece stopped at its last second. The hour's last: over. Another: a host that doesn't play `next`
+          // went no further (Startside goes straight to the next piece), so the next waits for a press.
+          const i = SM.prog.pieces.findIndex((w) => w.url === st.url);
+          const ended = i >= 0 && !st.playing && !st.loading && !st.error && st.duration > 0 && typeof st.time === 'number' && st.time >= st.duration - 1.5;
+          if (ended && i + 1 >= SM.prog.pieces.length) SM.say('L’heure est finie.');
+          else if (ended && !SM.held) {
+            const w = SM.prog.pieces[i + 1];
+            SM.index = i + 1;
+            SM.held = true;
+            SM.say('Suite prête : ' + SM.surname(w.composer) + ', ' + w.title + '. Appuyez sur Continuer.');
+          }
+          SM.draw();
+        },
+
+        // ------------------------------------------------------------ drawing
+
+        say(text) {
+          SM.$('.sm-said').textContent = text;
+        },
+        link(href, text) {
+          const a = SM.el('a', 'ext-link', text);
+          a.href = href;
+          return a;
+        },
+        drawList() {
+          const ol = SM.$('.sm-list');
+          ol.replaceChildren(
+            ...SM.prog.pieces.map((w, i) => {
+              const li = SM.el('li');
+              const b = SM.el('button', 'sm-item');
+              b.type = 'button';
+              b.dataset.i = String(i);
+              b.setAttribute(
+                'aria-label',
+                i + 1 + '. ' + w.composer + ', ' + w.title + (w.performer ? ', par ' + w.performer : '') + ', ' + SM.clock(w.duration),
+              );
+              // A row cuts a long title: the whole of it on hover too (screen readers have the label above).
+              b.title = w.composer + ', ' + w.title + (w.performer ? ' · ' + w.performer : '');
+              b.append(
+                SM.el('span', 'sm-n', String(i + 1)),
+                SM.el('span', 'sm-who', SM.surname(w.composer)),
+                SM.el('span', 'sm-what', w.title),
+                SM.el('span', 'sm-dur', SM.clock(w.duration)),
+              );
+              li.append(b);
+              return li;
+            }),
+          );
+          const date = new Intl.DateTimeFormat('fr', { weekday: 'long', day: 'numeric', month: 'long' }).format(SM.date);
+          SM.$('.sm-day').textContent = date;
+          SM.$('#sm-title').textContent = SM.prog.theme.title || '60 minutes de classique';
+          SM.$('.sm-note').textContent = SM.prog.theme.note || '';
+          SM.$('.sm-hour-total').textContent = SM.prog.pieces.length + ' morceaux · ' + Math.round(SM.prog.seconds / 60) + ' min';
+        },
+        draw() {
+          const pieces = SM.prog.pieces;
+          const w = pieces[SM.index];
+          const now = SM.sound();
+          const here = now && now.i === SM.index ? now.s : null;
+          const on = !!here && !!(here.playing || here.loading);
+          SM.$('.sm-composer').textContent = w ? w.composer : '';
+          SM.$('.sm-work').textContent = w ? w.title : 'Pas de programme aujourd’hui';
+          // No performer named: nothing here (the credit at the foot says so); the line keeps its height.
+          SM.$('.sm-performer').textContent = w && w.performer ? 'par ' + w.performer : ' ';
+          const play = SM.$('.sm-play');
+          play.disabled = !w;
+          play.classList.toggle('busy', on && !!here.loading);
+          play.setAttribute('aria-pressed', String(on));
+          play.setAttribute(
+            'aria-label',
+            !w ? 'Pas de programme' : on ? 'Pause' : SM.held ? 'Continuer : ' + w.title : now || SM.index ? 'Écouter ' + w.title : 'Écouter l’heure',
+          );
+          play.querySelector('.sm-icon').setAttribute('d', on ? 'M4 3h3.5v12H4zM10.5 3H14v12h-3.5z' : 'M5 3l10 6-10 6z');
+          SM.$('.sm-prev').disabled = SM.index <= 0;
+          SM.$('.sm-next').disabled = SM.index >= pieces.length - 1;
+          // Where it is: the piece's time, else what waits.
+          const time = SM.$('.sm-time');
+          const total = (here && here.duration) || (w && w.duration);
+          time.classList.remove('warn');
+          if (here && here.error === 'blocked') {
+            time.classList.add('warn');
+            time.textContent = 'Lecture bloquée par le navigateur : appuyez sur ▶.';
+          } else if (here && here.error === 'failed') {
+            time.classList.add('warn');
+            time.textContent = 'Enregistrement illisible : passez au suivant.';
+          } else if (SM.held) {
+            time.textContent = 'La suite est prête : ▶';
+          } else if (w) {
+            time.textContent = (here && here.time ? SM.clock(here.time) + ' / ' : '') + SM.clock(total) + ' · ' + (SM.index + 1) + ' sur ' + pieces.length;
+          } else {
+            time.textContent = '';
+          }
+          SM.$('.sm-fill').style.width = here && here.time && total ? Math.min(100, (100 * here.time) / total) + '%' : '0';
+          for (const b of widget.body.querySelectorAll('.sm-item')) {
+            b.setAttribute('aria-current', String(Number(b.dataset.i) === SM.index));
+          }
+          // The recording's credit, as its licence asks.
+          const credits = SM.$('.sm-credits');
+          credits.replaceChildren();
+          if (w) {
+            const free = /^(public domain|pd|cc0)/i.test(w.licence || '');
+            credits.append('Enregistrement : ' + (w.performer || 'interprète non nommé') + ', ');
+            if (free) credits.append(/cc0/i.test(w.licence) ? 'CC0' : 'domaine public');
+            else if (SM.https(w.licenceUrl)) credits.append(SM.link(w.licenceUrl, w.licence));
+            else credits.append(w.licence || 'licence non indiquée');
+            if (SM.https(w.page)) credits.append(', via ', SM.link(w.page, 'Wikimedia Commons'));
+            credits.append('. Œuvre du domaine public.');
+          }
+        },
+        /** A new day while nothing of the hour plays: its programme. */
+        seen() {
+          const today = new Date();
+          if (P.dayNumber(today) !== SM.day && !SM.playing()) {
+            SM.load(today);
+            SM.drawList();
+            SM.draw();
+          }
+        },
+      };
+
+      // The programme shown or hidden; the credit stays either way.
+      SM.showList = (open) => {
+        const t = SM.$('.sm-hour-toggle');
+        t.setAttribute('aria-expanded', String(open));
+        t.title = open ? 'Masquer le programme' : 'Montrer le programme';
+        SM.$('.sm-caret').textContent = open ? '▴' : '▾';
+        SM.$('.sm-list').hidden = !open;
+      };
+
+      widget.addEventListener('load', () => {
+        SM.list = SM.read();
+        SM.load(new Date());
+        SM.drawList();
+        SM.showList(widget.settings.get('list') !== false);
+        SM.$('.sm-hour-toggle').addEventListener('click', () => {
+          const open = SM.$('.sm-hour-toggle').getAttribute('aria-expanded') !== 'true';
+          widget.settings.set('list', open);
+          SM.showList(open);
+        });
+        // Showing the programme needs no refresh (a refresh would stop nothing, but would redraw for nothing).
+        widget.addEventListener('settingschange', (e) => {
+          SM.showList(widget.settings.get('list') !== false);
+          const names = (e.detail && e.detail.names) || [];
+          if (names.length && names.every((n) => n === 'list')) e.preventDefault();
+        });
+        SM.$('.sm-play').addEventListener('click', SM.toggle);
+        SM.$('.sm-prev').addEventListener('click', () => SM.step(-1));
+        SM.$('.sm-next').addEventListener('click', () => SM.step(1));
+        SM.$('.sm-list').addEventListener('click', (e) => {
+          const b = e.target.closest('.sm-item');
+          if (b) SM.play(Number(b.dataset.i));
+        });
+        SM.$('.sm').addEventListener('click', (e) => {
+          const a = e.target.closest('a');
+          if (a) (e.preventDefault(), widget.openURL(a.href));
+        });
+        // The page's player says what it does, and plays the hour through by itself; nothing here runs on a timer.
+        widget.addEventListener('audiostate', SM.heard);
+        widget.addEventListener('audioresume', () => SM.sound() && !SM.playing() && SM.toggle());
+        document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && SM.seen());
+        SM.heard();
+      });
+      widget.addEventListener('refresh', () => SM.seen());
+    </script>
+  </body>
+</html>

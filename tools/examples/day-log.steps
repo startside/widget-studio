@@ -1,0 +1,30 @@
+# Day Log's conversation with its host: what it stores (storage.local, its sync setting), kept across a reload and a
+# tab switch; its Download action through the page's save; the look switched in place; no features at all.
+#   npm run test-widget -- --steps=tools/examples/day-log.steps
+sandbox/camille/day-log.swa.html
+--offline
+--both
+expect:.dl-add
+type:#dl-new:Walked to the lake
+key:#dl-new:Enter
+expect:.dl-entry .dl-text=Walked to the lake
+expect-message:setLocal
+expect-stored:entries
+expect-stored:sync
+# A new frame, a new instance: what it stored comes back in the config.
+reload
+expect:.dl-entry .dl-text=Walked to the lake
+tab-switch
+expect:.dl-entry .dl-text=Walked to the lake
+# Its declared action, with a save token: the file goes through the page.
+action:export
+expect-message:saveFile
+mode:dark
+accent:orange
+resize:300
+shot:day-log
+# The host offers nothing beyond the core: the action's save is refused by the runtime, the widget goes on.
+features:none
+expect:.dl-entry .dl-text=Walked to the lake
+action:export
+expect-no-request

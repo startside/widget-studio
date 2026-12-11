@@ -1,0 +1,264 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:widget="http://www.netvibes.com/ns/">
+  <head>
+    <meta name="maximize" content="fit" />
+    <meta name="author" content="Startside team" />
+    <meta name="description" content="A work a day from the Musée de Cluny, the museum of the Middle Ages in Paris." />
+    <meta name="version" content="0.1" />
+    <meta name="apiVersion" content="1.0" />
+    <meta name="autoRefresh" content="60" />
+    <meta name="debugMode" content="false" />
+    <!-- Rubric red for the bar; the page's parchment from the first paint. -->
+    <meta name="chromeColor" content="#8c1d1d" />
+    <meta name="background" content="#f3ead6" />
+    <meta name="backgroundDark" content="#1d1813" />
+
+    <link rel="icon" type="image/svg+xml" href="cluny-daily.svg" />
+
+    <link rel="stylesheet" type="text/css" href="/themes/uwa/style.css" />
+    <script type="text/javascript" src="/js/UWA/load.js.php?env=Standalone"></script>
+    <!-- The works and their pictures' credits, made beforehand (scripts/commons-snapshot.mjs cluny): nothing asked from here
+         but the day's picture. -->
+    <script type="text/javascript" src="daily-cluny-works.js"></script>
+
+    <title>Musée de Cluny Daily</title>
+
+    <style type="text/css">
+      /* A page of a manuscript: parchment, the heading in rubric red small capitals, the picture in a gilt frame, the
+         work's name opening with an illuminated initial, the credit in the margin's small hand. Book serifs the system
+         has (no font shipped yet). */
+      #moduleContent { padding: 0; }
+      .cl {
+        --ink: #2b2118; --muted: #5c4b36; --rubric: #8c1d1d; --gold: #b08d3c; --azure: #21386e; --vellum: #f3ead6;
+        padding: 12px 14px 10px; color: var(--ink);
+        background: radial-gradient(ellipse at 50% 0%, #f8f1e1, var(--vellum) 60%, #ebdfc5);
+        font: 13px/1.45 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+      }
+      .cl a { color: inherit; text-decoration: none; }
+      .cl-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 10px; color: var(--rubric); font-variant: small-caps; letter-spacing: 0.08em; font-size: 12px; }
+      .cl-head b { font-weight: bold; }
+      .cl-head span { color: var(--muted); letter-spacing: 0.04em; }
+      /* The picture in a gilt double rule, as an illuminator framed a miniature. */
+      .cl-frame { display: flex; justify-content: center; align-items: center; min-height: 140px; padding: 5px; border: 1px solid var(--gold); outline: 3px double var(--gold); outline-offset: 2px; margin: 4px; background: light-dark(#e9dcc0, #2a231b); }
+      .cl-frame a { display: block; max-width: 100%; }
+      .cl-pic { display: block; max-width: 100%; max-height: 380px; width: auto; height: auto; margin: 0 auto; }
+      html.uwa-full-size .cl-frame a { width: 100%; }
+      html.uwa-full-size .cl-pic { max-height: none; width: 100%; }
+      .cl-label { margin: 14px 2px 0; }
+      .cl-title { margin: 0; font-size: 17px; line-height: 1.25; }
+      .cl-title a:hover { text-decoration: underline; text-decoration-color: var(--gold); }
+      /* The illuminated initial: a gilt-edged square of red or blue (by the day), its capital in light vellum, on the
+         title's line and against its next letter, so a short title still reads as one word. */
+      .cl-initial { display: inline-grid; place-items: center; width: 1.45em; height: 1.45em; margin-right: 1px; vertical-align: -0.28em; border: 2px solid var(--gold); border-radius: 2px; color: #fbf4e4; background: var(--rubric); font-size: 1.2em; line-height: 1; font-weight: bold; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.12); }
+      .cl-initial.azure { background: var(--azure); }
+      .cl-what { margin: 6px 0 0; color: var(--muted); font-style: italic; }
+      .cl-what b { color: var(--rubric); font-style: normal; font-weight: normal; font-variant: small-caps; letter-spacing: 0.04em; }
+      .cl-stuff { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+      .cl-nav { display: flex; align-items: baseline; gap: 8px; margin-top: 12px; padding-top: 6px; border-top: 1px solid rgba(176, 141, 60, 0.6); font-size: 12px; }
+      .cl-nav a { color: var(--rubric); }
+      .cl-nav a:hover { text-decoration: underline; }
+      .cl-fleuron { flex: 1; text-align: center; color: var(--gold); }
+      .cl-off { color: light-dark(#7d6e5a, #9c8f79); }
+      .cl-credit { margin: 6px 0 0; color: var(--muted); font-size: 10.5px; text-align: center; }
+      .cl-credit a { text-decoration: underline; text-decoration-color: light-dark(rgba(92, 75, 54, 0.45), rgba(194, 180, 154, 0.5)); }
+      .cl-none { margin: 0; color: var(--muted); }
+      /* Dark: the page by candlelight. */
+      :root[data-color-scheme="dark"] .cl { --ink: #efe6d2; --muted: #c2b49a; --rubric: #e9978a; --gold: #c9a55a; --azure: #3b5aa6; background: radial-gradient(ellipse at 50% 0%, #29221a, #1d1813 65%); }
+      :root[data-color-scheme="dark"] .cl-initial { background: #9b2a22; }
+      :root[data-color-scheme="dark"] .cl-initial.azure { background: #2c4688; }
+    </style>
+
+    <script type="text/javascript">
+    //<![CDATA[
+
+    /*
+    - 0.1 : a work a day from the Musée de Cluny, the Musée national du Moyen Âge (the user, October 2026: "musee de
+            cluny?", then "Try a dedicated widget, local work for now, having less than a year is ok for the POC", "can
+            deviate from daily art freely and be its own style"). The museum isn't in Paris Musées' open collections and
+            its own photos aren't free, so the works are those Wikidata places there (its collection or its location)
+            with a picture on Wikimedia Commons under a free licence, listed with each picture's credit by
+            scripts/commons-snapshot.mjs cluny in daily-cluny-works.js: 116 in October 2026, about four months before one
+            comes back. Nothing is asked of Wikidata or Commons from here, only the day's picture. The same work for
+            everyone on a given day; « Previous day / Next day ». Under each picture its credit as its licence asks:
+            the photographer, the licence, their links. A page of a manuscript for a look: parchment, rubric red, a
+            gilt frame, an illuminated initial.
+    */
+
+    var Cl = {
+
+      DAY: 24 * 60 * 60 * 1000,
+      // A step coprime with the list's length walks every work before one comes back.
+      STRIDE: 37,
+      day: null,
+
+      works: function() {
+        var w = window.DailyCluny && window.DailyCluny.works;
+        return Array.isArray(w) ? w : [];
+      },
+
+      // The local day, as Daily Word counts it: a new work at the user's midnight.
+      today: function() {
+        var now = new Date();
+        return Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(2000, 0, 1)) / Cl.DAY);
+      },
+
+      dateLabel: function(day) {
+        return new Date(2000, 0, 1 + day).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+      },
+
+      gcd: function(a, b) { return b ? Cl.gcd(b, a % b) : a; },
+
+      index: function(day, size) {
+        var stride = Cl.STRIDE;
+        while (Cl.gcd(stride, size) !== 1) stride++;
+        return ((day * stride) % size + size) % size;
+      },
+
+      el: function(tag, cls, text) {
+        var e = widget.createElement(tag, cls ? { 'class': cls } : {});
+        if (text) e.setText(text);
+        return e;
+      },
+
+      link: function(href, text, cls) {
+        var a = widget.createElement('a', { href: href, target: '_blank', rel: 'noopener noreferrer' });
+        if (cls) a.className = cls;
+        a.setText(text);
+        return a;
+      },
+
+      // Wikimedia's own addresses only, as the list was made.
+      // A picture's addresses from its path on Commons (scripts/commons-snapshot.mjs keeps only that, the list being
+      // smaller so): the thumbnail (or the original, for a picture smaller than one), the original, the file's page.
+      // Null for a path that isn't one.
+      urls: function(w) {
+        if (!w || !/^[0-9a-f]\/[0-9a-f]{2}\/[^\/?#]+$/.test(w.img || '')) return null;
+        var base = 'https://upload.wikimedia.org/wikipedia/commons/', name = w.img.split('/').pop();
+        return {
+          src: w.tw ? base + 'thumb/' + w.img + '/' + (w.th || w.tw + 'px-' + name) : base + w.img,
+          // Opened large: Commons' copy 1920px wide for a larger original (ow, the list's; the user, October 2026, after
+          // originals of 10 MB and more), else the original, but a TIFF's or a PDF's, which a browser can't show: then
+          // the thumbnail (a JPEG).
+          full: w.tw && w.ow > 1920 ? base + 'thumb/' + w.img + '/' + (w.th ? w.th.replace(/^\d+px-/, '1920px-') : '1920px-' + name)
+            : !/\.(jpe?g|png|gif|webp|svg)$/i.test(name) && w.tw ? base + 'thumb/' + w.img + '/' + (w.th || w.tw + 'px-' + name)
+            : base + w.img,
+          page: 'https://commons.wikimedia.org/wiki/File:' + name
+        };
+      },
+
+      // The day shown when the widget starts: the one navigated to, if that was today (a reload keeps it); a new day
+      // starts again from its own work (the user, October 2026: "the navigated date should persist when reloading the
+      // page, but should be reset on next day (like when the new painting reveal)"). In the widget's memory, with the
+      // day it was kept on.
+      startDay: function() {
+        var t = Cl.today();
+        var m = widget.recall ? widget.recall('day') : null;
+        return m && m.on === t && typeof m.day === 'number' && m.day <= t ? m.day : t;
+      },
+
+      show: function(day) {
+        Cl.day = day;
+        if (widget.remember) widget.remember('day', { day: day, on: Cl.today() });
+        var works = Cl.works();
+        Cl.draw(day, works.length ? works[Cl.index(day, works.length)] : null);
+      },
+
+      draw: function(day, w) {
+        var today = Cl.today();
+        var root = Cl.el('div', 'cl');
+        var head = root.appendChild(Cl.el('p', 'cl-head'));
+        head.appendChild(Cl.el('b', null, 'Musée de Cluny'));
+        head.appendChild(Cl.el('span', null, Cl.dateLabel(day)));
+
+        var u = Cl.urls(w);
+        if (!u) root.appendChild(Cl.el('p', 'cl-none', 'No work to show.'));
+        else {
+          var item = 'https://www.wikidata.org/wiki/' + encodeURIComponent(w.id);
+          var title = String(w.title || 'Untitled');
+          var frame = root.appendChild(Cl.el('div', 'cl-frame'));
+          var a = frame.appendChild(widget.createElement('a', { href: u.page, target: '_blank', rel: 'noopener noreferrer', title: 'See the picture on Wikimedia Commons' }));
+          var pic = a.appendChild(widget.createElement('img', { 'class': 'cl-pic', src: u.src, alt: title + (w.kind ? ', ' + w.kind : '') }));
+          if (w.w && w.h) {
+            pic.setAttribute('width', String(w.w));
+            pic.setAttribute('height', String(w.h));
+          }
+          // On the dashboard, a click opens it large in the page's window, the picture shown here drawn first.
+          if (widget.canFullSize) {
+            a.setAttribute('title', 'See it full size');
+            a.addEventListener('click', function(e) {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+              e.preventDefault();
+              // What goes with it where it goes (shared, or a Photo widget's caption): the work, the museum, the photo's credit.
+              var work = [title, w.kind, w.year, w.maker].filter(Boolean).join(', ');
+              var photo = w.licenceUrl ? 'Photo: ' + (w.author || 'Wikimedia Commons') + ', ' + w.licence + ' (' + w.licenceUrl + '), ' + u.page : (w.licence || 'Public domain') + ', via Wikimedia Commons';
+              widget.openPhoto({ src: u.full, preview: u.src, alt: title, title: title, width: w.w, height: w.h, credit: work + '. Musée de Cluny, Paris. ' + photo });
+            });
+          }
+
+          var label = root.appendChild(Cl.el('div', 'cl-label'));
+          var h = label.appendChild(Cl.el('p', 'cl-title'));
+          // The initial: the title's first letter, a capital, red or blue by the day.
+          var first = title.charAt(0).toUpperCase();
+          h.appendChild(Cl.el('span', 'cl-initial' + (day % 2 ? ' azure' : ''), first)).setAttribute('aria-hidden', 'true');
+          var t = h.appendChild(widget.createElement('a', { href: item, target: '_blank', rel: 'noopener noreferrer', 'class': 'ext-link uwa-headline', title: 'The work on Wikidata' }));
+          // The whole title for a screen reader; drawn without its first letter, which the initial shows.
+          t.setAttribute('aria-label', first + title.slice(1));
+          t.setText(title.slice(1));
+
+          var what = label.appendChild(Cl.el('p', 'cl-what'));
+          if (w.kind) what.appendChild(Cl.el('b', null, w.kind));
+          var rest = [w.year, w.maker].filter(Boolean).join(' · ');
+          if (rest) what.appendChild(document.createTextNode((w.kind ? ' · ' : '') + rest));
+          if (w.materials) label.appendChild(Cl.el('p', 'cl-stuff', w.materials.charAt(0).toUpperCase() + w.materials.slice(1)));
+        }
+
+        var nav = root.appendChild(Cl.el('div', 'cl-nav'));
+        var step = function(text, to) {
+          var b = widget.createElement('a', { href: '#' });
+          b.setText(text);
+          b.addEventListener('click', function(e) {
+            e.preventDefault();
+            Cl.show(to);
+          });
+          return b;
+        };
+        nav.appendChild(step('« Previous day', day - 1));
+        nav.appendChild(Cl.el('span', 'cl-fleuron', '❦')).setAttribute('aria-hidden', 'true');
+        nav.appendChild(day < today ? step('Next day »', day + 1) : Cl.el('span', 'cl-off', 'Next day »'));
+
+        // The picture's credit, as its licence asks: the photographer and the licence, linked; a public domain one
+        // says where it's from. The list's source after it.
+        if (u) {
+          var credit = root.appendChild(Cl.el('p', 'cl-credit'));
+          credit.appendChild(document.createTextNode('Photo: '));
+          credit.appendChild(Cl.link(u.page, w.author || 'Wikimedia Commons'));
+          credit.appendChild(document.createTextNode(', '));
+          if (w.licenceUrl && /^https?:\/\//.test(w.licenceUrl)) credit.appendChild(Cl.link(w.licenceUrl, w.licence));
+          else credit.appendChild(document.createTextNode(w.licence || 'free licence'));
+          credit.appendChild(document.createTextNode(w.author ? ', via Wikimedia Commons · ' : ' · '));
+          credit.appendChild(Cl.link('https://www.wikidata.org/', 'Wikidata'));
+        }
+
+        widget.setTitle('Musée de Cluny Daily');
+        widget.setBody(root);
+      }
+
+    };
+
+    widget.onLoad = function() {
+      Cl.show(Cl.startDay());
+    };
+
+    // The refresh button, every hour: the day navigated to, or today once a new day has begun (startDay).
+    widget.onRefresh = function() {
+      Cl.show(Cl.startDay());
+    };
+
+    //]]>
+    </script>
+  </head>
+  <body>
+    <div class="loading"><span class="spinner"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>Loading…</div>
+  </body>
+</html>

@@ -1,0 +1,608 @@
+<!doctype html>
+<!--
+  Pomodoro Timer, ported from Simon Willison's tool: https://tools.simonwillison.net/pomodoro
+  (https://github.com/simonw/tools/blob/main/pomodoro.html, Apache License 2.0,
+  © Simon Willison). Ported to SWA 1.0 faithfully: the same goal, durations, buttons, Space
+  shortcut, session log with its pauses, JSON and delete. What SWA asked to change:
+  - the log is a hidden setting (`sessions`), not localStorage (SWA 7.8), kept under the
+    host's 20,000 characters by dropping the oldest sessions;
+  - the session running or paused is a hidden setting too (`current`), so the timer goes on
+    after a tab switch or a reload (the original lost it on a reload);
+  - its two alert()s are a line in the widget (`role="status"`), alerts being off in a frame;
+  - typed goals are set as text, never markup;
+  - the h1 is the widget's title bar; the page's grey and white card are the host's box.
+  And changes of ours: the log and its JSON behind a link, as Daily Word's history (the user: "maybe logs should be behind a link, like Daily Word history"); the
+  log's JSON, a text box under the table in the original, is "Download as .json" in the widget's ▾ menu (SWA 7.13; the
+  user, November 13, 2026: "Ok for Pomodoro, replace the textarea", "(Download)"), greyed while the log is empty; the
+  host's fonts and fields instead of its large type, the clock smaller, the duration on its line
+  and the buttons under it as in the original (the user: "maybe everything a bit more compact and
+  with default fonts etc", then "and the placement also"); its coloured buttons kept (the user:
+  "keep colors as hommage", "use theme colors maybe", then "start should be green like"): Start
+  green, Reset and End Session red, a shade darker to read at 4.5:1, the duration in the page's
+  link colour; maximized, two columns as Recipe, the timer kept in view on the left and the log
+  on the right, "Session Log · n sessions" and the
+  maximize corners under the buttons opening it (the user: "maybe use maximization to display
+  the history, like recipe", "2 columns kinda", then "find a better affordance for the switch to
+  maximize with the Session Log"); where the widget can't be maximized, it shows the log in the
+  timer's place.
+-->
+<html lang="en">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>Pomodoro Timer</title>
+    <meta name="description" content="Timed work sessions with a goal, their pauses kept in a log. Simon Willison's tool, as a widget." />
+    <meta name="author" content="Simon Willison, ported by Startside" />
+    <meta name="category" content="From the lab" />
+    <meta name="version" content="1.2" />
+    <meta name="apiVersion" content="1.0" />
+    <meta name="maximizeWidth" content="1100" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='9.5' r='6' fill='%23d64534'/%3E%3Cpath d='M8 3.5 6 1.5M8 3.5l2-2M8 3.5 5 4.5M8 3.5l3 1' stroke='%232e7d32' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
+    <style>
+      /* The host's fonts and fields; the layout, the clock and the original's coloured buttons are the widget's. */
+      .pomodoro {
+        padding: 6px 8px;
+      }
+      .pomodoro .timer-box {
+        text-align: center;
+      }
+      .pomodoro .goal {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+      }
+      .pomodoro .timer {
+        font-size: 2.6em;
+        line-height: 1.15;
+        margin: 4px 0;
+        font-variant-numeric: tabular-nums;
+      }
+      .pomodoro .controls {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 4px;
+        margin-top: 4px;
+      }
+      /* The original's coloured buttons in the page's colours: Start (#4CAF50) green, the duration (#3498db) the
+         link colour, Reset and End (#f44336) red, darker for white text at 4.5:1. `background`, not background-color:
+         the host's buttons have a gradient image that would cover a colour. */
+      .pomodoro .controls button,
+      .pomodoro .controls select {
+        border: 0;
+        border-radius: 5px;
+        padding: 3px 10px;
+        color: #fff;
+        transition:
+          background 0.3s,
+          filter 0.3s;
+      }
+      .pomodoro .start {
+        background: #2e7d32;
+        color: #fff;
+      }
+      .pomodoro .start:hover,
+      .pomodoro .controls select:hover:not(:disabled) {
+        filter: brightness(0.9);
+      }
+      .pomodoro .reset,
+      .pomodoro .end {
+        background: #c62828;
+      }
+      .pomodoro .reset:hover,
+      .pomodoro .end:hover {
+        background: #a31515;
+      }
+      .pomodoro .controls select {
+        background: var(--link, #1f6fb2);
+        color: var(--widget-bg, #fff);
+      }
+      .pomodoro .controls option {
+        color: CanvasText;
+        background: Canvas;
+      }
+      .pomodoro .controls :focus-visible {
+        outline: 2px solid var(--link, light-dark(#1e5bb8, #8ab4f8));
+        outline-offset: 2px;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .pomodoro .controls button,
+        .pomodoro .controls select {
+          transition: none;
+        }
+      }
+      .pomodoro button:disabled,
+      .pomodoro select:disabled {
+        cursor: default;
+        opacity: 0.6;
+      }
+      /* The way to the log: under the buttons, where the original had it; its count, and the maximize corners. */
+      .pomodoro .more {
+        text-align: center;
+        margin-top: 6px;
+      }
+      .pomodoro .hist {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 2px 6px;
+        border: 0;
+        border-radius: 3px;
+        background: none;
+        color: var(--link, #1e5bb8);
+      }
+      .pomodoro .hist:hover {
+        text-decoration: underline;
+        background: var(--hover, light-dark(#eef2f7, #2a2f36));
+      }
+      .pomodoro .hist .count {
+        color: var(--muted, light-dark(#6b6b6b, #a1a3a5));
+      }
+      .pomodoro .hist svg {
+        width: 12px;
+        height: 12px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.5;
+      }
+      .pomodoro .message {
+        margin: 4px 0 0;
+        text-align: center;
+      }
+      .pomodoro .message:empty {
+        display: none;
+      }
+      .pomodoro h2 {
+        font-size: 1em;
+        margin: 0 0 4px;
+      }
+      .pomodoro .log {
+        overflow-x: auto;
+      }
+      .pomodoro table {
+        width: 100%;
+      }
+      .pomodoro th,
+      .pomodoro td {
+        border: 1px solid light-dark(#ddd, #3a3d42);
+        padding: 2px 4px;
+        text-align: left;
+        vertical-align: top;
+      }
+      .pomodoro th {
+        background: light-dark(#f2f2f2, #2a2c30);
+        font-weight: normal;
+      }
+      .pomodoro td.goal-cell {
+        overflow-wrap: anywhere;
+      }
+      .pomodoro .delete {
+        padding: 0 2px;
+        border: 0;
+        background: none;
+      }
+      .pomodoro .visually-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      .pomodoro .none {
+        margin: 0;
+        color: var(--muted, light-dark(#6b6b6b, #a1a3a5));
+      }
+      .pomodoro [hidden] {
+        display: none;
+      }
+
+      /* Maximized: the timer on the left, kept in view; the log on the right. */
+      .pomodoro.full {
+        display: grid;
+        grid-template-columns: minmax(260px, 1fr) minmax(0, 2.2fr);
+        gap: 28px;
+        align-items: start;
+        padding: 12px 16px;
+      }
+      .pomodoro.full .more {
+        display: none;
+      }
+      .pomodoro.full .side {
+        position: sticky;
+        top: 0;
+      }
+      .pomodoro.full .timer {
+        font-size: 4em;
+        margin: 10px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <input type="hidden" name="sessions" value="[]" />
+      <input type="hidden" name="current" value="" />
+    </form>
+    <!-- The log as a file, in the ▾ menu (SWA 7.13): the original's JSON text box. Built here, checked and delivered by
+         the host (`widget.saveFile`); greyed until there's a session. -->
+    <menu id="actions" hidden>
+      <button type="button" name="download" data-icon="download" data-save=".json" disabled>Download as .json</button>
+    </menu>
+    <div class="pomodoro">
+      <div class="side">
+        <div class="timer-box">
+          <label class="visually-hidden" for="pomodoro-goal">Goal</label>
+          <input type="text" id="pomodoro-goal" class="goal" placeholder="Enter your goal for this session" required />
+          <div class="timer">25:00</div>
+          <div class="controls">
+            <label class="visually-hidden" for="pomodoro-duration">Duration</label>
+            <select id="pomodoro-duration" class="duration">
+              <option value="5">5 minutes</option>
+              <option value="10">10 minutes</option>
+              <option value="15">15 minutes</option>
+              <option value="20">20 minutes</option>
+              <option value="25" selected>25 minutes</option>
+              <option value="30">30 minutes</option>
+              <option value="45">45 minutes</option>
+              <option value="60">60 minutes</option>
+            </select>
+          </div>
+          <div class="controls">
+            <button type="button" class="start" autofocus>Start</button>
+            <button type="button" class="reset">Reset</button>
+            <button type="button" class="end">End Session</button>
+          </div>
+        </div>
+        <p class="message" role="status"></p>
+        <div class="more">
+          <button type="button" class="hist" hidden>
+            <span class="label">Session Log</span><span class="count"></span>
+            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 4V1h3M11 4V1H8M1 8v3h3M11 8v3H8" /></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- The log: maximized, beside the timer; on its own page, in the timer's place (as Daily Word's history). -->
+      <div class="history" hidden>
+        <h2 id="pomodoro-log-title">Session Log</h2>
+        <p class="none">No sessions yet.</p>
+        <div class="log" tabindex="0" role="region" aria-labelledby="pomodoro-log-title">
+          <table>
+            <thead>
+              <tr>
+                <th>Goal</th>
+                <th>Start Time</th>
+                <th>End Time</th>
+                <th>Duration</th>
+                <th>Pauses</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <template>
+          <tr>
+            <td class="goal-cell"></td>
+            <td class="start-cell"></td>
+            <td class="end-cell"></td>
+            <td class="duration-cell"></td>
+            <td class="pauses-cell"></td>
+            <td><button type="button" class="delete">❌</button></td>
+          </tr>
+        </template>
+      </div>
+    </div>
+    <script>
+      const Pomodoro = {
+        // What the original kept in variables; `startTime` is when the timer would have started had it never paused.
+        startTime: 0,
+        duration: 25 * 60,
+        timeLeft: 25 * 60,
+        isRunning: false,
+        currentSession: null,
+        sessions: [],
+        tick: 0,
+        showHistory: false,
+        // The host keeps a setting up to 20,000 characters (SWA 7.5): the oldest sessions go first.
+        LIMIT: 19000,
+
+        el(selector) {
+          return widget.body.querySelector(selector);
+        },
+        say(text) {
+          Pomodoro.el('.message').textContent = text;
+        },
+
+        // Saved data outlives code: anything malformed is left out.
+        readSessions() {
+          try {
+            const v = JSON.parse(widget.settings.get('sessions') || '[]');
+            return Array.isArray(v) ? v.map(Pomodoro.cleanSession).filter(Boolean) : [];
+          } catch {
+            return [];
+          }
+        },
+        cleanSession(s) {
+          if (!s || typeof s !== 'object' || typeof s.goal !== 'string' || typeof s.startTime !== 'string') return null;
+          return {
+            goal: s.goal,
+            startTime: s.startTime,
+            endTime: typeof s.endTime === 'string' ? s.endTime : null,
+            duration: Number.isFinite(s.duration) ? s.duration : 0,
+            pauses: Array.isArray(s.pauses)
+              ? s.pauses
+                  .filter((p) => p && typeof p.pauseTime === 'string')
+                  .map((p) => ({ pauseTime: p.pauseTime, resumeTime: typeof p.resumeTime === 'string' ? p.resumeTime : null }))
+              : [],
+          };
+        },
+        saveSessions() {
+          let json = JSON.stringify(Pomodoro.sessions);
+          while (json.length > Pomodoro.LIMIT && Pomodoro.sessions.length) {
+            Pomodoro.sessions.pop();
+            json = JSON.stringify(Pomodoro.sessions);
+          }
+          widget.settings.set('sessions', json);
+        },
+
+        // The session in progress, kept so a tab switch or a reload doesn't lose it.
+        saveCurrent() {
+          const p = Pomodoro;
+          widget.settings.set(
+            'current',
+            p.currentSession || p.isRunning
+              ? JSON.stringify({ session: p.currentSession, duration: p.duration, timeLeft: p.timeLeft, isRunning: p.isRunning, startTime: p.startTime })
+              : '',
+          );
+        },
+        readCurrent() {
+          const p = Pomodoro;
+          let c;
+          try {
+            c = JSON.parse(widget.settings.get('current') || 'null');
+          } catch {
+            c = null;
+          }
+          const session = c && Pomodoro.cleanSession(c.session);
+          if (!session || !Number.isFinite(c.duration) || !Number.isFinite(c.timeLeft)) return;
+          p.currentSession = session;
+          p.duration = c.duration;
+          p.timeLeft = c.timeLeft;
+          p.isRunning = c.isRunning === true && Number.isFinite(c.startTime);
+          p.startTime = p.isRunning ? c.startTime : 0;
+          p.el('.goal').value = session.goal;
+          const minutes = String(Math.round(p.duration / 60));
+          if (p.el(`.duration option[value="${minutes}"]`)) p.el('.duration').value = minutes;
+          p.setControls();
+          p.el('.start').textContent = p.isRunning ? 'Pause' : 'Resume';
+        },
+
+        formatDate(date) {
+          return new Date(date)
+            .toLocaleString('en-US', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })
+            .replace(',', '');
+        },
+        formatDuration(seconds) {
+          return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+        },
+        clock() {
+          const m = Math.floor(Pomodoro.timeLeft / 60);
+          const s = Pomodoro.timeLeft % 60;
+          return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+        },
+        updateDisplay() {
+          Pomodoro.el('.timer').textContent = Pomodoro.clock();
+        },
+        setControls() {
+          const busy = Pomodoro.isRunning || !!Pomodoro.currentSession;
+          Pomodoro.el('.duration').disabled = busy;
+          Pomodoro.el('.goal').disabled = busy;
+        },
+
+        startTimer() {
+          const p = Pomodoro;
+          if (!p.isRunning) {
+            const goal = p.el('.goal');
+            if (!goal.value) {
+              p.say('Please enter a goal for this session.');
+              goal.focus();
+              return;
+            }
+            p.say('');
+            p.isRunning = true;
+            p.el('.start').textContent = 'Pause';
+            if (!p.currentSession) {
+              p.currentSession = { goal: goal.value, startTime: new Date().toISOString(), endTime: null, duration: 0, pauses: [] };
+            } else {
+              const last = p.currentSession.pauses[p.currentSession.pauses.length - 1];
+              if (last) last.resumeTime = new Date().toISOString();
+            }
+            p.setControls();
+            p.startTime = Date.now() - (p.duration - p.timeLeft) * 1000;
+            p.saveCurrent();
+            p.updateTimer();
+          } else {
+            p.isRunning = false;
+            clearTimeout(p.tick);
+            p.el('.start').textContent = 'Resume';
+            p.currentSession.pauses.push({ pauseTime: new Date().toISOString(), resumeTime: null });
+            p.saveCurrent();
+          }
+        },
+        // Once a second, on the second (the original redrew every frame).
+        updateTimer() {
+          const p = Pomodoro;
+          clearTimeout(p.tick);
+          if (!p.isRunning) return;
+          const elapsed = Date.now() - p.startTime;
+          p.timeLeft = p.duration - Math.floor(elapsed / 1000);
+          if (p.timeLeft <= 0) {
+            p.timeLeft = 0;
+            p.isRunning = false;
+            p.el('.start').textContent = 'Start';
+            p.endSession();
+            p.say('Pomodoro session complete!');
+          } else {
+            p.tick = setTimeout(p.updateTimer, 1000 - (elapsed % 1000) + 5);
+          }
+          p.updateDisplay();
+        },
+        resetTimer() {
+          const p = Pomodoro;
+          p.isRunning = false;
+          clearTimeout(p.tick);
+          p.duration = parseInt(p.el('.duration').value, 10) * 60;
+          p.timeLeft = p.duration;
+          p.updateDisplay();
+          p.el('.start').textContent = 'Start';
+          p.currentSession = null;
+          p.setControls();
+          p.saveCurrent();
+        },
+        changeDuration() {
+          const p = Pomodoro;
+          if (!p.isRunning) {
+            p.duration = parseInt(p.el('.duration').value, 10) * 60;
+            p.timeLeft = p.duration;
+            p.updateDisplay();
+          }
+        },
+        endSession() {
+          const p = Pomodoro;
+          if (p.currentSession) {
+            p.currentSession.endTime = new Date().toISOString();
+            p.currentSession.duration = Math.round((new Date(p.currentSession.endTime) - new Date(p.currentSession.startTime)) / 1000);
+            p.sessions.unshift(p.currentSession);
+            p.saveSessions();
+            p.updateSessionLog();
+            p.resetTimer();
+          }
+        },
+
+        // Maximized: both columns, no link. On the page: the timer, and under it "Session Log · 3 sessions" with the
+        // maximize corners once there's a session to list, which maximizes the widget; where it can't be (on its own
+        // page), the log in the timer's place, "Back to timer" to return.
+        showView() {
+          const p = Pomodoro;
+          const full = widget.fullSize === true;
+          if (full || !p.sessions.length) p.showHistory = false;
+          p.el('.pomodoro').classList.toggle('full', full);
+          const hist = p.el('.hist');
+          hist.hidden = full || !p.sessions.length;
+          const n = p.sessions.length;
+          hist.querySelector('.label').textContent = p.showHistory ? 'Back to timer' : 'Session Log';
+          hist.querySelector('.count').textContent = p.showHistory ? '' : ` · ${n} session${n === 1 ? '' : 's'}`;
+          hist.querySelector('svg').style.display = widget.canFullSize && !p.showHistory ? '' : 'none';
+          hist.title = widget.canFullSize ? 'Opens the widget maximized: the timer and the log side by side' : '';
+          p.el('.timer-box').hidden = p.showHistory;
+          p.el('.history').hidden = !full && !p.showHistory;
+          p.el('.none').hidden = p.sessions.length > 0;
+          p.el('.log').hidden = !p.sessions.length;
+        },
+        toggleHistory() {
+          if (!Pomodoro.showHistory && widget.canFullSize) return widget.openFull();
+          Pomodoro.showHistory = !Pomodoro.showHistory;
+          Pomodoro.say('');
+          Pomodoro.showView();
+        },
+
+        updateSessionLog() {
+          const p = Pomodoro;
+          const row = p.el('template').content.firstElementChild;
+          p.el('tbody').replaceChildren(
+            ...p.sessions.map((session, index) => {
+              const tr = row.cloneNode(true);
+              tr.querySelector('.goal-cell').textContent = session.goal;
+              tr.querySelector('.start-cell').textContent = p.formatDate(session.startTime);
+              tr.querySelector('.end-cell').textContent = session.endTime ? p.formatDate(session.endTime) : 'In progress';
+              tr.querySelector('.duration-cell').textContent = p.formatDuration(session.duration);
+              const pauses = tr.querySelector('.pauses-cell');
+              session.pauses.forEach((pause, i) => {
+                if (i) pauses.append(document.createElement('br'));
+                pauses.append(`${p.formatDate(pause.pauseTime)} - ${pause.resumeTime ? p.formatDate(pause.resumeTime) : 'Not resumed'}`);
+              });
+              const del = tr.querySelector('.delete');
+              del.dataset.index = String(index);
+              del.setAttribute('aria-label', 'Delete session: ' + session.goal);
+              return tr;
+            }),
+          );
+          widget.setActionStates({ download: { disabled: !p.sessions.length } });
+          p.showView();
+        },
+        // Download as .json, chosen in the ▾ menu: the log as the original's text box showed it. `event`: that choice,
+        // which is what allows one file; the host cleans the name and delivers it.
+        download(event) {
+          const p = Pomodoro;
+          if (!p.sessions.length) return;
+          widget
+            .saveFile({ name: 'Pomodoro sessions.json', type: 'application/json', data: JSON.stringify(p.sessions, null, 2) }, { action: event })
+            .catch((e) => {
+              if (e.name !== 'AbortError') p.say('The log couldn’t be downloaded');
+            });
+        },
+        deleteSession(button) {
+          const p = Pomodoro;
+          const index = parseInt(button.dataset.index, 10);
+          const [gone] = p.sessions.splice(index, 1);
+          p.saveSessions();
+          p.updateSessionLog();
+          // The focus goes to the next row's button, else the previous one's, else the goal: never lost.
+          const buttons = p.el('tbody').querySelectorAll('.delete');
+          (buttons[index] || buttons[index - 1] || (p.el('.goal').disabled ? p.el('.start') : p.el('.goal'))).focus();
+          if (gone) p.say('Deleted: ' + gone.goal);
+        },
+      };
+
+      widget.addEventListener('load', () => {
+        const p = Pomodoro;
+        p.el('.start').addEventListener('click', p.startTimer);
+        p.el('.reset').addEventListener('click', p.resetTimer);
+        p.el('.end').addEventListener('click', p.endSession);
+        p.el('.duration').addEventListener('change', p.changeDuration);
+        p.el('.hist').addEventListener('click', p.toggleHistory);
+        p.el('tbody').addEventListener('click', (e) => {
+          const button = e.target.closest('.delete');
+          if (button) p.deleteSession(button);
+        });
+        // The original's Space shortcut, heard in the widget, outside the fields and buttons (which Space already presses).
+        widget.body.addEventListener('keydown', (e) => {
+          if (e.code !== 'Space' || e.target.closest('input, select, button')) return;
+          e.preventDefault();
+          // Space means the timer: back to it from the log.
+          const fromLog = p.showHistory;
+          if (fromLog) p.toggleHistory();
+          p.startTimer();
+          if (fromLog) p.el('.start').focus();
+        });
+        p.sessions = p.readSessions();
+        p.updateSessionLog();
+        p.readCurrent();
+        if (p.isRunning) p.updateTimer();
+        else p.updateDisplay();
+      });
+      widget.addEventListener('action', (e) => {
+        if (e.detail.id === 'download') Pomodoro.download(e);
+      });
+      // Maximized or back: the focus, on what's gone, goes to the log, or back to "History" (else Start).
+      widget.addEventListener('fullsize', () => {
+        const p = Pomodoro;
+        const was = document.activeElement;
+        p.showView();
+        if (!was || was === document.body || was.closest('[hidden]')) {
+          const hist = p.el('.hist');
+          (widget.fullSize ? (p.el('.log').hidden ? p.el('.start') : p.el('.log')) : hist.hidden ? p.el('.start') : hist).focus();
+        }
+      });
+      // A refresh (the title bar's ↻) has nothing to fetch: the clock and the log redrawn from what's kept.
+      widget.addEventListener('refresh', () => {
+        Pomodoro.updateSessionLog();
+        if (Pomodoro.isRunning) Pomodoro.updateTimer();
+        else Pomodoro.updateDisplay();
+      });
+    </script>
+  </body>
+</html>

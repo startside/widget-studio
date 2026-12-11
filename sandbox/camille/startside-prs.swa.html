@@ -1,0 +1,887 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>Startside PRs</title>
+    <meta
+      name="description"
+      content="Mission control for Startside's pull requests: what waits on you, what's in flight, what's being built, what landed today."
+    />
+    <meta name="apiVersion" content="1.0" />
+    <meta name="category" content="From the lab" />
+    <meta name="version" content="0.1" />
+    <meta name="author" content="Mika, for François" />
+    <meta name="autoRefresh" content="4" />
+    <!-- Its account service (SWA 10.4), as GitHub Repository's: the page relays the GitHub routes for the account it chose. -->
+    <meta name="accountService" content="github" />
+    <!-- Shows a signed-in account's private repository: means nothing sent to someone else. -->
+    <meta name="export" content="false" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23141a2b'/%3E%3Ccircle cx='8' cy='8' r='5' fill='none' stroke='%235b6b95' stroke-width='1'/%3E%3Ccircle cx='8' cy='8' r='2.4' fill='none' stroke='%235b6b95' stroke-width='1'/%3E%3Cpath d='M8 8l3.6-3.6' stroke='%237ee2a8' stroke-width='1.4' stroke-linecap='round'/%3E%3Ccircle cx='11.2' cy='5' r='1.2' fill='%23ffcf5a'/%3E%3C/svg%3E"
+    />
+    <style>
+      /* Mission control for one repository's pull requests: a dark console strip on top (what waits on François, the
+         clock of the last read), then one band per stage, each PR a row of two lines: #n and its title, then its marks
+         (CI, Codex, open threads) and labels. Merged today closes it, with a small liftoff when one has landed. */
+      .mc {
+        --ink: var(--text, light-dark(#1d2230, #e6e9f0));
+        --soft: var(--muted, light-dark(#5c6375, #a3aabb));
+        --paper: var(--widget-bg, light-dark(#ffffff, #171a21));
+        --rule: light-dark(#e4e7ee, #2c313d);
+        --link-c: var(--link, light-dark(#1e5bb8, #7fb0ff));
+        --console: light-dark(#141a2b, #0d111c);
+        --console-ink: #e8ecf6;
+        --console-soft: #a9b3cc;
+        --ok: light-dark(#1a7f37, #4ac26b);
+        --bad: light-dark(#c4202b, #ff8a80);
+        --wait: light-dark(#8a5a00, #e3b341);
+        --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+        color: var(--ink);
+        font:
+          12px/1.35 -apple-system,
+          'Segoe UI',
+          Helvetica,
+          var(--font-body, Arial, sans-serif);
+        margin: -6px -8px -8px;
+      }
+      .mc [hidden] {
+        display: none !important;
+      }
+      .mc a {
+        color: var(--link-c);
+        text-decoration: none;
+      }
+      .mc a:hover {
+        text-decoration: underline;
+      }
+      .mc a:focus-visible,
+      .mc button:focus-visible {
+        outline: 2px solid var(--link-c);
+        outline-offset: 1px;
+        border-radius: 2px;
+      }
+      .mc .sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+
+      /* The console strip. */
+      .mc .deck {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 10px;
+        background: var(--console);
+        color: var(--console-ink);
+      }
+      .mc .radar {
+        flex: none;
+        width: 30px;
+        height: 30px;
+      }
+      .mc .deck-text {
+        flex: 1;
+        min-width: 0;
+      }
+      .mc .call {
+        font: 600 10px/1.2 var(--mono);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--console-soft);
+      }
+      .mc .headline {
+        font-size: 13px;
+        font-weight: 600;
+        margin-top: 2px;
+      }
+      .mc .clock {
+        flex: none;
+        text-align: right;
+        font: 10px/1.3 var(--mono);
+        color: var(--console-soft);
+      }
+      .mc .clock b {
+        display: block;
+        color: var(--console-ink);
+        font-weight: 600;
+        font-size: 12px;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .mc .sweep {
+          transform-origin: 15px 15px;
+          animation: mc-sweep 2.4s linear 3;
+        }
+      }
+      @keyframes mc-sweep {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      /* A stage. */
+      .mc .stage {
+        padding: 6px 10px 4px;
+        border-top: 1px solid var(--rule);
+      }
+      .mc .stage:first-of-type {
+        border-top: 0;
+      }
+      .mc .stage h3 {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+        margin: 0 0 2px;
+        font: 600 10px/1.4 var(--mono);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--soft);
+      }
+      .mc .stage h3::before {
+        content: '';
+        flex: none;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--dot);
+        align-self: center;
+      }
+      .mc .stage h3 .n {
+        color: var(--ink);
+      }
+      .mc .stage h3 .why {
+        font:
+          400 11px/1.4 -apple-system,
+          'Segoe UI',
+          Helvetica,
+          var(--font-body, Arial, sans-serif);
+        letter-spacing: 0;
+        text-transform: none;
+      }
+      .mc .s-turn {
+        --dot: #f59e0b;
+        background: light-dark(#fff8e6, #2a2418);
+      }
+      .mc .s-you {
+        --dot: #a855f7;
+      }
+      .mc .s-flight {
+        --dot: #3b82f6;
+      }
+      .mc .s-team {
+        --dot: #64748b;
+      }
+      .mc .s-built {
+        --dot: #14b8a6;
+      }
+      .mc ul {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .mc .pr {
+        padding: 4px 0;
+      }
+      .mc .pr + .pr {
+        border-top: 1px dashed var(--rule);
+      }
+      .mc .l1 {
+        display: flex;
+        gap: 5px;
+        align-items: baseline;
+        min-width: 0;
+      }
+      .mc .num {
+        flex: none;
+        font: 11px var(--mono);
+        color: var(--soft);
+      }
+      .mc .title {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-weight: 500;
+      }
+      .mc .l2 {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 3px 6px;
+        align-items: center;
+        margin-top: 2px;
+        font-size: 11px;
+        color: var(--soft);
+      }
+      .mc .mark {
+        font: 10.5px/1.5 var(--mono);
+        white-space: nowrap;
+      }
+      .mc .mark b {
+        font-weight: 700;
+      }
+      .mc .ok b {
+        color: var(--ok);
+      }
+      .mc .bad b {
+        color: var(--bad);
+      }
+      .mc .wait b {
+        color: var(--wait);
+      }
+      .mc .threads b {
+        color: var(--bad);
+      }
+      .mc .ago {
+        margin-left: auto;
+        font: 10.5px var(--mono);
+      }
+      .mc .pill {
+        padding: 0 6px;
+        border-radius: 999px;
+        font-size: 10.5px;
+        line-height: 16px;
+        font-weight: 500;
+        white-space: nowrap;
+        box-shadow: inset 0 0 0 1px light-dark(rgba(0, 0, 0, 0.12), rgba(255, 255, 255, 0.16));
+      }
+      .mc .crew {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        padding: 0 6px 0 1px;
+        border-radius: 999px;
+        font-size: 10.5px;
+        line-height: 16px;
+        background: light-dark(#eef1f6, #262b36);
+        color: var(--ink);
+      }
+      .mc .crew i {
+        display: grid;
+        place-items: center;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        font: normal 700 8.5px/1 var(--mono);
+        color: #fff;
+        background: var(--who);
+      }
+      .mc .more {
+        display: inline-block;
+        margin: 1px 0 3px;
+        font-size: 11px;
+      }
+      .mc .quiet {
+        margin: 2px 0 4px;
+        color: var(--soft);
+        font-style: italic;
+      }
+
+      /* Merged today. */
+      .mc .landed {
+        position: relative;
+        overflow: hidden;
+        padding: 7px 10px 8px;
+        border-top: 1px solid var(--rule);
+        background: light-dark(#ecfbf2, #13261b);
+      }
+      .mc .landed.none {
+        background: none;
+      }
+      .mc .landed h3 {
+        margin: 0 0 2px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font: 600 10px/1.4 var(--mono);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--soft);
+      }
+      .mc .landed h3 .n {
+        font-size: 15px;
+        letter-spacing: 0;
+        color: var(--ok);
+      }
+      .mc .landed.none h3 .n {
+        color: var(--soft);
+      }
+      .mc .rocket {
+        width: 16px;
+        height: 16px;
+        flex: none;
+      }
+      .mc .landed li {
+        display: flex;
+        gap: 5px;
+        align-items: baseline;
+        min-width: 0;
+        padding: 1px 0;
+      }
+      .mc .landed .tick {
+        flex: none;
+        color: var(--ok);
+        font-weight: 700;
+      }
+      .mc .confetti {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+      .mc .confetti span {
+        position: absolute;
+        top: -6px;
+        width: 5px;
+        height: 8px;
+        border-radius: 1px;
+        opacity: 0;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .mc .landed.party .rocket {
+          animation: mc-lift 1.2s ease-out 1;
+        }
+        .mc .landed.party .confetti span {
+          animation: mc-fall 1.6s ease-in 1 both;
+        }
+      }
+      @keyframes mc-lift {
+        0% {
+          transform: translateY(8px) rotate(0);
+        }
+        60% {
+          transform: translateY(-5px) rotate(-8deg);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      @keyframes mc-fall {
+        0% {
+          opacity: 1;
+          transform: translateY(0) rotate(0);
+        }
+        100% {
+          opacity: 0;
+          transform: translateY(70px) rotate(300deg);
+        }
+      }
+
+      /* Loading, failures, the question. */
+      .mc .bone {
+        height: 10px;
+        margin: 9px 10px;
+        border-radius: 3px;
+        background: light-dark(#eceff4, #262b36);
+      }
+      .mc .bone:nth-child(2n) {
+        width: 70%;
+      }
+      .mc .note {
+        margin: 10px;
+        color: var(--soft);
+      }
+      .mc .note.bad {
+        color: var(--bad);
+      }
+      .mc .btn {
+        font: inherit;
+        padding: 3px 10px;
+        border-radius: 4px;
+        border: 1px solid var(--rule);
+        background: var(--paper);
+        color: var(--ink);
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <label>Items <input type="range" name="count" min="1" max="10" step="1" value="3" data-hint="Pull requests a stage shows" /></label>
+      <input type="hidden" name="account" value="" />
+    </form>
+    <div class="mc">
+      <div class="deck">
+        <svg class="radar" viewBox="0 0 30 30" aria-hidden="true">
+          <circle cx="15" cy="15" r="13" fill="none" stroke="#3a4766" stroke-width="1.2" />
+          <circle cx="15" cy="15" r="7.5" fill="none" stroke="#3a4766" stroke-width="1" />
+          <circle cx="15" cy="15" r="2" fill="#3a4766" />
+          <g class="sweep">
+            <path d="M15 15 L15 2 A13 13 0 0 1 26.3 8.5 Z" fill="#7ee2a8" opacity="0.28" />
+            <path d="M15 15 L26.3 8.5" stroke="#7ee2a8" stroke-width="1.4" stroke-linecap="round" />
+          </g>
+          <circle class="blip" cx="21" cy="11" r="1.6" fill="#ffcf5a" />
+        </svg>
+        <div class="deck-text">
+          <div class="call">Startside · mission control</div>
+          <div class="headline">Reading the board…</div>
+        </div>
+        <div class="clock" hidden><b></b>updated</div>
+      </div>
+      <div class="view">
+        <div class="bone"></div>
+        <div class="bone"></div>
+        <div class="bone"></div>
+        <div class="bone"></div>
+        <div class="bone"></div>
+      </div>
+      <p class="sr" role="status"></p>
+    </div>
+    <script>
+      /*
+      - 0.1 : a prototype, a gift for François (Mika, November 23, 2026): startside/startside's pull requests in one
+              GraphQL request, through the page's GitHub account as GitHub Repository gets it (accountService, the
+              hidden `account` setting, /api/github/token relayed by the page). Open PRs grouped by stage, then those
+              merged since midnight. Kept in storage.memory so a tab switch draws at once; asked again after
+              2 minutes, refreshed every 4.
+      */
+      const PRs = {
+        REPO: 'startside/startside',
+        api: 'https://api.github.com/',
+        FRESH: 2 * 60 * 1000,
+        CREW: { lou: '#2563eb', mika: '#c2410c', noa: '#7c3aed', sacha: '#0f766e', alix: '#be185d' },
+        STAGES: [
+          ['turn', 'Your turn', 'ready for your merge', 'label:ready -label:approved'],
+          ['you', 'With you', 'your feedback round', 'label:with-francois'],
+          ['flight', 'In flight', 'CI or Codex at work', ''],
+          ['team', 'With the team', 'fixes, approvals landing', ''],
+          ['built', 'Being built', 'drafts', 'draft:true'],
+        ],
+        $: (sel) => widget.body.querySelector(sel),
+        el(tag, cls, text) {
+          const e = widget.createElement(tag);
+          if (cls) e.className = cls;
+          if (text != null) e.textContent = text;
+          return e;
+        },
+        link(href, text, cls) {
+          const a = widget.createElement('a', { href, target: '_blank', rel: 'noopener noreferrer' });
+          if (cls) a.className = cls;
+          a.textContent = text;
+          return a;
+        },
+        search(q) {
+          return 'https://github.com/' + PRs.REPO + '/pulls?q=' + encodeURIComponent('is:pr ' + q).replace(/%20/g, '+');
+        },
+
+        // ------------------------------------------------------------ the page's GitHub account (as GitHub Repository)
+
+        server(path, options) {
+          return window.fetch('/api/github/' + path, options || {}).then((r) =>
+            r
+              .json()
+              .catch(() => ({}))
+              .then((body) => {
+                body = body && typeof body === 'object' ? body : {};
+                body.status = r.status;
+                return body;
+              }),
+          );
+        },
+        auth: undefined,
+        authorize() {
+          if (PRs.auth !== undefined) return Promise.resolve(PRs.auth);
+          return PRs.server('token?account=' + encodeURIComponent(String(widget.settings.get('account') || ''))).then(
+            (t) => (PRs.auth = t.accessToken ? { token: t.accessToken, account: t.account, login: t.user && t.user.login } : null),
+            () => (PRs.auth = null),
+          );
+        },
+        dropAuth() {
+          const gone = PRs.auth && PRs.auth.account;
+          PRs.auth = null;
+          if (gone) PRs.server('forget', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ account: gone }) });
+        },
+        signIn(status) {
+          PRs.server('config').then((before) => {
+            if (!before.clientId) {
+              status.textContent = 'GitHub sign-in isn’t set up on this Startside.';
+              return;
+            }
+            const known = {};
+            (Array.isArray(before.accounts) ? before.accounts : []).forEach((a) => a && (known[a.account] = true));
+            const popup = window.open('/api/github/login', 'github-login', 'width=560,height=760');
+            if (!popup) {
+              status.textContent = 'Your browser blocked the sign-in window: allow popups for this page.';
+              return;
+            }
+            status.textContent = 'Waiting for GitHub…';
+            let tries = 0;
+            const check = () =>
+              PRs.server('config').then((c) => {
+                const added = (Array.isArray(c.accounts) ? c.accounts : []).filter((a) => a && !known[a.account])[0];
+                if (added) {
+                  widget.settings.set('account', String(added.account));
+                  PRs.auth = undefined;
+                  return PRs.load(true);
+                }
+                if (++tries < 200) PRs.wait = setTimeout(check, 1500);
+              });
+            clearTimeout(PRs.wait);
+            PRs.wait = setTimeout(check, 1500);
+          });
+        },
+
+        // ------------------------------------------------------------ one GraphQL request
+
+        QUERY: `query($open: String!, $merged: String!) {
+          open: search(query: $open, type: ISSUE, first: 50) { issueCount nodes { ... on PullRequest {
+            number title url isDraft updatedAt headRefOid
+            labels(first: 12) { nodes { name color } }
+            commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+            reviewThreads(first: 100) { nodes { isResolved } }
+            comments(last: 30) { nodes { author { login } body } }
+            reviews(last: 10) { nodes { author { login } commit { oid } } }
+          } } }
+          merged: search(query: $merged, type: ISSUE, first: 20) { issueCount nodes { ... on PullRequest { number title url mergedAt } } }
+        }`,
+
+        // Midnight here, as GitHub's search takes it: 2026-11-23T00:00:00+01:00.
+        midnight() {
+          const d = new Date();
+          const p = (n) => String(Math.abs(n)).padStart(2, '0');
+          const off = -d.getTimezoneOffset();
+          return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T00:00:00${off >= 0 ? '+' : '-'}${p(Math.trunc(off / 60))}:${p(off % 60)}`;
+        },
+
+        ask(signal) {
+          const variables = {
+            open: 'repo:' + PRs.REPO + ' is:pr is:open sort:updated-desc',
+            merged: 'repo:' + PRs.REPO + ' is:pr is:merged merged:>=' + PRs.midnight() + ' sort:updated-desc',
+          };
+          return window
+            .fetch(PRs.api + 'graphql', {
+              method: 'POST',
+              headers: { Authorization: 'Bearer ' + PRs.auth.token, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ query: PRs.QUERY, variables }),
+              signal,
+            })
+            .then((r) => {
+              if (r.status === 401) {
+                PRs.dropAuth();
+                throw Object.assign(new Error('GitHub no longer accepts this account.'), { connect: true });
+              }
+              if (!r.ok) throw new Error('GitHub answered ' + r.status + '.');
+              return r.json();
+            })
+            .then((body) => {
+              const data = (body && body.data) || {};
+              if (!data.open) throw new Error((body.errors && body.errors[0] && body.errors[0].message) || 'GitHub sent no pull requests.');
+              return PRs.board(data);
+            });
+        },
+
+        // ------------------------------------------------------------ reading each PR
+
+        isCodex: (a) => /codex/i.test((a && a.login) || ''),
+        // Codex's cloud review, as tools/lib/ready.mjs reads it: its summary comment's JSON state or a receipt.
+        codex(p) {
+          const comments = ((p.comments && p.comments.nodes) || []).filter((c) => c && PRs.isCodex(c.author));
+          const head = String(p.headRefOid || '');
+          if (comments.some((c) => /"status":"(in_progress|queued|requested)"/.test(c.body || ''))) return 'reviewing';
+          let last = null;
+          for (const c of comments) {
+            const b = String(c.body || '');
+            const s = b.match(/commit_sha":"([0-9a-f]+)"[\s\S]*?has_any_findings":(true|false)/);
+            const r = b.match(/Reviewed commit:\*{0,2}\s*`([0-9a-f]{7,40})`/);
+            if (s) last = { sha: s[1], findings: s[2] === 'true' };
+            else if (r) last = { sha: r[1], findings: !/Didn't find any major issues/.test(b) };
+          }
+          // Findings may come as a review of its own, with no summary.
+          const reviews = ((p.reviews && p.reviews.nodes) || []).filter((v) => v && PRs.isCodex(v.author));
+          const rv = reviews[reviews.length - 1];
+          if (!last && rv) last = { sha: (rv.commit && rv.commit.oid) || '', findings: true };
+          if (!last) return 'none';
+          if (last.sha && head && !head.startsWith(last.sha)) return 'stale';
+          return last.findings ? 'findings' : 'clean';
+        },
+        ci(p) {
+          const n = p.commits && p.commits.nodes && p.commits.nodes[0];
+          const s = n && n.commit && n.commit.statusCheckRollup && n.commit.statusCheckRollup.state;
+          return { SUCCESS: 'pass', FAILURE: 'fail', ERROR: 'fail', PENDING: 'running', EXPECTED: 'running' }[s] || 'none';
+        },
+        row(p) {
+          const labels = ((p.labels && p.labels.nodes) || [])
+            .filter(Boolean)
+            .map((l) => ({ name: String(l.name || ''), color: /^[0-9a-f]{6}$/i.test(l.color || '') ? l.color : 'cccccc' }));
+          return {
+            number: Number(p.number) || 0,
+            title: String(p.title || ''),
+            url: /^https:\/\/github\.com\//.test(p.url || '') ? p.url : 'https://github.com/' + PRs.REPO + '/pull/' + p.number,
+            draft: !!p.isDraft,
+            updated: p.updatedAt || null,
+            labels,
+            ci: PRs.ci(p),
+            codex: PRs.codex(p),
+            threads: ((p.reviewThreads && p.reviewThreads.nodes) || []).filter((t) => t && !t.isResolved).length,
+          };
+        },
+        stageOf(r) {
+          const has = (n) => r.labels.some((l) => l.name.toLowerCase() === n);
+          if (has('ready') && !has('approved')) return 'turn';
+          if (has('with-francois')) return 'you';
+          if (r.draft) return 'built';
+          if (r.ci === 'running' || r.codex === 'reviewing') return 'flight';
+          return 'team';
+        },
+        board(data) {
+          const rows = (data.open.nodes || []).filter((p) => p && p.number).map(PRs.row);
+          const merged = ((data.merged && data.merged.nodes) || [])
+            .filter((p) => p && p.number)
+            .map((p) => ({ number: p.number, title: String(p.title || ''), url: p.url, at: p.mergedAt }));
+          return {
+            fetched: Date.now(),
+            day: PRs.midnight(),
+            open: rows,
+            openCount: data.open.issueCount,
+            merged,
+            mergedCount: data.merged ? data.merged.issueCount : merged.length,
+          };
+        },
+
+        // ------------------------------------------------------------ drawing
+
+        textOn(hex) {
+          const c = [0, 2, 4].map((i) => {
+            const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+            return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+          });
+          const L = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+          // Black or white, whichever reads better on GitHub's colour.
+          return (L + 0.05) / 0.05 >= 1.05 / (L + 0.05) ? '#000' : '#fff';
+        },
+        ago(iso) {
+          const t = Date.parse(iso);
+          if (!t) return '';
+          const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+          if (m < 60) return m + 'm';
+          if (m < 48 * 60) return Math.round(m / 60) + 'h';
+          return Math.round(m / 1440) + 'd';
+        },
+        mark(kind, text, label, cls) {
+          const s = PRs.el('span', 'mark ' + cls);
+          s.append(kind + ' ');
+          s.append(PRs.el('b', null, text));
+          s.title = label;
+          s.setAttribute('aria-label', label);
+          s.setAttribute('role', 'img');
+          return s;
+        },
+        CI: {
+          pass: ['✓', 'CI passed', 'ok'],
+          fail: ['✗', 'CI failed', 'bad'],
+          running: ['◌', 'CI running', 'wait'],
+          none: ['–', 'No CI yet', ''],
+        },
+        CODEX: {
+          clean: ['✓', 'Codex: no findings', 'ok'],
+          findings: ['!', 'Codex: findings', 'bad'],
+          reviewing: ['◌', 'Codex reviewing', 'wait'],
+          stale: ['↻', 'Codex reviewed an older commit', ''],
+          none: ['–', 'No Codex review yet', ''],
+        },
+        drawRow(r) {
+          const li = PRs.el('li', 'pr');
+          const l1 = li.appendChild(PRs.el('div', 'l1'));
+          l1.appendChild(PRs.el('span', 'num', '#' + r.number));
+          const a = l1.appendChild(PRs.link(r.url, r.title || '(untitled)', 'title ext-link'));
+          a.title = r.title;
+          const l2 = li.appendChild(PRs.el('div', 'l2'));
+          const ci = PRs.CI[r.ci] || PRs.CI.none;
+          const cx = PRs.CODEX[r.codex] || PRs.CODEX.none;
+          l2.appendChild(PRs.mark('CI', ci[0], ci[1], ci[2]));
+          l2.appendChild(PRs.mark('Codex', cx[0], cx[1], cx[2]));
+          if (r.threads) l2.appendChild(PRs.mark('◇', String(r.threads), r.threads + (r.threads === 1 ? ' open thread' : ' open threads'), 'threads'));
+          for (const l of r.labels) {
+            const who = l.name.toLowerCase();
+            if (PRs.CREW[who]) {
+              const c = l2.appendChild(PRs.el('span', 'crew'));
+              c.style.setProperty('--who', PRs.CREW[who]);
+              c.appendChild(PRs.el('i', null, who[0].toUpperCase())).setAttribute('aria-hidden', 'true');
+              c.append(who[0].toUpperCase() + who.slice(1));
+            } else {
+              const p = l2.appendChild(PRs.el('span', 'pill', l.name));
+              p.style.background = '#' + l.color;
+              p.style.color = PRs.textOn(l.color);
+            }
+          }
+          const ago = PRs.ago(r.updated);
+          if (ago) {
+            const t = l2.appendChild(PRs.el('span', 'ago', ago));
+            t.title = 'Updated ' + new Date(r.updated).toLocaleString();
+            t.setAttribute('aria-label', 'updated ' + ago + ' ago');
+          }
+          return li;
+        },
+        draw(b) {
+          const view = PRs.$('.view');
+          const n = Math.max(1, Math.min(10, Number(widget.settings.get('count')) || 3));
+          const groups = {};
+          for (const r of b.open || []) (groups[PRs.stageOf(r)] = groups[PRs.stageOf(r)] || []).push(r);
+          const out = [];
+          for (const [id, name, why, q] of PRs.STAGES) {
+            const rows = groups[id] || [];
+            if (!rows.length && (id !== 'turn' || !(b.open || []).length)) continue;
+            const sec = PRs.el('section', 'stage s-' + id);
+            sec.setAttribute('aria-labelledby', 'mc-' + id);
+            const h = sec.appendChild(PRs.el('h3'));
+            h.id = 'mc-' + id;
+            h.append(name + ' ');
+            h.appendChild(PRs.el('span', 'n', String(rows.length)));
+            h.appendChild(PRs.el('span', 'why', why));
+            if (!rows.length) {
+              sec.appendChild(PRs.el('p', 'quiet', 'Nothing waits on you. Go make tea.'));
+            } else {
+              const ul = sec.appendChild(PRs.el('ul'));
+              rows.slice(0, n).forEach((r) => ul.appendChild(PRs.drawRow(r)));
+              if (rows.length > n) {
+                const more = PRs.link(PRs.search('is:open ' + (q || '')), '+' + (rows.length - n) + ' more on GitHub', 'more');
+                sec.appendChild(more);
+              }
+            }
+            out.push(sec);
+          }
+          if (!(b.open || []).length) out.push(PRs.el('p', 'note', 'All quiet on the launch pad: no open pull requests.'));
+
+          // Merged today.
+          const m = b.mergedCount || 0;
+          const land = PRs.el('section', 'landed' + (m ? '' : ' none'));
+          land.setAttribute('aria-labelledby', 'mc-landed');
+          const h = land.appendChild(PRs.el('h3'));
+          h.id = 'mc-landed';
+          const rocket = widget.createElement('span');
+          rocket.className = 'rocket';
+          rocket.setAttribute('aria-hidden', 'true');
+          rocket.innerHTML =
+            '<svg viewBox="0 0 16 16" width="16" height="16"><path d="M8 1c2.6 1.6 3.6 4.4 3 7.6L9.6 11H6.4L5 8.6C4.4 5.4 5.4 2.6 8 1z" fill="currentColor" opacity=".85"/><circle cx="8" cy="5.6" r="1.3" fill="#fff"/><path d="M5.4 9 3.4 11.6l2.4-.4M10.6 9l2 2.6-2.4-.4" fill="currentColor"/><path d="M7 12h2l-1 3z" fill="#f59e0b"/></svg>';
+          rocket.style.color = m ? 'var(--ok)' : 'var(--soft)';
+          h.appendChild(rocket);
+          h.appendChild(PRs.el('span', 'n', String(m)));
+          h.append(' merged today');
+          if (m) {
+            const ul = land.appendChild(PRs.el('ul'));
+            b.merged.slice(0, n).forEach((x) => {
+              const li = ul.appendChild(PRs.el('li'));
+              li.appendChild(PRs.el('span', 'tick', '✓')).setAttribute('aria-hidden', 'true');
+              li.appendChild(PRs.el('span', 'num', '#' + x.number));
+              const a = li.appendChild(PRs.link(x.url, x.title, 'title ext-link'));
+              a.title = x.title;
+            });
+            if (m > n)
+              land.appendChild(PRs.link(PRs.search('is:merged merged:>=' + String(b.day || '').slice(0, 10)), '+' + (m - n) + ' more on GitHub', 'more'));
+            // A small liftoff, only when the count grew since the last one celebrated (not at every tab switch).
+            if (m > (PRs.celebrated || 0)) {
+              land.classList.add('party');
+              const conf = land.appendChild(PRs.el('div', 'confetti'));
+              conf.setAttribute('aria-hidden', 'true');
+              const colours = ['#f59e0b', '#3b82f6', '#22c55e', '#ec4899', '#a855f7', '#14b8a6'];
+              for (let i = 0; i < 18; i++) {
+                const s = conf.appendChild(widget.createElement('span'));
+                s.style.left = 4 + ((i * 37) % 92) + '%';
+                s.style.background = colours[i % colours.length];
+                s.style.animationDelay = (i % 6) * 0.09 + 's';
+              }
+              PRs.celebrated = m;
+              PRs.keep();
+            }
+          } else {
+            land.appendChild(PRs.el('p', 'quiet', 'Nothing landed yet today.'));
+          }
+          out.push(land);
+          view.replaceChildren(...out);
+
+          // The console strip.
+          const turn = (groups.turn || []).length;
+          const flight = (groups.flight || []).length;
+          const parts = [];
+          parts.push(turn ? turn + (turn === 1 ? ' waits on you' : ' wait on you') : 'Nothing waits on you');
+          if (flight) parts.push(flight + ' in flight');
+          if (m) parts.push(m + ' landed');
+          PRs.$('.headline').textContent = parts.join(' · ');
+          const clock = PRs.$('.clock');
+          clock.hidden = false;
+          clock.querySelector('b').textContent = new Date(b.fetched).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          PRs.$('.blip').style.fill = turn ? '#ffcf5a' : '#7ee2a8';
+        },
+        say(text) {
+          PRs.$('[role=status]').textContent = text;
+        },
+        trouble(error) {
+          if (PRs.shown) {
+            // Keep what's drawn; say it quietly.
+            PRs.say('Could not refresh: ' + error.message);
+            return;
+          }
+          const view = PRs.$('.view');
+          const p = PRs.el('p', 'note bad', error.message);
+          p.setAttribute('role', 'alert');
+          view.replaceChildren(p);
+          PRs.$('.headline').textContent = 'No signal';
+        },
+        connect() {
+          const view = PRs.$('.view');
+          const p = PRs.el('p', 'note', 'startside/startside is private: this widget reads it with your GitHub account. ');
+          const btn = p.appendChild(PRs.el('button', 'btn', 'Connect with GitHub'));
+          btn.type = 'button';
+          const status = PRs.el('p', 'note');
+          status.setAttribute('role', 'status');
+          btn.addEventListener('click', () => PRs.signIn(status));
+          view.replaceChildren(p, status);
+          PRs.$('.headline').textContent = 'Awaiting clearance';
+        },
+
+        // ------------------------------------------------------------ memory and loading
+
+        kept: undefined,
+        celebrated: 0,
+        keep() {
+          widget.storage.memory
+            .set('board', { board: PRs.kept || null, celebrated: PRs.celebrated, account: String(widget.settings.get('account') || '') })
+            .catch(() => {});
+        },
+        init() {
+          if (PRs.kept !== undefined) return Promise.resolve();
+          return widget.storage.memory.get('board').then(
+            (v) => {
+              const ok = v && typeof v === 'object' && v.board && typeof v.board === 'object' && Array.isArray(v.board.open);
+              // A board read with another account isn't drawn.
+              PRs.kept = ok && v.account === String(widget.settings.get('account') || '') ? v.board : null;
+              PRs.celebrated = (v && Number(v.celebrated)) || 0;
+              // A new day: yesterday's merges no longer count as celebrated.
+              if (PRs.kept && PRs.kept.day !== PRs.midnight()) PRs.celebrated = 0;
+            },
+            () => (PRs.kept = null),
+          );
+        },
+        load(fresh, signal) {
+          if (PRs.kept && !PRs.shown) {
+            PRs.draw(PRs.kept);
+            PRs.shown = true;
+          }
+          if (!fresh && PRs.kept && PRs.kept.day === PRs.midnight() && Date.now() - PRs.kept.fetched < PRs.FRESH) return Promise.resolve();
+          return PRs.authorize()
+            .then((auth) => {
+              if (!auth) return PRs.connect();
+              return PRs.ask(signal).then((b) => {
+                const before = PRs.kept && PRs.kept.mergedCount;
+                PRs.kept = b;
+                PRs.keep();
+                PRs.draw(b);
+                if (PRs.shown && before != null && b.mergedCount > before) PRs.say(b.mergedCount + ' merged today.');
+                PRs.shown = true;
+              });
+            })
+            .catch((error) => {
+              if (error.name === 'AbortError') return;
+              if (error.connect) return PRs.connect();
+              PRs.trouble(error);
+            });
+        },
+      };
+
+      widget.addEventListener('load', (event) => event.waitUntil(PRs.init().then(() => PRs.load(false, event.signal))));
+      widget.addEventListener('refresh', (event) => event.waitUntil(PRs.init().then(() => PRs.load(true, event.signal))));
+    </script>
+  </body>
+</html>

@@ -1,0 +1,1566 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>Mastodon Bookmarks</title>
+    <!-- Camille, December 2, 2026: a proof of concept from the Mastodon widget (1.12), your bookmarks instead of the
+         home timeline, no box to post. The real widget is issue #404. -->
+    <!-- No padding round it from the host: Mastodon's column draws to its edges (SWA 7.3.2). -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- Not sent as a file (Export, in a widget's menu): it shows the signed-in account's own data. -->
+    <meta name="export" content="false" />
+    <!-- Its account, the hidden "account" setting, is one of the page's Mastodon accounts: an SWA widget reaches the
+         dashboard's account routes only for the service it declares (SWA 7.13, 10.4). -->
+    <meta name="accountService" content="mastodon" />
+    <meta name="author" content="Startside team" />
+    <meta name="description" content="Your Mastodon bookmarks, newest first." />
+    <meta name="maximizeWidth" content="560" />
+    <meta name="version" content="0.1" />
+    <meta name="category" content="Social" />
+    <meta name="apiVersion" content="1.0" />
+    <meta name="autoRefresh" content="3" />
+    <meta name="debugMode" content="false" />
+    <meta name="chromeColor" content="#563acc" />
+    <link rel="icon" type="image/svg+xml" href="mastodon.svg" />
+    <style>
+      /* Mastodon's web app, its home column: follows the skin (its text, grey, links and
+         lines), with Mastodon's purple for its own marks, blended with the text color so it
+         reads on light and dark skins. */
+      .mt {
+        --mt-accent: color-mix(in srgb, #6364ff 65%, var(--text, #222));
+        --mt-line: color-mix(in srgb, var(--text, #222) 13%, transparent);
+        color: var(--text, #222);
+        font:
+          13px/1.45 -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          Roboto,
+          var(--font-body, 'Helvetica Neue', Arial, sans-serif);
+      }
+      .mt [hidden] {
+        display: none !important;
+      }
+      .mt a {
+        color: var(--link, #1e5bb8);
+        text-decoration: none;
+      }
+      .mt a:hover {
+        text-decoration: underline;
+      }
+      .mt .mt-muted {
+        color: var(--muted, #757575);
+      }
+      .mt .mt-icon {
+        display: block;
+        flex: none;
+        width: 16px;
+        height: 16px;
+      }
+      .mt .mt-vh {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+
+      /* A post: "Continued thread" or "X boosted", the header (avatar, name over @handle, the
+         time and who can see it), the text across the whole width, then the action bar. */
+      .mt .mt-status {
+        padding: 12px 12px 6px;
+        border-bottom: 1px solid var(--mt-line);
+      }
+      .mt .mt-prepend {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 8px;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--muted, #757575);
+      }
+      .mt .mt-prepend .mt-icon {
+        width: 15px;
+        height: 15px;
+      }
+      .mt .mt-prepend-text {
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+      .mt .mt-head {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+      }
+      .mt .mt-face {
+        flex: none;
+      }
+      .mt .mt-avatar {
+        display: block;
+        width: 40px;
+        height: 40px;
+        border-radius: 8px;
+        object-fit: cover;
+        background: var(--mt-line);
+      }
+      .mt .mt-who {
+        flex: 1;
+        min-width: 0;
+        padding-top: 1px;
+        color: var(--text, #222);
+        line-height: 1.35;
+      }
+      .mt .mt-who:hover {
+        text-decoration: none;
+      }
+      .mt .mt-who:hover .mt-name {
+        text-decoration: underline;
+      }
+      .mt .mt-name {
+        display: block;
+        font-weight: 600;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+      .mt .mt-acct {
+        display: block;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        font-size: 12px;
+        color: var(--muted, #757575);
+      }
+      .mt .mt-time {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        flex: none;
+        padding-top: 1px;
+        font-size: 12px;
+        color: var(--muted, #757575);
+      }
+      .mt .mt-time .mt-icon {
+        width: 14px;
+        height: 14px;
+      }
+      .mt .mt-content {
+        margin-top: 8px;
+        overflow-wrap: anywhere;
+      }
+      .mt .mt-content > p {
+        margin: 0 0 0.9em;
+      }
+      .mt .mt-content > p:last-child {
+        margin-bottom: 0;
+      }
+      .mt .mt-content blockquote {
+        margin: 4px 0;
+        padding-left: 8px;
+        border-left: 3px solid color-mix(in srgb, var(--text, #222) 20%, transparent);
+      }
+      .mt .mt-content code,
+      .mt .mt-content pre {
+        font:
+          12px Menlo,
+          Monaco,
+          monospace;
+      }
+      .mt .mt-content pre {
+        white-space: pre-wrap;
+        margin: 4px 0;
+      }
+      .mt .mt-emoji {
+        width: 18px;
+        height: 18px;
+        vertical-align: -4px;
+        object-fit: contain;
+      }
+      /* A content warning: its text in a purple box, "Show more" under it. */
+      .mt .mt-cw {
+        margin-top: 8px;
+        padding: 8px 12px;
+        border: 1px solid color-mix(in srgb, #6364ff 50%, transparent);
+        border-radius: 8px;
+        background: color-mix(in srgb, #6364ff 12%, transparent);
+      }
+      .mt .mt-cw-text {
+        font-weight: 600;
+        overflow-wrap: anywhere;
+      }
+      .mt .mt-cw button {
+        display: block;
+        margin-top: 4px;
+        padding: 0;
+        font: inherit;
+        font-weight: 600;
+        color: var(--mt-accent);
+        background: none;
+        border: 0;
+        cursor: pointer;
+      }
+      .mt .mt-cw button:hover {
+        text-decoration: underline;
+      }
+      .mt .mt-media {
+        position: relative;
+        display: grid;
+        gap: 2px;
+        margin-top: 8px;
+        overflow: hidden;
+        border-radius: 8px;
+      }
+      .mt .mt-media.n2,
+      .mt .mt-media.n3,
+      .mt .mt-media.n4 {
+        grid-template-columns: 1fr 1fr;
+      }
+      .mt .mt-media a {
+        position: relative;
+        display: block;
+        overflow: hidden;
+        background: color-mix(in srgb, var(--text, #222) 10%, transparent);
+      }
+      .mt .mt-media img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        max-height: 220px;
+        object-fit: cover;
+        aspect-ratio: 16 / 10;
+      }
+      .mt .mt-media.n3 a:first-child {
+        grid-row: span 2;
+      }
+      .mt .mt-media .mt-play::after {
+        content: '▶';
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        color: #fff;
+        background: rgba(0, 0, 0, 0.6);
+        font-size: 13px;
+      }
+      .mt .mt-media.hidden img {
+        filter: blur(20px);
+      }
+      .mt .mt-media.hidden .mt-veil {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        width: 100%;
+        padding: 0;
+        font: inherit;
+        color: #fff;
+        font-weight: 600;
+        background: rgba(0, 0, 0, 0.35);
+        border: 0;
+        cursor: pointer;
+      }
+      .mt .mt-card {
+        display: flex;
+        margin-top: 8px;
+        overflow: hidden;
+        border: 1px solid var(--mt-line);
+        border-radius: 8px;
+        color: var(--text, #222);
+      }
+      .mt .mt-card:hover {
+        text-decoration: none;
+        background: var(--row-hover, #f3f6fb);
+      }
+      .mt .mt-card img {
+        flex: none;
+        width: 64px;
+        height: 64px;
+        object-fit: cover;
+        border-right: 1px solid var(--mt-line);
+      }
+      .mt .mt-card-text {
+        min-width: 0;
+        padding: 7px 10px;
+      }
+      .mt .mt-card-site {
+        display: block;
+        font-size: 11px;
+        color: var(--muted, #757575);
+      }
+      .mt .mt-card-title {
+        display: block;
+        font-weight: 600;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+      .mt .mt-actions {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin: 6px -4px 0;
+      }
+      .mt .mt-act {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        min-width: 44px;
+        padding: 4px;
+        font: inherit;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--muted, #757575);
+        background: none;
+        border: 0;
+        border-radius: 4px;
+        cursor: pointer;
+      }
+      .mt .mt-act:last-child {
+        min-width: 0;
+      }
+      .mt .mt-act:hover {
+        text-decoration: none;
+        color: var(--text, #222);
+        background: var(--mt-line);
+      }
+      .mt .mt-act .mt-icon {
+        width: 18px;
+        height: 18px;
+      }
+
+      .mt .mt-pager {
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        align-items: center;
+        padding: 4px 8px;
+        border-bottom: 1px solid var(--mt-line);
+      }
+      .mt .mt-pager .mt-act {
+        grid-row: 1;
+        grid-column: 1;
+        justify-self: start;
+      }
+      .mt .mt-pager .mt-older {
+        grid-column: 3;
+        justify-self: end;
+      }
+      .mt .mt-page {
+        grid-row: 1;
+        grid-column: 2;
+        font-size: 11px;
+        color: var(--muted, #757575);
+      }
+      .mt .mt-pager .mt-act {
+        min-width: 0;
+        padding: 4px 6px;
+      }
+      .mt .mt-pager .mt-act[aria-disabled='true'] {
+        cursor: default;
+        background: none;
+      }
+      /* Room on the right for the corner grip, at the widget's bottom right. */
+      .mt .mt-foot {
+        display: flex;
+        justify-content: space-between;
+        padding: 6px 28px 8px 12px;
+        font-size: 11px;
+        color: var(--muted, #757575);
+      }
+
+      /* The box to post, as Mastodon's: the text, then who can see it, the characters left
+         and Post, inside one rounded box. */
+      .mt .mt-compose {
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--mt-line);
+      }
+      /* Bookmarks: no box to post. */
+      .mt .mt-compose {
+        display: none;
+      }
+      .mt .mt-compose-box {
+        border: 1px solid color-mix(in srgb, var(--text, #222) 25%, transparent);
+        border-radius: 8px;
+        background: var(--widget-bg, #fff);
+      }
+      .mt .mt-compose-box:focus-within {
+        border-color: var(--mt-accent);
+      }
+      .mt .mt-reply {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 8px 0 10px;
+        font-size: 12px;
+        color: var(--muted, #757575);
+      }
+      .mt .mt-reply .mt-icon {
+        width: 15px;
+        height: 15px;
+      }
+      .mt .mt-reply bdi {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+      .mt .mt-reply button {
+        padding: 0 4px;
+        font: 15px/1 var(--font-body, Arial, sans-serif);
+        color: var(--muted, #757575);
+        background: none;
+        border: 0;
+        cursor: pointer;
+      }
+      .mt .mt-compose textarea {
+        display: block;
+        box-sizing: border-box;
+        width: 100%;
+        min-height: 46px;
+        max-height: 240px;
+        resize: none;
+        padding: 8px 10px 4px;
+        font: inherit;
+        color: var(--text, #222);
+        background: transparent;
+        border: 0;
+        outline: none;
+      }
+      .mt .mt-compose textarea::placeholder {
+        color: var(--muted, #757575);
+        opacity: 1;
+      }
+      .mt .mt-compose textarea:disabled {
+        opacity: 0.6;
+      }
+      .mt .mt-compose-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 6px 6px 8px;
+      }
+      .mt .mt-compose-bar select {
+        max-width: 45%;
+        padding: 2px 3px;
+        font: inherit;
+        font-size: 12px;
+        color: var(--text, #222);
+        background: var(--widget-bg, #fff);
+        border: 1px solid var(--mt-line);
+        border-radius: 4px;
+      }
+      .mt .mt-count {
+        margin-left: auto;
+        font-size: 12px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        color: var(--muted, #757575);
+      }
+      .mt .mt-count.low {
+        color: color-mix(in srgb, #d97a00 60%, var(--text, #222));
+      }
+      .mt .mt-count.over {
+        color: color-mix(in srgb, #d0021b 55%, var(--text, #222));
+      }
+      .mt .mt-post {
+        padding: 5px 14px;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+        color: #fff;
+        background: #563acc;
+        border: 0;
+        border-radius: 4px;
+      }
+      .mt .mt-post:hover {
+        background: #4527b0;
+      }
+      .mt .mt-post:disabled {
+        cursor: default;
+        opacity: 0.5;
+        background: #563acc;
+      }
+      .mt .mt-compose-note {
+        margin-top: 5px;
+        font-size: 12px;
+        color: var(--muted, #757575);
+      }
+      .mt .mt-compose-note:empty {
+        display: none;
+      }
+      .mt .mt-setup {
+        padding: 10px 12px;
+      }
+      .mt .mt-setup p {
+        margin: 0 0 8px;
+      }
+      .mt .mt-setup form {
+        display: flex;
+        gap: 6px;
+      }
+      .mt .mt-setup input {
+        flex: 1;
+        min-width: 0;
+        padding: 4px 6px;
+        font: inherit;
+        color: var(--text, #222);
+        background: var(--widget-bg, #fff);
+        border: 1px solid color-mix(in srgb, var(--text, #222) 30%, transparent);
+        border-radius: 4px;
+      }
+      .mt .mt-connect {
+        padding: 4px 12px;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+        color: #fff;
+        background: #563acc;
+        border: none;
+        border-radius: 4px;
+      }
+      .mt .mt-connect:hover {
+        background: #4527b0;
+      }
+      .mt .mt-error {
+        color: color-mix(in srgb, #d0021b 55%, var(--text, #222));
+      }
+      .mt .mt-pick {
+        display: block;
+        margin: 6px 0 0;
+      }
+      .mt .mt-link {
+        display: block;
+        margin: 8px 0 0;
+        padding: 0;
+        border: none;
+        background: none;
+        cursor: pointer;
+        font: inherit;
+        color: var(--link, #1e5bb8);
+        text-decoration: underline;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <label>Show boosts <input type="checkbox" name="boosts" checked /></label>
+      <label>Show replies <input type="checkbox" name="replies" checked /></label>
+      <label>Show images <input type="checkbox" name="media" checked /></label>
+      <label>Items <input type="range" name="count" min="1" max="60" step="1" value="5" /></label>
+      <input type="hidden" name="account" value="" />
+    </form>
+    <!-- Its own action in the ▾ menu (SWA 7.13): Disconnect, a link at the widget's foot until November 13, 2026. Out
+         of the menu until an account's timeline shows; the host asks first, then fires `action`. -->
+    <menu id="actions" hidden>
+      <button
+        type="button"
+        name="disconnect"
+        data-icon="remove"
+        data-confirm="Disconnect this Mastodon account? It’s signed out and forgotten on this page."
+        hidden
+      >
+        Disconnect
+      </button>
+    </menu>
+    <div class="mt">
+      <p class="mt-setup mt-waiting">Loading…</p>
+
+      <!-- The dashboard's accounts out of reach. -->
+      <div class="mt-setup mt-unreachable" hidden><p class="mt-error" role="alert"></p></div>
+
+      <!-- The page's Mastodon accounts: pick one, or connect another. -->
+      <div class="mt-setup mt-choose" hidden>
+        <p class="mt-question"></p>
+        <div class="mt-picks"></div>
+        <button type="button" class="mt-link mt-other">Connect another account</button>
+      </div>
+      <template class="mt-pick-row"><button type="button" class="mt-connect mt-pick"></button></template>
+
+      <!-- Your instance, then its sign-in page in a popup. -->
+      <div class="mt-setup mt-connecting" hidden>
+        <p>Your bookmarks, from your Mastodon account. Your instance:</p>
+        <form>
+          <input type="text" placeholder="mastodon.social" aria-label="Your Mastodon instance" />
+          <button type="submit" class="mt-connect">Connect</button>
+        </form>
+        <p class="mt-said mt-muted" role="status"></p>
+      </div>
+
+      <!-- The timeline, once per account: the box to post, the list, the foot. Refreshes redraw the list only, so a
+           draft in the box stays. -->
+      <div class="mt-timeline" hidden>
+        <form class="mt-compose">
+          <div class="mt-compose-box">
+            <div class="mt-reply" hidden>
+              <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="currentColor" d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z" />
+              </svg>
+              <bdi></bdi>
+              <button type="button" title="Cancel the reply" aria-label="Cancel the reply">×</button>
+            </div>
+            <textarea rows="2" placeholder="What’s on your mind?" aria-label="What’s on your mind?"></textarea>
+            <div class="mt-compose-bar">
+              <select title="Who can see it" aria-label="Who can see it">
+                <option value="public">Public</option>
+                <option value="unlisted">Quiet public</option>
+                <option value="private">Followers only</option>
+                <option value="direct">Private mention</option>
+              </select>
+              <span class="mt-count" title="Characters left"></span>
+              <button type="submit" class="mt-post">Post</button>
+            </div>
+          </div>
+          <div class="mt-compose-note" role="status"></div>
+        </form>
+        <div class="mt-list">
+          <p class="mt-setup mt-muted mt-list-waiting">Loading…</p>
+          <div class="mt-rows"></div>
+          <p class="mt-setup mt-muted mt-empty" hidden>No bookmarks yet: bookmark a post on Mastodon and it shows here.</p>
+          <p class="mt-setup mt-error mt-failed" role="alert" hidden></p>
+          <!-- "Newer" and "Older" under the posts, for pages of the count. -->
+          <div class="mt-pager" hidden>
+            <button type="button" class="mt-act mt-newer">
+              <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="currentColor" d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" />
+              </svg>
+              <span>Newer</span>
+            </button>
+            <button type="button" class="mt-act mt-older">
+              <span>Older</span>
+              <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="currentColor" d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z" />
+              </svg>
+            </button>
+            <span class="mt-page"></span>
+          </div>
+        </div>
+        <div class="mt-foot">
+          <a class="mt-me" target="_blank" rel="noopener noreferrer"></a>
+        </div>
+      </div>
+    </div>
+    <script>
+      /*
+      - 1.0 : the home timeline of the user's Mastodon account. The dashboard keeps the
+              token (server/mastodonAuth.ts: it registers a "myvibes" app on the instance, signs
+              in with PKCE); the widget calls the instance's API itself (it allows any origin).
+              Posts are other servers' HTML: never inserted as markup, but parsed with DOMParser
+              (inert) and rebuilt from text, line breaks, paragraphs, basic formatting and http(s)
+              links, with the instance's custom emoji as images.
+      - 1.1 : a box to post at the top, after the Netvibes Twitter module ("What are you
+              doing?", the characters left, update): the instance's own limit (links count as
+              23), who can see it, Cmd/Ctrl+Enter. The draft survives refreshes: the box is
+              built once, only the list below is redrawn.
+      - 1.2 : the look of the May 2007 Twitter module (blog post "Modules update: search and
+              twitter"): "Service / account" as the title, each part a link, Mastodon's own
+              question ("What’s on your mind?", where Twitter asked "What are you doing?") and
+              "Characters available", the Update button centered under the box; compact rows,
+              the name in bold with the text after it and the time as a link at the end, every
+              other row shaded, with the replies, boosts and favourites in a small line;
+              "next" at the bottom right, pages of 5.
+      - 1.3 : back to Mastodon's own look, its web app's home column (September 2026): the
+              avatar, the name over the @handle, the time ("5m") and who can see it at the right;
+              the text across the whole width; content warnings in a purple box with "Show
+              more"; "Continued thread", "Replied to" and "boosted" above the post; the action
+              bar with the replies, boosts and favourites. ↩ answers from the box above
+              (mentions filled in, never seen by more people than the post was); boost,
+              favourite and "…" open the post on the user's instance, as the token only reads
+              and posts. The box is Mastodon's (Post, characters left). Pages stay, "Newer" and
+              "Older" at the foot: a "Load more" that grows the widget doesn't suit a dashboard.
+      - 1.4 : runs framed too: its account through the page, the sign-in window opened by the
+              page; no more "needs to run inline".
+      - 1.5 : its count is named Items and comes last in its preferences, as every widget's
+        (the user, October 2026: "name it and order it consistently").
+      - 1.6 : the corner grip sets how many posts show (widget.countGrip), as Mastodon 2006's;
+              the count preference follows it (up to 60), and it's the posts per page: dragged,
+              the posts loaded are drawn and older ones fetched when they run short.
+      - 1.7 : its settings' labels short, in English and worded as every widget's (the user, October
+        2026: "consistent across widgets, short, english").
+      - 1.8 : a checkbox showing part of it reads "Show …" again (the user: not intuitive without it).
+      - 1.9 : in Add content's Social (the user, October 2026: "New Category Social with all Mastodon, Bluesky (including vintage) and Instagram").
+      - 1.10 : maximized, 560px wide (WIDGET-88; the user, October 2026: "the most content with the less whitespace"):
+               its paragraphs about 80 characters a line (100 and more at 720).
+      - 1.11 : SWA rewrite (November 11, 2026): mastodon.swa.html replaces mastodon.xhtml, its settings and its
+               account (the hidden "account" setting) kept. Its screens (connecting, choosing an account, the
+               timeline with its box, list, pager and foot) are markup in the file, shown or hidden and updated in
+               place: Newer, Older and Post keep the keyboard focus, Older says it's loading instead of leaving
+               the Tab order, the sensitive pictures' veil is a button, the action bar's buttons are named with
+               their counts. The field for the instance takes the focus when the person asked for it (Connect
+               another account, disconnect), not as the widget starts.
+      - 1.12 : Disconnect is the widget's own action in its ▾ menu (SWA 7.13), asked first by the host; the link at
+              its foot is gone (the user, November 13, 2026: "Disconnect should move to menu, unless it's an hommage to
+              Vintage Netvibes widgets").
+      */
+      const Mt = {
+        posts: [],
+        token: null,
+        me: null,
+        offset: 0,
+        privacy: 'public',
+        inReplyTo: null,
+        gripped: false,
+        // Mastodon's limits for a post: the instance's own, once known.
+        limits: { max: 500, url: 23 },
+
+        part(selector) {
+          return widget.body.querySelector(selector);
+        },
+
+        el(tag, cls, text) {
+          const e = widget.createElement(tag, cls ? { class: cls } : {});
+          if (text) e.textContent = text;
+          return e;
+        },
+
+        web(url) {
+          return /^https?:\/\//i.test(url || '') ? url : null;
+        },
+
+        // One screen of the widget: waiting, unreachable, choose, connecting or timeline.
+        screen(name) {
+          for (const n of ['waiting', 'unreachable', 'choose', 'connecting', 'timeline']) Mt.part('.mt-' + n).hidden = n !== name;
+          // Disconnect, in the ▾ menu, only while an account's timeline shows.
+          widget.setActionStates({ disconnect: { hidden: name !== 'timeline' } });
+        },
+
+        // ------------------------------------------------------------ the dashboard's accounts
+
+        server(path, options) {
+          return window.fetch('/api/mastodon/' + path, options || {}).then((r) =>
+            r
+              .json()
+              .catch(() => ({}))
+              .then((body) => {
+                body.status = r.status;
+                return body;
+              }),
+          );
+        },
+
+        account() {
+          return String(widget.settings.get('account') || '');
+        },
+
+        // The account's token, from the dashboard, kept while the widget runs.
+        tokenFor(status) {
+          if (Mt.token) return Promise.resolve(Mt.token);
+          return Mt.server('token?account=' + encodeURIComponent(Mt.account())).then((t) => {
+            if (!t.token) throw Object.assign(new Error(t.error || 'Not connected'), status ? { status } : { signedOut: true });
+            Mt.token = t;
+            return t;
+          });
+        },
+
+        api(path, signal) {
+          return Mt.tokenFor().then((t) =>
+            window.fetch(t.instance + '/api/v1/' + path, { headers: { Authorization: 'Bearer ' + t.token }, signal: signal || undefined }).then((r) => {
+              if (r.status === 401) throw Object.assign(new Error('The instance no longer accepts this sign-in'), { signedOut: true });
+              if (!r.ok) throw new Error('HTTP ' + r.status);
+              // Bookmarks page by the Link header (their ids aren't the posts'): keep the next page's max_id.
+              if (path.indexOf('bookmarks') === 0) {
+                const next = /<[^>]*[?&]max_id=([^&>]+)[^>]*>;\s*rel="next"/.exec(r.headers.get('Link') || '');
+                Mt.nextMax = next ? decodeURIComponent(next[1]) : null;
+              }
+              return r.json();
+            }),
+          );
+        },
+
+        // ------------------------------------------------------------ screens
+
+        start(signal) {
+          return Mt.server('config')
+            .then((config) => {
+              if (config.status !== 200) throw new Error(config.error || 'HTTP ' + config.status);
+              if (signal && signal.aborted) return;
+              const accounts = Array.isArray(config.accounts) ? config.accounts : [];
+              const mine = accounts.find((a) => a && a.account === Mt.account());
+              // None chosen (or gone): the page's accounts to pick from, or connecting (never assumed).
+              if (!mine) return accounts.length ? Mt.choose(accounts) : Mt.setup();
+              Mt.me = mine;
+              // "Mastodon / you", each a link (your instance, your profile), as "Twitter / netvibes" was.
+              const user = String(mine.acct).split('@')[0];
+              widget.setTitle(
+                '<a href="' +
+                  Mt.me.instance +
+                  '">Mastodon</a> / <a href="' +
+                  Mt.me.instance +
+                  '/@' +
+                  encodeURIComponent(user) +
+                  '">' +
+                  user.replace(/[<>&"]/g, '') +
+                  '</a>',
+              );
+              Mt.frame();
+              return Mt.load(false, signal);
+            })
+            .catch((e) => {
+              if (e && e.name === 'AbortError') return;
+              Mt.part('.mt-unreachable p').textContent = 'Could not reach the dashboard’s Mastodon accounts: ' + e.message;
+              Mt.screen('unreachable');
+            });
+        },
+
+        // The page's Mastodon accounts: pick one, or connect another.
+        choose(accounts) {
+          Mt.part('.mt-question').textContent = Mt.account() ? 'That account isn’t connected any more. Which one?' : 'Which Mastodon account?';
+          const row = Mt.part('template.mt-pick-row').content.firstElementChild;
+          Mt.part('.mt-picks').replaceChildren(
+            ...accounts.map((a) => {
+              const b = row.cloneNode(true);
+              b.textContent = 'Use @' + a.acct;
+              b.dataset.account = a.account;
+              return b;
+            }),
+          );
+          Mt.screen('choose');
+        },
+
+        // Your instance, then its sign-in page in a popup. focus: the person asked for it.
+        setup(message, focus) {
+          const said = Mt.part('.mt-said');
+          said.className = 'mt-said ' + (message ? 'mt-error' : 'mt-muted');
+          said.textContent = message || 'The widget reads your bookmarks; it can’t post, follow, like or delete.';
+          Mt.part('.mt-connecting button').disabled = false;
+          Mt.screen('connecting');
+          if (focus) Mt.part('.mt-connecting input').focus();
+        },
+
+        signIn(instance) {
+          const said = Mt.part('.mt-said');
+          const popup = window.open('/api/mastodon/login?instance=' + encodeURIComponent(instance), 'mastodon-login', 'width=560,height=720');
+          if (!popup) {
+            said.textContent = 'Your browser blocked the sign-in window: allow popups for this page.';
+            return;
+          }
+          said.className = 'mt-said mt-muted';
+          said.textContent = 'Waiting for your instance…';
+          Mt.waitForAccount();
+        },
+
+        // The popup's last page tells us, if it still can; otherwise, ask the dashboard.
+        waitForAccount() {
+          const before = Date.now();
+          let tries = 0;
+          const done = (account) => {
+            clearTimeout(Mt.wait);
+            window.removeEventListener('message', onMessage);
+            widget.settings.set('account', account.account);
+            Mt.token = null;
+            Mt.start();
+          };
+          const again = () => {
+            if (++tries < 200) Mt.wait = setTimeout(check, 1500);
+          };
+          const check = () => {
+            Mt.server('config').then((c) => {
+              const fresh = (Array.isArray(c.accounts) ? c.accounts : []).find((a) => a && a.connectedAt >= before - 1000);
+              if (fresh) return done(fresh);
+              again();
+            }, again);
+          };
+          const onMessage = (e) => {
+            if (e.data && e.data.mastodon) {
+              clearTimeout(Mt.wait);
+              check();
+            }
+          };
+          window.addEventListener('message', onMessage);
+          clearTimeout(Mt.wait);
+          Mt.wait = setTimeout(check, 1500);
+        },
+
+        // ------------------------------------------------------------ the timeline
+
+        // The newest posts (older: the next page, after the last one shown). Fetched 40 at a
+        // time, so the settings' filters still leave enough.
+        load(older, signal) {
+          if (older && !Mt.nextMax) {
+            Mt.nextPage = false;
+            Mt.display();
+            return Promise.resolve();
+          }
+          return Mt.api('bookmarks?limit=40' + (older ? '&max_id=' + encodeURIComponent(Mt.nextMax) : ''), signal)
+            .then((list) => {
+              if (signal && signal.aborted) return;
+              list = Array.isArray(list) ? list : [];
+              Mt.posts = older ? Mt.posts.concat(list) : list;
+              if (older && Mt.nextPage && list.length) Mt.offset = (Mt.offset || 0) + Mt.per();
+              Mt.nextPage = false;
+              Mt.error = '';
+              Mt.display();
+            })
+            .catch((e) => {
+              if ((e && e.name === 'AbortError') || (signal && signal.aborted)) return;
+              if (e.signedOut) {
+                Mt.token = null;
+                return Mt.setup(e.message + ': connect again.');
+              }
+              Mt.nextPage = false;
+              Mt.error = e.message;
+              Mt.display();
+            });
+        },
+
+        visible() {
+          const boosts = widget.settings.get('boosts') === true;
+          const replies = widget.settings.get('replies') === true;
+          return Mt.posts.filter((p) => {
+            if (!p || !(p.reblog || p).account) return false;
+            if (p.reblog && !boosts) return false;
+            const s = p.reblog || p;
+            return replies || !s.in_reply_to_id || s.in_reply_to_account_id === s.account.id;
+          });
+        },
+
+        // As Mastodon writes it: "now", "12s", "5m", "3h", "2d", then the date.
+        ago(date) {
+          const d = new Date(date);
+          const s = Math.floor((Date.now() - d) / 1000);
+          if (isNaN(s)) return '';
+          if (s < 10) return 'now';
+          if (s < 60) return s + 's';
+          if (s < 3600) return Math.floor(s / 60) + 'm';
+          if (s < 86400) return Math.floor(s / 3600) + 'h';
+          if (s < 7 * 86400) return Math.floor(s / 86400) + 'd';
+          return d.toLocaleDateString('en', { month: 'short', day: 'numeric', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+        },
+
+        // Mastodon's icons (Material Symbols, which it uses), drawn in the text's color.
+        icons: {
+          reply: 'M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z',
+          boost: 'M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z',
+          star: 'M22 9.24l-7.19-.62L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21 12 17.27 18.18 21l-1.63-7.03L22 9.24zM12 15.4l-3.76 2.27 1-4.28-3.32-2.88 4.38-.38L12 6.1l1.71 4.04 4.38.38-3.32 2.88 1 4.28L12 15.4z',
+          more: 'M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z',
+          public:
+            'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z',
+          unlisted:
+            'M12 17c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm6-9h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6h1.9c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm0 12H6V10h12v10z',
+          private:
+            'M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z',
+          direct:
+            'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10h5v-2h-5c-4.34 0-8-3.66-8-8s3.66-8 8-8 8 3.66 8 8v1.43c0 .79-.71 1.57-1.5 1.57s-1.5-.78-1.5-1.57V12c0-2.76-2.24-5-5-5s-5 2.24-5 5 2.24 5 5 5c1.38 0 2.64-.56 3.54-1.47.65.89 1.77 1.47 2.96 1.47 1.97 0 3.5-1.6 3.5-3.57V12c0-5.52-4.48-10-10-10zm0 13c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3z',
+        },
+
+        icon(name) {
+          const ns = 'http://www.w3.org/2000/svg';
+          const svg = document.createElementNS(ns, 'svg');
+          svg.setAttribute('viewBox', '0 0 24 24');
+          svg.setAttribute('class', 'mt-icon');
+          svg.setAttribute('aria-hidden', 'true');
+          const path = svg.appendChild(document.createElementNS(ns, 'path'));
+          path.setAttribute('d', Mt.icons[name] || Mt.icons.public);
+          path.setAttribute('fill', 'currentColor');
+          return svg;
+        },
+
+        host(url) {
+          try {
+            return new URL(url).hostname;
+          } catch {
+            return '';
+          }
+        },
+
+        // "@someone@their.server", as Mastodon shows it (local accounts come without the server).
+        handle(account) {
+          const acct = account.acct || account.username || '';
+          return '@' + acct + (acct.indexOf('@') < 0 ? '@' + Mt.host(Mt.me.instance) : '');
+        },
+
+        // A post on the user's own instance, where they can boost, favourite or bookmark it.
+        local(s) {
+          return Mt.me.instance + '/@' + s.account.acct + '/' + s.id;
+        },
+
+        // Text with the instance's custom emoji (":blobcat:") as small images.
+        emojify(parent, text, emojis) {
+          const map = {};
+          for (const e of Array.isArray(emojis) ? emojis : []) if (e && Mt.web(e.static_url || e.url)) map[e.shortcode] = e.static_url || e.url;
+          String(text)
+            .split(/:([a-zA-Z0-9_]+):/)
+            .forEach((part, i) => {
+              if (i % 2 && map[part])
+                parent.appendChild(widget.createElement('img', { class: 'mt-emoji', src: map[part], alt: ':' + part + ':', title: ':' + part + ':' }));
+              else if (part) parent.appendChild(document.createTextNode(i % 2 ? ':' + part + ':' : part));
+            });
+          return parent;
+        },
+
+        // A post's HTML, rebuilt from the allowed parts only.
+        content(html, emojis) {
+          const out = Mt.el('div', 'mt-content');
+          const doc = new DOMParser().parseFromString('<div>' + (html || '') + '</div>', 'text/html');
+          const keep = {
+            P: 'p',
+            BR: 'br',
+            STRONG: 'strong',
+            B: 'strong',
+            EM: 'em',
+            I: 'em',
+            CODE: 'code',
+            PRE: 'pre',
+            BLOCKQUOTE: 'blockquote',
+            UL: 'ul',
+            OL: 'ol',
+            LI: 'li',
+            DEL: 'del',
+            S: 'del',
+          };
+          const walk = (from, to) => {
+            for (let n = from.firstChild; n; n = n.nextSibling) {
+              if (n.nodeType === 3) {
+                Mt.emojify(to, n.textContent, emojis);
+                continue;
+              }
+              if (n.nodeType !== 1 || /^(SCRIPT|STYLE|TEMPLATE|NOSCRIPT)$/.test(n.tagName)) continue;
+              const cls = n.getAttribute('class') || '';
+              // Mastodon shortens links with hidden spans: leave the hidden part out, mark the cut.
+              if (/\binvisible\b/.test(cls)) continue;
+              if (n.tagName === 'A') {
+                const href = Mt.web(n.getAttribute('href'));
+                walk(n, to.appendChild(href ? widget.createElement('a', { href, target: '_blank', rel: 'noopener noreferrer' }) : Mt.el('span')));
+              } else if (keep[n.tagName]) {
+                walk(n, to.appendChild(widget.createElement(keep[n.tagName], {})));
+              } else {
+                walk(n, to);
+              }
+              if (/\bellipsis\b/.test(cls)) to.appendChild(document.createTextNode('…'));
+            }
+          };
+          walk(doc.body.firstChild, out);
+          return out;
+        },
+
+        media(list, sensitive) {
+          const shown = list.filter((m) => m && Mt.web(m.preview_url || m.url)).slice(0, 4);
+          if (!shown.length) return null;
+          const box = Mt.el('div', 'mt-media n' + shown.length + (sensitive ? ' hidden' : ''));
+          for (const m of shown) {
+            const a = box.appendChild(
+              widget.createElement('a', {
+                href: Mt.web(m.url) || Mt.web(m.remote_url) || Mt.web(m.preview_url),
+                target: '_blank',
+                rel: 'noopener noreferrer',
+                class: m.type === 'video' || m.type === 'gifv' ? 'mt-play' : '',
+              }),
+            );
+            a.appendChild(
+              widget.createElement('img', { src: Mt.web(m.preview_url || m.url), alt: m.description || '', title: m.description || '', loading: 'lazy' }),
+            );
+          }
+          if (sensitive) {
+            const veil = box.appendChild(widget.createElement('button', { type: 'button', class: 'mt-veil' }));
+            veil.textContent = 'Sensitive content: show it';
+            veil.addEventListener('click', () => {
+              box.classList.remove('hidden');
+              // The focus to the first picture, the button gone.
+              box.querySelector('a').focus();
+              veil.remove();
+            });
+          }
+          return box;
+        },
+
+        card(c) {
+          if (!c || !Mt.web(c.url) || !c.title) return null;
+          const a = widget.createElement('a', { class: 'mt-card', href: c.url, target: '_blank', rel: 'noopener noreferrer' });
+          if (widget.settings.get('media') === true && Mt.web(c.image)) a.appendChild(widget.createElement('img', { src: c.image, alt: '', loading: 'lazy' }));
+          const t = a.appendChild(Mt.el('div', 'mt-card-text'));
+          t.appendChild(Mt.el('span', 'mt-card-site', Mt.host(c.url).replace(/^www\./, '')));
+          t.appendChild(Mt.el('span', 'mt-card-title', c.title));
+          return a;
+        },
+
+        // A post as in Mastodon's home column: what it continues or who boosted it, the header,
+        // the text (or its content warning), images or link card, the action bar.
+        status(p) {
+          const s = p.reblog || p;
+          const box = Mt.el('div', 'mt-status');
+          const prepend = (icon) => {
+            const line = box.appendChild(Mt.el('div', 'mt-prepend'));
+            line.appendChild(Mt.icon(icon));
+            return line.appendChild(Mt.el('span', 'mt-prepend-text'));
+          };
+          if (p.reblog) {
+            const by = prepend('boost');
+            Mt.emojify(by.appendChild(Mt.el('bdi')), p.account.display_name || p.account.username, p.account.emojis);
+            by.appendChild(document.createTextNode(' boosted'));
+          } else if (s.in_reply_to_id && s.in_reply_to_account_id === s.account.id) {
+            prepend('reply').textContent = 'Continued thread';
+          } else if (s.in_reply_to_id) {
+            const to = (s.mentions || []).find((m) => m.id === s.in_reply_to_account_id);
+            prepend('reply').textContent = to ? 'Replied to @' + to.username : 'Reply';
+          }
+
+          const head = box.appendChild(Mt.el('div', 'mt-head'));
+          const profile = Mt.web(s.account.url) || '#';
+          const face = head.appendChild(
+            widget.createElement('a', { class: 'mt-face', href: profile, target: '_blank', rel: 'noopener noreferrer', tabindex: '-1' }),
+          );
+          const avatar = Mt.web(s.account.avatar_static || s.account.avatar);
+          face.appendChild(avatar ? widget.createElement('img', { class: 'mt-avatar', src: avatar, alt: '', loading: 'lazy' }) : Mt.el('span', 'mt-avatar'));
+          const who = head.appendChild(widget.createElement('a', { class: 'mt-who', href: profile, target: '_blank', rel: 'noopener noreferrer' }));
+          Mt.emojify(who.appendChild(Mt.el('bdi', 'mt-name')), s.account.display_name || s.account.username, s.account.emojis);
+          who.appendChild(Mt.el('span', 'mt-acct', Mt.handle(s.account)));
+          const time = head.appendChild(
+            widget.createElement('a', {
+              class: 'mt-time',
+              href: Mt.web(s.url) || Mt.web(s.uri) || profile,
+              target: '_blank',
+              rel: 'noopener noreferrer',
+              title: new Date(s.created_at).toLocaleString(),
+            }),
+          );
+          const seen = { public: 'Public', unlisted: 'Quiet public', private: 'Followers only', direct: 'Private mention' };
+          time.appendChild(Mt.icon(s.visibility));
+          // Who can see it, said to a screen reader (the icon shows it).
+          if (seen[s.visibility]) time.appendChild(Mt.el('span', 'mt-vh', seen[s.visibility] + ', '));
+          time.appendChild(document.createTextNode(Mt.ago(s.created_at)));
+
+          const body = Mt.content(s.content, s.emojis);
+          let extras = [];
+          if (widget.settings.get('media') === true) extras.push(Mt.media(s.media_attachments || [], s.sensitive));
+          if (!(s.media_attachments || []).length) extras.push(Mt.card(s.card));
+          extras = extras.filter(Boolean);
+          if (s.spoiler_text) {
+            // A content warning: its text instead of the post, until "Show more".
+            const cw = box.appendChild(Mt.el('div', 'mt-cw'));
+            Mt.emojify(cw.appendChild(Mt.el('div', 'mt-cw-text')), s.spoiler_text, s.emojis);
+            const more = cw.appendChild(widget.createElement('button', { type: 'button', 'aria-expanded': 'false' }));
+            more.textContent = 'Show more';
+            const hidden = [body].concat(extras);
+            for (const h of hidden) h.hidden = true;
+            more.addEventListener('click', () => {
+              const open = more.textContent === 'Show more';
+              for (const h of hidden) h.hidden = !open;
+              more.textContent = open ? 'Show less' : 'Show more';
+              more.setAttribute('aria-expanded', String(open));
+            });
+          }
+          box.appendChild(body);
+          for (const x of extras) box.appendChild(x);
+
+          // Reply (in the box above, when the account can post), boost and favourite counts,
+          // "…": those open the post on the user's instance (the widget only reads and posts).
+          const bar = box.appendChild(Mt.el('div', 'mt-actions'));
+          const action = (icon, count, title, onClick) => {
+            const b = onClick
+              ? widget.createElement('button', { type: 'button', class: 'mt-act', title })
+              : widget.createElement('a', { class: 'mt-act', href: Mt.local(s), target: '_blank', rel: 'noopener noreferrer', title });
+            // Named by its title and its count: the count alone said nothing.
+            b.setAttribute('aria-label', title + (count !== null ? ' (' + (count || 0) + ')' : ''));
+            b.appendChild(Mt.icon(icon));
+            if (count !== null) b.appendChild(Mt.el('span', null, String(count || 0)));
+            if (onClick) b.addEventListener('click', onClick);
+            return bar.appendChild(b);
+          };
+          const where = Mt.host(Mt.me.instance);
+          action('reply', s.replies_count, 'Reply', Mt.me.canPost ? () => Mt.replyTo(s) : null);
+          action('boost', s.reblogs_count, 'Boost, on ' + where);
+          action('star', s.favourites_count, 'Favourite, on ' + where);
+          action('more', null, 'Open on ' + where);
+          return box;
+        },
+
+        // The timeline's frame for the account: once per account (another account: the box emptied).
+        frame() {
+          Mt.screen('timeline');
+          if (Mt.framedFor === Mt.me.account) return;
+          Mt.framedFor = Mt.me.account;
+          const me = Mt.part('.mt-me');
+          me.href = Mt.web(Mt.me.instance) || '#';
+          me.textContent = '@' + Mt.me.acct;
+          Mt.part('.mt-rows').replaceChildren();
+          Mt.part('.mt-list-waiting').hidden = false;
+          for (const sel of ['.mt-empty', '.mt-failed', '.mt-pager']) Mt.part(sel).hidden = true;
+          Mt.compose();
+        },
+
+        per() {
+          return Math.max(1, Math.round(Number(widget.settings.get('count'))) || 5);
+        },
+
+        // The corner grip (widget.countGrip), once, on the whole timeline (its list ends above the pager and the
+        // foot, which stay under it): dragged, the posts already loaded join the page, and older ones are fetched
+        // when fewer than 20 are left to show; let go, the page keeps the ones inside, and that's the count (the
+        // posts per page).
+        grip() {
+          let drags = 0;
+          widget.countGrip(Mt.part('.mt-timeline'), '.mt-status', {
+            setting: 'count',
+            onStart: () => {
+              const mine = ++drags;
+              const add = () => {
+                const rows = Mt.part('.mt-rows');
+                if (mine !== drags) return;
+                const list = Mt.visible();
+                const start = Mt.offset || 0;
+                const from = start + rows.children.length;
+                for (const p of list.slice(from, start + 60)) rows.appendChild(Mt.status(p));
+                return list.length - from;
+              };
+              if (add() < 20) Mt.older(add);
+            },
+            onDone: (n) => {
+              drags++;
+              const count = Math.min(Math.max(Math.round(Number(n)) || 1, 1), 60);
+              const rows = Mt.part('.mt-rows');
+              while (rows.children.length > count) rows.lastChild.remove();
+              widget.settings.set('count', count);
+              // The pager for pages of that size (the posts stay: nothing redraws under the box).
+              Mt.pager(Mt.visible(), count);
+            },
+          });
+        },
+
+        // Older posts, quietly (the grip): added to what's loaded, then `then`.
+        older(then) {
+          if (!Mt.nextMax || Mt.fetchingOlder) return;
+          Mt.fetchingOlder = true;
+          Mt.api('bookmarks?limit=40&max_id=' + encodeURIComponent(Mt.nextMax))
+            .then((list) => {
+              Mt.fetchingOlder = false;
+              Mt.posts = Mt.posts.concat(Array.isArray(list) ? list : []);
+              then();
+            })
+            .catch(() => {
+              Mt.fetchingOlder = false;
+            });
+        },
+
+        display() {
+          if (Mt.part('.mt-timeline').hidden) return;
+          const list = Mt.visible();
+          const per = Mt.per();
+          // Pages of a fixed size, so the widget keeps its height: "Newer" and "Older" at the foot.
+          // Where the page starts (not its number: the grip changes the size under it).
+          const last = Math.max(0, Math.ceil(list.length / per) - 1) * per;
+          let offset = Mt.offset || 0;
+          if (offset >= list.length) offset = last;
+          Mt.offset = offset;
+          Mt.part('.mt-list-waiting').hidden = true;
+          Mt.part('.mt-rows').replaceChildren(...list.slice(offset, offset + per).map(Mt.status));
+          Mt.part('.mt-empty').hidden = !(!list.length && !Mt.error);
+          const failed = Mt.part('.mt-failed');
+          failed.hidden = !Mt.error;
+          failed.textContent = Mt.error ? 'Could not load your timeline: ' + Mt.error : '';
+          Mt.part('.mt-pager').hidden = !list.length;
+          if (!list.length) return;
+          Mt.pager(list, per);
+          if (!Mt.gripped) {
+            Mt.gripped = true;
+            Mt.grip();
+          }
+        },
+
+        // "Newer" and "Older" under the posts, for pages of `per` (again after the grip).
+        pager(list, per) {
+          const offset = Mt.offset || 0;
+          Mt.part('.mt-newer').hidden = !(offset > 0);
+          const older = Mt.part('.mt-older');
+          older.removeAttribute('aria-disabled');
+          older.querySelector('span').textContent = 'Older';
+          Mt.part('.mt-page').textContent = 'Page ' + (Math.floor(offset / per) + 1);
+          // The page shown, for the buttons (the grip may change its size).
+          Mt.paging = { list, per, offset };
+        },
+
+        newer() {
+          const { per, offset } = Mt.paging;
+          Mt.offset = Math.max(0, offset - per);
+          Mt.display();
+          // Back on the first page Newer goes: the focus to Older, beside it.
+          if (Mt.part('.mt-newer').hidden) Mt.part('.mt-older').focus();
+        },
+
+        next() {
+          const older = Mt.part('.mt-older');
+          if (older.getAttribute('aria-disabled') === 'true') return;
+          const { list, per, offset } = Mt.paging;
+          // Enough loaded already: the next page of them; otherwise, older posts first.
+          if (list.length > offset + per) {
+            Mt.offset = offset + per;
+            return Mt.display();
+          }
+          older.setAttribute('aria-disabled', 'true');
+          older.querySelector('span').textContent = 'Loading…';
+          Mt.nextPage = true;
+          Mt.load(true);
+        },
+
+        // ------------------------------------------------------------ posting
+
+        // The box at the top, as the Netvibes Twitter module had one, drawn as Mastodon's: the
+        // text, then who can see it, the characters left and Post. Made ready for the account.
+        compose() {
+          const c = Mt.composer;
+          Mt.inReplyTo = null;
+          Mt.posting = false;
+          Mt.draftKey = null;
+          c.text.value = '';
+          c.reply.hidden = true;
+          delete c.who.dataset.touched;
+          c.who.value = 'public';
+          c.note.className = 'mt-compose-note';
+          c.note.replaceChildren();
+          const can = !!Mt.me.canPost;
+          c.text.disabled = c.who.disabled = !can;
+          if (!can) {
+            // Connected before posting came: the token can only read.
+            c.send.disabled = true;
+            c.text.setAttribute('placeholder', 'Posting needs one more permission from your instance.');
+            c.count.textContent = String(Mt.limits.max);
+            c.count.className = 'mt-count';
+            const again = c.note.appendChild(widget.createElement('a', { href: '#', class: 'mt-reconnect' }));
+            again.textContent = 'Reconnect to post';
+            return;
+          }
+          c.text.setAttribute('placeholder', 'What’s on your mind?');
+          Mt.update();
+          Mt.loadLimits();
+          // The account's own default audience (Mastodon's "Posting privacy" setting).
+          const account = Mt.me.account;
+          Mt.api('accounts/verify_credentials')
+            .then((me) => {
+              if (!Mt.me || Mt.me.account !== account) return;
+              const p = me && me.source && me.source.privacy;
+              Mt.privacy = p && p !== 'direct' ? p : 'public';
+              if (!c.who.dataset.touched && !Mt.inReplyTo) c.who.value = Mt.privacy;
+            })
+            .catch(() => {});
+        },
+
+        update() {
+          const c = Mt.composer;
+          if (!Mt.me || !Mt.me.canPost) return;
+          const left = Mt.limits.max - Mt.length(c.text.value);
+          c.count.textContent = String(left);
+          c.count.className = 'mt-count' + (left < 0 ? ' over' : left <= 20 ? ' low' : '');
+          c.send.disabled = Mt.posting || !c.text.value.trim() || left < 0;
+          // Grows with the text, up to its max-height.
+          c.text.style.height = 'auto';
+          c.text.style.height = c.text.scrollHeight + 2 + 'px';
+        },
+
+        // A reply from a post's ↩: "Replying to …" over the box, the people in the conversation
+        // mentioned, and never seen by more people than the post was. null: back to a new post.
+        replyTo(s) {
+          const c = Mt.composer;
+          if (!Mt.me || !Mt.me.canPost) return;
+          const bdi = c.reply.querySelector('bdi');
+          const order = ['public', 'unlisted', 'private', 'direct'];
+          if (!s) {
+            Mt.inReplyTo = null;
+            c.reply.hidden = true;
+            if (!c.who.dataset.touched) c.who.value = Mt.privacy || 'public';
+            Mt.update();
+            return;
+          }
+          Mt.inReplyTo = s.id;
+          c.reply.hidden = false;
+          bdi.replaceChildren();
+          Mt.emojify(bdi, 'Replying to ' + (s.account.display_name || s.account.username), s.account.emojis);
+          const mine = Mt.me.acct;
+          const local = mine.split('@')[0];
+          const names = [s.account]
+            .concat(s.mentions || [])
+            .map((a) => a.acct)
+            .filter((a, i, all) => a && a !== mine && a !== local && all.indexOf(a) === i);
+          const prefix = names.map((a) => '@' + a + ' ').join('');
+          // Keep what was typed, after the mentions.
+          const typed = c.text.value.replace(/^(@\S+\s+)*/, '');
+          c.text.value = prefix + typed;
+          const chosen = order.indexOf(c.who.value);
+          const theirs = order.indexOf(s.visibility);
+          if (theirs > chosen) c.who.value = s.visibility;
+          Mt.update();
+          c.text.focus();
+          c.text.setSelectionRange(c.text.value.length, c.text.value.length);
+          c.text.scrollIntoView({ block: 'nearest' });
+        },
+
+        // The instance's post length and what a link counts for (public, no sign-in needed).
+        loadLimits() {
+          window
+            .fetch(Mt.me.instance + '/api/v2/instance')
+            .then((r) => r.json())
+            .then((d) => {
+              const st = d && d.configuration && d.configuration.statuses;
+              if (st && st.max_characters) Mt.limits = { max: Number(st.max_characters), url: Number(st.characters_reserved_per_url) || 23 };
+              Mt.update();
+            })
+            .catch(() => {});
+        },
+
+        // As Mastodon counts: a link is `url` characters whatever its length, a mention counts
+        // without its domain, characters are code points.
+        length(text) {
+          const t = text.replace(/https?:\/\/\S+/g, 'x'.repeat(Mt.limits.url)).replace(/(@[a-z0-9_]+)@[a-z0-9.-]+\.[a-z]{2,}/gi, '$1');
+          return Array.from(t).length;
+        },
+
+        post() {
+          const c = Mt.composer;
+          const status = c.text.value;
+          Mt.posting = true;
+          Mt.update();
+          c.note.className = 'mt-compose-note';
+          c.note.textContent = 'Posting…';
+          // One key per draft: a retry after a timeout can't post it twice.
+          Mt.draftKey = Mt.draftKey || Math.random().toString(36).slice(2) + Date.now().toString(36);
+          const body = { status, visibility: c.who.value };
+          if (Mt.inReplyTo) body.in_reply_to_id = Mt.inReplyTo;
+          Mt.send('statuses', body, { 'Idempotency-Key': Mt.draftKey })
+            .then((posted) => {
+              Mt.draftKey = null;
+              Mt.posting = false;
+              c.text.value = '';
+              Mt.replyTo(null);
+              c.note.textContent = 'Posted.';
+              // Post, now disabled with the box empty, gives the focus back to the box.
+              if (document.activeElement === c.send || document.activeElement === document.body) c.text.focus();
+              setTimeout(() => {
+                if (c.note.textContent === 'Posted.') c.note.textContent = '';
+              }, 3000);
+              if (posted && posted.id) {
+                Mt.posts.unshift(posted);
+                Mt.display();
+              }
+            })
+            .catch((e) => {
+              Mt.posting = false;
+              Mt.update();
+              c.note.className = 'mt-compose-note mt-error';
+              c.note.textContent = 'Not posted: ' + e.message;
+              if (e.status === 401 || e.status === 403) {
+                const again = c.note.appendChild(widget.createElement('a', { href: '#', class: 'mt-reconnect' }));
+                again.textContent = ' Reconnect to post';
+              }
+            });
+        },
+
+        // A POST to the instance with the account's token.
+        send(path, body, headers) {
+          return Mt.tokenFor(401).then((t) => {
+            const h = { Authorization: 'Bearer ' + t.token, 'Content-Type': 'application/json', ...(headers || {}) };
+            return window.fetch(t.instance + '/api/v1/' + path, { method: 'POST', headers: h, body: JSON.stringify(body) }).then((r) =>
+              r
+                .json()
+                .catch(() => ({}))
+                .then((json) => {
+                  if (!r.ok) throw Object.assign(new Error((json && json.error) || 'HTTP ' + r.status), { status: r.status });
+                  return json;
+                }),
+            );
+          });
+        },
+
+        // The instance's sign-in again, for the permission to post; the same account comes back.
+        reconnect() {
+          const note = Mt.composer.note;
+          const popup = window.open('/api/mastodon/login?instance=' + encodeURIComponent(Mt.me.instance), 'mastodon-login', 'width=560,height=720');
+          if (!popup) {
+            note.textContent = 'Your browser blocked the sign-in window: allow popups for this page.';
+            return;
+          }
+          note.textContent = 'Waiting for your instance…';
+          Mt.framedFor = null;
+          Mt.waitForAccount();
+        },
+      };
+
+      widget.addEventListener('load', (event) => {
+        const form = Mt.part('.mt-compose');
+        Mt.composer = {
+          text: form.querySelector('textarea'),
+          who: form.querySelector('select'),
+          count: form.querySelector('.mt-count'),
+          send: form.querySelector('.mt-post'),
+          note: form.querySelector('.mt-compose-note'),
+          reply: form.querySelector('.mt-reply'),
+        };
+        const c = Mt.composer;
+        c.text.addEventListener('input', Mt.update);
+        c.text.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            if (!c.send.disabled) Mt.post();
+          }
+          if (e.key === 'Escape' && Mt.inReplyTo) Mt.replyTo(null);
+        });
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          if (!c.send.disabled) Mt.post();
+        });
+        c.who.addEventListener('change', () => (c.who.dataset.touched = '1'));
+        c.reply.querySelector('button').addEventListener('click', () => {
+          Mt.replyTo(null);
+          c.text.focus();
+        });
+        c.note.addEventListener('click', (e) => {
+          if (!e.target.closest('.mt-reconnect')) return;
+          e.preventDefault();
+          Mt.reconnect();
+        });
+
+        // Choosing an account, connecting another.
+        Mt.part('.mt-picks').addEventListener('click', (e) => {
+          const b = e.target.closest('.mt-pick');
+          if (!b) return;
+          widget.settings.set('account', b.dataset.account);
+          Mt.token = null;
+          Mt.start();
+        });
+        Mt.part('.mt-other').addEventListener('click', () => Mt.setup('', true));
+        Mt.part('.mt-connecting form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const input = Mt.part('.mt-connecting input');
+          const instance = input.value.trim();
+          if (!instance) return input.focus();
+          Mt.signIn(instance);
+        });
+
+        // The pager, and Disconnect (the ▾ menu's action, below).
+        Mt.part('.mt-newer').addEventListener('click', Mt.newer);
+        Mt.part('.mt-older').addEventListener('click', Mt.next);
+        Mt.disconnect = () => {
+          Mt.server('disconnect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ account: Mt.account() }) }).then(
+            () => {
+              widget.settings.set('account', '');
+              Mt.token = null;
+              Mt.posts = [];
+              Mt.framedFor = null;
+              Mt.setup('', true);
+            },
+            (e) => widget.log('mastodon: disconnect failed', e),
+          );
+        };
+
+        event.waitUntil(Mt.start(event.signal));
+      });
+
+      // Auto refresh (every three minutes), the refresh button and new settings: the newest again.
+      // Disconnect chosen in the ▾ menu, and confirmed in the host's dialog.
+      widget.addEventListener('action', (e) => {
+        if (e.detail.id === 'disconnect' && Mt.disconnect) Mt.disconnect();
+      });
+      widget.addEventListener('refresh', (event) => {
+        if (Mt.me && Mt.account() === Mt.me.account && !Mt.part('.mt-timeline').hidden) event.waitUntil(Mt.load(false, event.signal));
+        else {
+          Mt.framedFor = Mt.me && Mt.account() === Mt.me.account ? Mt.framedFor : null;
+          Mt.token = null;
+          event.waitUntil(Mt.start(event.signal));
+        }
+      });
+    </script>
+  </body>
+</html>

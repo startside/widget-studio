@@ -1,0 +1,590 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>Tic Tac Toe</title>
+    <meta name="description" content="Noughts and crosses against the computer, or with a friend, turn by turn." />
+    <meta name="apiVersion" content="1.0" />
+    <meta name="category" content="Games" />
+    <meta name="version" content="1.4" />
+    <meta name="author" content="Camille" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23f6efe2'/%3E%3Cpath d='M5.7 1.5v13M10.3 1.5v13M1.5 5.7h13M1.5 10.3h13' stroke='%23b9ab92' stroke-width='1'/%3E%3Cpath d='M1.9 1.9l2.4 2.4M4.3 1.9L1.9 4.3' stroke='%23d0473a' stroke-width='1.4' stroke-linecap='round'/%3E%3Ccircle cx='8' cy='8' r='1.5' fill='none' stroke='%23246cb4' stroke-width='1.3'/%3E%3Cpath d='M11.7 11.7l2.4 2.4M14.1 11.7l-2.4 2.4' stroke='%23d0473a' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
+    <style>
+      .ttt {
+        --x: light-dark(#c63b2f, #ff7d70);
+        --o: light-dark(#1f63a8, #7cb6ff);
+        --cell: light-dark(#fbf7ef, #2b333d);
+        --line: light-dark(#d9cdb6, #46505c);
+        padding: 10px 12px 12px;
+        color: var(--text, light-dark(#222, #eee));
+        font:
+          14px/1.4 system-ui,
+          sans-serif;
+      }
+      .ttt .players {
+        display: flex;
+        justify-content: center;
+        gap: 14px;
+        margin: 0 0 8px;
+        font-size: 13px;
+      }
+      .ttt .players b {
+        font-weight: 700;
+      }
+      .ttt .players .mark-x {
+        color: var(--x);
+      }
+      .ttt .players .mark-o {
+        color: var(--o);
+      }
+      .ttt .players .turn {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+        text-decoration-thickness: 2px;
+      }
+      .ttt .board {
+        display: grid;
+        /* Three equal rows too: left to auto, the last row came out shorter (François: "les dalles ne sont pas carrées"). */
+        grid-template-columns: repeat(3, 1fr);
+        grid-template-rows: repeat(3, 1fr);
+        gap: 5px;
+        max-width: 240px;
+        aspect-ratio: 1;
+        margin: 0 auto;
+        padding: 5px;
+        border-radius: 10px;
+        background: var(--line);
+      }
+      .ttt .board button {
+        all: unset;
+        box-sizing: border-box;
+        min-width: 0;
+        min-height: 0;
+        aspect-ratio: 1;
+        display: grid;
+        place-items: center;
+        border-radius: 6px;
+        background: var(--cell);
+        cursor: pointer;
+      }
+      .ttt .board button[aria-disabled='true'] {
+        cursor: default;
+      }
+      .ttt .board button:focus-visible {
+        outline: 3px solid var(--accent, #1877d2);
+        outline-offset: -3px;
+      }
+      .ttt .board button svg {
+        width: 62%;
+        height: 62%;
+        overflow: visible;
+      }
+      .ttt .board button .x {
+        stroke: var(--x);
+      }
+      .ttt .board button .o {
+        stroke: var(--o);
+      }
+      .ttt .board button.win {
+        background: light-dark(#f3e1a6, #5b4d1f);
+      }
+      .ttt .board button.last svg {
+        animation: ttt-in 0.25s ease-out;
+      }
+      @keyframes ttt-in {
+        from {
+          transform: scale(0.4);
+          opacity: 0;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .ttt .board button.last svg {
+          animation: none;
+        }
+      }
+      .ttt .status {
+        text-align: center;
+        margin: 10px 0 6px;
+        min-height: 1.4em;
+      }
+      .ttt .actions {
+        display: flex;
+        justify-content: center;
+        gap: 8px;
+      }
+      .ttt .actions button {
+        font: inherit;
+        font-size: 13px;
+        padding: 4px 12px;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        background: light-dark(#fff, #20262d);
+        color: inherit;
+        cursor: pointer;
+      }
+      .ttt .actions button:focus-visible {
+        outline: 3px solid var(--accent, #1877d2);
+        outline-offset: 2px;
+      }
+      .ttt [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <!-- How well the computer plays (1.4; François: three levels, medium by default), from its next move on; a game
+           with a friend isn't touched. -->
+      <label
+        >Level
+        <select name="level">
+          <option value="easy">Easy</option>
+          <option value="medium" selected>Medium</option>
+          <option value="hard">Hard</option>
+        </select></label
+      >
+      <!-- The game, sent with the widget (data-send): {"b":"X O  X   ","x":"francois","o":"Camille","n":3}.
+           b: the nine cells, row by row ("X", "O" or a space); x and o: who plays each mark (null until they play);
+           n: the moves made. X is whoever moves first. l: the cell of the last move (1.1), for Undo.
+           ai: true for a game against the computer (1.3), the person ✕ and the computer ◯ (o stays null); lx: the
+           person's last ✕ there, so Undo takes back their move and the computer's answer. -->
+      <input type="hidden" name="game" value="" data-send />
+    </form>
+    <!-- Reset, in the widget's ▾ menu (1.2; François: "new game as action?", then "Reset action maybe"): a new, empty game
+         (on one's own page, against the computer, 1.3). -->
+    <menu id="actions" hidden>
+      <button type="button" name="reset" data-icon="reset">Reset</button>
+    </menu>
+    <div class="ttt">
+      <p class="players">
+        <span class="mark-x"><b>✕</b> <span class="name-x">…</span></span
+        ><span class="mark-o"><b>◯</b> <span class="name-o">…</span></span>
+      </p>
+      <!-- One Tab stop: the cell last focused; the arrows move between cells, Enter or Space plays. -->
+      <div class="board" role="group" aria-label="Tic Tac Toe board" aria-describedby="ttt-help"></div>
+      <p id="ttt-help" hidden>Arrow keys move between the cells; Enter or Space plays.</p>
+      <p class="status" role="status"></p>
+      <p class="actions">
+        <button type="button" class="undo" hidden>Undo my move</button>
+        <button type="button" class="send" hidden>Send to…</button>
+        <button type="button" class="new" hidden>New game</button>
+      </p>
+    </div>
+    <script>
+      const T = {
+        LINES: [
+          [0, 1, 2],
+          [3, 4, 5],
+          [6, 7, 8],
+          [0, 3, 6],
+          [1, 4, 7],
+          [2, 5, 8],
+          [0, 4, 8],
+          [2, 4, 6],
+        ],
+        EMPTY: { b: '         ', x: null, o: null, n: 0, l: -1, ai: false, lx: -1 },
+        PLACES: ['the top left', 'the top', 'the top right', 'the left', 'the centre', 'the right', 'the bottom left', 'the bottom', 'the bottom right'],
+        focus: 4,
+        last: -1,
+        timer: 0,
+
+        people: () => (widget.environment && widget.environment.people) || null,
+        $: (s) => widget.body.querySelector(s),
+
+        // Saved or received data outlives the code that wrote it, and may come from anyone: read defensively.
+        read() {
+          try {
+            const g = JSON.parse(widget.settings.get('game') || 'null');
+            if (!g || typeof g.b !== 'string' || !/^[XO ]{9}$/.test(g.b)) return { ...T.EMPTY };
+            const name = (v) => (typeof v === 'string' && v.length <= 80 ? v : null);
+            const xs = [...g.b].filter((c) => c === 'X').length;
+            const os = [...g.b].filter((c) => c === 'O').length;
+            // A board no game reaches (X plays first, then each in turn; Codex's review): a new game.
+            if (xs !== os && xs !== os + 1) return { ...T.EMPTY };
+            const n = xs + os;
+            // The last move is the mark that played last, or nothing to undo.
+            const lastMark = n % 2 ? 'X' : 'O';
+            const cell = (v, mark) => (Number.isInteger(v) && v >= 0 && v < 9 && g.b[v] === mark ? v : -1);
+            const l = n > 0 ? cell(g.l, lastMark) : -1;
+            // A game against the computer (1.3): the computer plays ◯; lx, the person's last ✕, for Undo (their move and
+            // its answer).
+            const ai = g.ai === true;
+            return { b: g.b, x: name(g.x), o: ai ? null : name(g.o), n, l, ai, lx: ai ? cell(g.lx, 'X') : -1 };
+          } catch {
+            return { ...T.EMPTY };
+          }
+        },
+        save: () => widget.settings.set('game', JSON.stringify(T.game)),
+
+        winner(b) {
+          for (const line of T.LINES) {
+            const [a, c, d] = line;
+            if (b[a] !== ' ' && b[a] === b[c] && b[a] === b[d]) return { mark: b[a], line };
+          }
+          return null;
+        },
+        // Whose mark plays next: X starts.
+        turn: () => (T.game.n % 2 === 0 ? 'X' : 'O'),
+        over: () => !!T.winner(T.game.b) || T.game.n === 9,
+
+        // ------------------------------------------------------------ against the computer (1.3)
+
+        // On one's own page, or a page without conversations: a new board is a game against the computer, the person ✕
+        // (François: "either you play against a small AI, or you send the widget to a friend"). A copy sent or received
+        // is never one: the computer plays only here.
+        home() {
+          const p = T.people();
+          return !p || (!p.from && !p.to);
+        },
+        vsComputer: () => T.home() && (T.game.ai || T.game.n === 0),
+
+        // The level set, read defensively: medium for anything else.
+        level() {
+          const l = widget.settings.get('level');
+          return l === 'easy' || l === 'hard' ? l : 'medium';
+        },
+        // The computer's move, by level (1.4). Easy: at random, taking a win it sees one time in two. Medium (1.3's):
+        // about one move in five at random; else win, block, the centre, a corner. Hard: never a mistake (minimax, the
+        // best of equal moves at random), so the best one gets is a draw. Pure: the board in, a cell out.
+        pick(b, level = 'medium', random = Math.random) {
+          const free = [...b].map((c, i) => (c === ' ' ? i : -1)).filter((i) => i >= 0);
+          const any = (cells) => cells[Math.floor(random() * cells.length)];
+          if (level === 'hard') return any(T.best(b));
+          if (level === 'easy') {
+            const win = random() < 0.5 ? T.finishing(b, 'O') : -1;
+            return win >= 0 ? win : any(free);
+          }
+          if (random() < 0.2) return any(free);
+          const win = T.finishing(b, 'O');
+          if (win >= 0) return win;
+          const block = T.finishing(b, 'X');
+          if (block >= 0) return block;
+          if (b[4] === ' ') return 4;
+          const corners = [0, 2, 6, 8].filter((i) => b[i] === ' ');
+          return corners.length ? any(corners) : any(free);
+        },
+        // The cell that completes a line of `mark`'s, or -1.
+        finishing(b, mark) {
+          for (const line of T.LINES) {
+            const marks = line.map((i) => b[i]);
+            if (marks.filter((m) => m === mark).length === 2 && marks.includes(' ')) return line[marks.indexOf(' ')];
+          }
+          return -1;
+        },
+        // ◯'s best moves (minimax over the whole game: nine cells at most, a few thousand boards): a win soonest, a loss
+        // latest.
+        best(b) {
+          const score = (board, turn, depth) => {
+            const w = T.winner(board);
+            if (w) return w.mark === 'O' ? 10 - depth : depth - 10;
+            if (!board.includes(' ')) return 0;
+            let top = turn === 'O' ? -Infinity : Infinity;
+            for (let i = 0; i < 9; i++) {
+              if (board[i] !== ' ') continue;
+              const v = score(board.slice(0, i) + turn + board.slice(i + 1), turn === 'O' ? 'X' : 'O', depth + 1);
+              top = turn === 'O' ? Math.max(top, v) : Math.min(top, v);
+            }
+            return top;
+          };
+          let top = -Infinity;
+          let cells = [];
+          for (let i = 0; i < 9; i++) {
+            if (b[i] !== ' ') continue;
+            const v = score(b.slice(0, i) + 'O' + b.slice(i + 1), 'X', 1);
+            if (v > top) ((top = v), (cells = [i]));
+            else if (v === top) cells.push(i);
+          }
+          return cells;
+        },
+        // After a short pause, so the answer is seen coming (none when less motion is asked for).
+        answer() {
+          clearTimeout(T.timer);
+          if (!T.vsComputer() || T.over() || T.turn() !== 'O') return;
+          const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          T.timer = setTimeout(
+            () => {
+              if (!T.vsComputer() || T.over() || T.turn() !== 'O') return;
+              const i = T.pick(T.game.b, T.level());
+              T.game.b = T.game.b.slice(0, i) + 'O' + T.game.b.slice(i + 1);
+              T.game.n++;
+              T.game.l = i;
+              T.last = i;
+              T.save();
+              T.draw(true, 'The computer plays ' + T.PLACES[i] + '. ');
+            },
+            reduced ? 0 : 400,
+          );
+        },
+
+        // ------------------------------------------------------------ with someone
+
+        // Who this person is in the game, if anyone: 'X', 'O', or null.
+        mine() {
+          const p = T.people();
+          if (!p) return null;
+          if (T.game.x === p.me) return 'X';
+          if (T.game.o === p.me) return 'O';
+          return null;
+        },
+        // The other player's name: the copy's sender, or whom it was sent to.
+        them() {
+          const p = T.people();
+          return p ? p.from || p.to || null : null;
+        },
+
+        // Whether this person may play now, on this copy.
+        canPlay() {
+          if (T.over()) return false;
+          if (T.vsComputer()) return T.turn() === 'X';
+          const p = T.people();
+          // No conversations (a page alone, standalone): both sides on one screen (a game saved before 1.3).
+          if (!p) return true;
+          // A copy this person sent: as it left. A game with someone else, added to the page: as it was (frozen). A game
+          // against the computer that went in a conversation (the menu's Send to…): as it was.
+          if (p.to || T.frozen() || T.game.ai) return false;
+          const turn = T.turn();
+          const mine = T.mine();
+          if (mine) return mine === turn;
+          // Not in the game yet: X if nobody has played; O only on a copy X sent them, so a copy passed on to a third
+          // person isn't theirs to join (Codex's review).
+          if (turn === 'X') return !T.game.x;
+          return !T.game.o && !!T.game.x && T.game.x !== p.me && p.from === T.game.x;
+        },
+
+        play(i) {
+          if (!T.canPlay() || T.game.b[i] !== ' ') return;
+          const mark = T.turn();
+          const p = T.people();
+          const computer = T.vsComputer();
+          if (p) {
+            if (mark === 'X' && !T.game.x) T.game.x = p.me;
+            if (mark === 'O' && !T.game.o) T.game.o = p.me;
+          }
+          T.game.ai = computer;
+          T.game.b = T.game.b.slice(0, i) + mark + T.game.b.slice(i + 1);
+          T.game.n++;
+          T.game.l = i;
+          if (computer) T.game.lx = i;
+          T.last = i;
+          T.save();
+          T.draw(true);
+          T.answer();
+        },
+
+        // Undo (1.1; François: "Je devrais pouvoir cancel avant d'envoyer mon choix"): this person's last move, taken
+        // back while the copy is theirs to change: on a copy received, until it's sent back (then it's the other's
+        // turn on their own copy); on their own page, until it's sent. One move, never the other's. Against the
+        // computer, the person's move and its answer.
+        // A game with someone else on this person's own page (added from a conversation, 1.2; François: "I've added the
+        // widget to my page in the middle of the game, what is this supposed to do? It's a bit of a weird state", then
+        // "kinda frozen"): shown as it was, played only in the conversation; Reset starts a new one here.
+        frozen() {
+          const p = T.people();
+          if (!p || p.from || p.to || T.game.ai) return false;
+          return (!!T.game.x && T.game.x !== p.me) || (!!T.game.o && T.game.o !== p.me);
+        },
+        other() {
+          const p = T.people();
+          return p && (T.game.x && T.game.x !== p.me ? T.game.x : T.game.o);
+        },
+
+        canUndo() {
+          const g = T.game;
+          if (g.l < 0 || g.b[g.l] === ' ') return false;
+          // Against the computer, until the game is over (then New game, or Send to…).
+          if (T.vsComputer()) return !T.over() && (g.n % 2 ? g.b[g.l] === 'X' : g.lx >= 0 && g.b[g.lx] === 'X' && g.b[g.l] === 'O');
+          const p = T.people();
+          if (!p) return g.n > 0;
+          if (p.to || T.frozen() || g.ai) return false;
+          const mark = g.b[g.l];
+          return (mark === 'X' ? g.x : g.o) === p.me;
+        },
+        undo() {
+          if (!T.canUndo()) return;
+          clearTimeout(T.timer);
+          const g = T.game;
+          const take = (i) => {
+            g.b = g.b.slice(0, i) + ' ' + g.b.slice(i + 1);
+            g.n--;
+          };
+          if (T.vsComputer()) {
+            // The person's ✕, and the computer's answer if it came.
+            T.focus = g.n % 2 ? g.l : g.lx;
+            if (g.n % 2 === 0) take(g.l);
+            take(T.focus);
+            g.lx = -1;
+          } else {
+            const mark = g.b[g.l];
+            take(g.l);
+            // The player's name goes with their only move: back to not in the game.
+            if (![...g.b].includes(mark)) mark === 'X' ? (g.x = null) : (g.o = null);
+            T.focus = g.l;
+          }
+          g.l = -1;
+          T.last = -1;
+          T.save();
+          T.draw(true);
+          T.cells[T.focus].focus();
+        },
+
+        newGame() {
+          clearTimeout(T.timer);
+          T.game = { ...T.EMPTY };
+          T.last = -1;
+          T.save();
+          T.draw(true);
+          T.cells[T.focus].focus();
+        },
+
+        // Send to… (1.3): a new, empty board goes, the friend starting. Offered before the first move and once a game is
+        // over: a game against the computer half played isn't one to hand on.
+        canSend() {
+          const p = T.people();
+          if (!p || p.from || p.to || !widget.sendTo) return false;
+          if (T.vsComputer()) return T.game.n === 0 || T.over();
+          // A game with someone begun here before 1.3 (one's first move, then Send to…): as before.
+          return !T.frozen() && T.game.n > 0 && !T.canPlay() && !T.over();
+        },
+        send() {
+          if (!T.canSend()) return;
+          if (T.vsComputer()) {
+            clearTimeout(T.timer);
+            T.game = { ...T.EMPTY };
+            T.last = -1;
+            T.save();
+            T.draw(true, 'A new board goes: they start. ');
+          }
+          widget.sendTo();
+        },
+
+        svg(mark) {
+          return mark === 'X'
+            ? '<svg viewBox="0 0 10 10" aria-hidden="true"><path class="x" d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>'
+            : '<svg viewBox="0 0 10 10" aria-hidden="true"><circle class="o" cx="5" cy="5" r="3.7" stroke-width="1.5" fill="none"/></svg>';
+        },
+
+        status() {
+          const p = T.people();
+          const win = T.winner(T.game.b);
+          const name = (mark) => (mark === 'X' ? T.game.x : T.game.o);
+          const mine = T.mine();
+          if (T.vsComputer()) {
+            if (win) return win.mark === 'X' ? 'You win!' : 'The computer wins.';
+            if (T.game.n === 9) return 'A draw.';
+            if (T.game.n === 0) return p && widget.sendTo ? 'Play against the computer, or send it to someone.' : 'Play against the computer: you start.';
+            return T.turn() === 'X' ? 'Your move.' : 'The computer is thinking…';
+          }
+          if (win) {
+            if (!p) return (win.mark === 'X' ? '✕' : '◯') + ' wins!';
+            return win.mark === mine ? 'You win!' : (name(win.mark) || 'They') + ' wins.';
+          }
+          if (T.game.n === 9) return 'A draw.';
+          if (T.game.ai) return 'A game against the computer, as it was.';
+          if (T.frozen()) return 'A game with ' + T.other() + ', as it was: play it in your conversation.';
+          if (!p) return (T.turn() === 'X' ? '✕' : '◯') + ' to play.';
+          const them = T.them();
+          if (p.to) return T.game.n ? 'Sent to ' + p.to + '. Their move.' : 'Sent to ' + p.to + '.';
+          if (T.canPlay()) return T.game.n ? 'Your move.' : them ? 'Your move: you start.' : 'Make the first move, then send it.';
+          // This person has played: the other's turn, on the other's copy.
+          // The widget can't tell whether it has gone back yet: both cases in one line.
+          if (p.from) return 'Your move is in. ↩ Send back to ' + p.from + ', then wait for theirs.';
+          return them ? 'Waiting for ' + them + '.' : 'Now send it to someone.';
+        },
+
+        // `before`: what happened, said ahead of the status (the computer's move).
+        draw(announce, before) {
+          const g = T.game;
+          const win = T.winner(g.b);
+          const can = T.canPlay();
+          T.cells.forEach((c, i) => {
+            const mark = g.b[i];
+            if (c.dataset.mark !== mark) {
+              c.innerHTML = mark === ' ' ? '' : T.svg(mark);
+              c.dataset.mark = mark;
+            }
+            const row = Math.floor(i / 3) + 1;
+            const col = (i % 3) + 1;
+            c.setAttribute('aria-label', 'Row ' + row + ', column ' + col + ': ' + (mark === 'X' ? 'cross' : mark === 'O' ? 'nought' : 'empty'));
+            c.setAttribute('aria-disabled', String(!can || mark !== ' '));
+            c.classList.toggle('win', !!win && win.line.includes(i));
+            c.classList.toggle('last', i === T.last);
+            c.tabIndex = i === T.focus ? 0 : -1;
+          });
+          const p = T.people();
+          const you = (n) => (p && n === p.me ? 'You' : n);
+          if (T.vsComputer() || g.ai) {
+            // Against the computer: you, ✕, and the computer, ◯ (on a copy that went in a conversation, whoever played).
+            T.$('.name-x').textContent = T.vsComputer() ? 'You' : you(g.x) || 'Crosses';
+            T.$('.name-o').textContent = 'Computer';
+          } else {
+            // Who'll play crosses before they do: an empty board starts with whoever receives it (Send to…, 1.3), so the
+            // recipient on a copy received, the one it went to on a copy sent.
+            const xWho = g.x || (p && p.from ? p.me : p && p.to ? p.to : null);
+            T.$('.name-x').textContent = you(xWho) || (p ? 'first to play' : 'Crosses');
+            // Who'll play noughts before they do: whoever isn't crosses, as far as this copy knows.
+            const other = p && (xWho === p.me ? T.them() : xWho ? p.me : null);
+            T.$('.name-o').textContent = you(g.o) || you(other) || (p ? 'second' : 'Noughts');
+          }
+          T.$('.mark-x').classList.toggle('turn', !T.over() && T.turn() === 'X');
+          T.$('.mark-o').classList.toggle('turn', !T.over() && T.turn() === 'O');
+          const text = (before || '') + T.status();
+          if (announce || !T.$('.status').textContent) T.$('.status').textContent = text;
+          T.$('.send').hidden = !T.canSend();
+          T.$('.new').hidden = !(T.over() && !(p && p.to));
+          T.$('.undo').hidden = !T.canUndo();
+          // Reset: anywhere but on a copy this person sent, which stays as it left.
+          if (widget.setActionStates) widget.setActionStates({ reset: { disabled: !!(p && p.to) } });
+        },
+
+        move(e) {
+          const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3 }[e.key];
+          if (step !== undefined) {
+            const i = T.focus + step;
+            const ok = i >= 0 && i < 9 && (Math.abs(step) === 3 || Math.floor(i / 3) === Math.floor(T.focus / 3));
+            if (ok) {
+              T.focus = i;
+              T.cells.forEach((c, k) => (c.tabIndex = k === i ? 0 : -1));
+              T.cells[i].focus();
+            }
+            e.preventDefault();
+          }
+        },
+      };
+
+      widget.addEventListener('load', () => {
+        const board = T.$('.board');
+        T.cells = Array.from({ length: 9 }, (_, i) => {
+          const c = document.createElement('button');
+          c.type = 'button';
+          c.addEventListener('click', () => {
+            T.focus = i;
+            T.play(i);
+          });
+          c.addEventListener('focus', () => (T.focus = i));
+          board.append(c);
+          return c;
+        });
+        T.cells[4].autofocus = true;
+        board.addEventListener('keydown', T.move);
+        T.$('.new').addEventListener('click', T.newGame);
+        widget.addEventListener('action', (e) => {
+          if (e.detail && e.detail.id === 'reset') T.newGame();
+        });
+        T.$('.undo').addEventListener('click', T.undo);
+        T.$('.send').addEventListener('click', T.send);
+        T.game = T.read();
+        T.draw(false);
+        // Reloaded while the computer was to answer: it answers now.
+        T.answer();
+      });
+      widget.addEventListener('refresh', () => {
+        T.game = T.read();
+        T.draw(true);
+        T.answer();
+      });
+    </script>
+  </body>
+</html>

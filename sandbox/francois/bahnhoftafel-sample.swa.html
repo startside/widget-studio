@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>Departures (bahnhoftafel.de)</title>
+    <meta name="description" content="The next departures at a station, from bahnhoftafel.de's API with your own key." />
+    <meta name="apiVersion" content="1.0" />
+    <meta name="autoRefresh" content="1" />
+    <meta name="category" content="From the lab" />
+    <style>
+      .bt ul { list-style: none; margin: 0; padding: 0; }
+      .bt li { display: flex; gap: 8px; padding: 3px 0; border-bottom: 1px solid light-dark(#e5e7eb, #333a42); }
+      .bt .time { font-variant-numeric: tabular-nums; font-weight: bold; }
+      .bt .train { min-width: 4.5em; }
+      .bt .dest { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+      .bt .late { color: light-dark(#b00020, #ff8a80); }
+      .bt .note, .bt small { color: var(--muted, #6b7280); }
+      .bt [hidden] { display: none; }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <label>bahnhoftafel.de key <input type="password" name="key" data-key-for="https://developer.bahnhoftafel.de" /></label>
+      <label>Station <input type="text" name="station" value="8011160" data-commit="ok" data-hint="Its EVA number (Berlin Hbf: 8011160)" /></label>
+      <label>Items <input type="range" name="count" min="3" max="15" value="6" /></label>
+    </form>
+    <div class="bt">
+      <p class="state note waiting">Loading…</p>
+      <p class="state note nokey" hidden>Add your bahnhoftafel.de key in the widget's settings (▾).</p>
+      <p class="state note failed" role="alert" hidden></p>
+      <ul hidden></ul>
+      <template><li><span class="time"></span><span class="train"></span><span class="dest"></span><span class="platform"></span></li></template>
+      <small>Data: bahnhoftafel.de, not Deutsche Bahn or S-Bahn Berlin.</small>
+    </div>
+    <script>
+      const Bt = {
+        show(state, text) {
+          for (const el of widget.body.querySelectorAll('.state')) el.hidden = !el.classList.contains(state);
+          if (text) widget.body.querySelector('.failed').textContent = text;
+          if (state !== 'list') widget.body.querySelector('ul').hidden = true;
+        },
+        time: (iso) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)),
+        draw(data) {
+          const row = widget.body.querySelector('template').content.firstElementChild;
+          const list = widget.body.querySelector('ul');
+          const items = (data.departures || []).slice(0, widget.settings.get('count'));
+          list.replaceChildren(...items.map((d) => {
+            const li = row.cloneNode(true);
+            const dep = d.departure || {};
+            li.querySelector('.time').textContent = dep.scheduled ? Bt.time(dep.scheduled) : '';
+            if (d.delay > 0) {
+              li.querySelector('.time').classList.add('late');
+              li.querySelector('.time').textContent += ` +${d.delay}`;
+            }
+            li.querySelector('.train').textContent = (d.train && d.train.name) || '';
+            li.querySelector('.dest').textContent = d.cancelled ? `${d.destination} (cancelled)` : d.destination || '';
+            li.querySelector('.platform').textContent = d.platform && (d.platform.actual || d.platform.scheduled) ? `Pl. ${d.platform.actual || d.platform.scheduled}` : '';
+            return li;
+          }));
+          list.hidden = false;
+          Bt.show('list');
+        },
+        async load(event) {
+          const station = String(widget.settings.get('station')).replace(/\D/g, '');
+          const url = `https://developer.bahnhoftafel.de/v1/stations/${station}/departures?duration=60`;
+          try {
+            const res = await widget.fetch(url, { headers: { Accept: 'application/json' }, signal: event.signal });
+            if (res.status === 401 || res.status === 403) return Bt.show('nokey');
+            if (!res.ok) return Bt.show('failed', `bahnhoftafel.de answered ${res.status}.`);
+            Bt.draw(await res.json());
+          } catch (error) {
+            if (error.name !== 'AbortError') Bt.show('failed', 'Could not reach bahnhoftafel.de.');
+          }
+        },
+      };
+      widget.addEventListener('load', (event) => event.waitUntil(Bt.load(event)));
+      widget.addEventListener('refresh', (event) => event.waitUntil(Bt.load(event)));
+    </script>
+  </body>
+</html>

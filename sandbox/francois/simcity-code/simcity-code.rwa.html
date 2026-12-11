@@ -1,0 +1,681 @@
+<!doctype html>
+<html>
+  <head>
+    <script src="https://startside.app/rwa/1.0/runtime.js"></script>
+
+    <title>SimCity All Time High Scores</title>
+    <meta name="description" content="Draw the marks SimCity's code screen shows: the city and the population to type." />
+    <meta name="author" content="Startside team" />
+    <meta name="version" content="1.6" />
+    <meta name="background" content="#ffffff" />
+    <meta name="backgroundDark" content="#1c1c1c" />
+    <meta name="looks" content="own" />
+    <link rel="icon" type="image/svg+xml" href="simcity-code.svg" />
+
+    <!--
+    - 1.0 : the answers to SimCity's code screen (Maxis, 1989; the user, October 2026: "a widget that let you
+            draw black pixels in 3 … squares, only one in the first (clicking erase the others). clicking on
+            a black pixel erase it. if a code is known, it give you the answer"). The screen ("Please enter
+            city population") shows a page mark and two city marks, each a square of four quarters; the
+            printed sheets, "SimCity All Time High Scores", list 88 cities a page with their marks and
+            population. Drawn here as the game draws them: the page mark has one black quarter (one per
+            page), a city mark any of twelve (never none, all, or a diagonal); a city's row on its page is
+            12 × its first mark + its second, the same order on all four pages. The cities and populations
+            as printed (SHANGHI, DETRIOT, KHARTOUM's 1,499,213 among smaller cities), read off the user's
+            scans of the four sheets. The marks drawn are the hidden setting "marks" (a reload keeps them).
+    - 1.1 : named after the sheets, SimCity All Time High Scores (the user: "name it simcit all time high scores").
+    - 1.2 : the population with American comma separators, as printed (the user: "american comma separators").
+    - 1.3 : one height whatever it shows (the user: "widget should have constant height"): the answer's place
+            kept for two lines, Clear's line kept while it's hidden, a long line cut rather than wrapped.
+    - 1.4 : drawn by holding and moving (the user: "I should be able to draw 2 squares by clicking/tapping and
+            holding moving"): a press turns its quarter over, and the quarters crossed while held turn the
+            same, across both city marks; on the page mark, the black quarter follows. Mouse and touch alike.
+    - 1.5 : the population's last four digits beside it, as a PIN (the user: "i just heard we just need the last 4
+            digits, while still showing the answer from the book, can you show it as a "pin" to enter extra?").
+    - 1.6 : labelled ENTER, not PIN (the user: "instead of PIN, say ENTER").
+    -->
+
+    <style>
+      /* The Mac's black and white: marks framed as the code screen frames them. */
+      .sc {
+        padding: 10px 12px 12px;
+        font:
+          13px/1.4 -apple-system,
+          system-ui,
+          'Segoe UI',
+          Roboto,
+          sans-serif;
+        color: light-dark(#111, #eee);
+        background: light-dark(#fff, #1c1c1c);
+      }
+      .sc-marks {
+        display: grid;
+        grid-template-columns: auto auto 1fr;
+        align-items: center;
+        gap: 10px 12px;
+      }
+      .sc-label {
+        font-weight: 700;
+      }
+      .sc-pair {
+        display: flex;
+        gap: 10px;
+      }
+      /* A mark: a 2 × 2 of quarters in a black frame. */
+      .sc-mark {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        width: 48px;
+        height: 48px;
+        border: 4px solid #000;
+        background: #000;
+        gap: 0;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      .sc-mark button {
+        margin: 0;
+        padding: 0;
+        background: #fff;
+        border: 0;
+        border-radius: 0;
+        cursor: pointer;
+      }
+      .sc-mark button[aria-pressed='true'] {
+        background: #000;
+      }
+      .sc-mark button:hover {
+        background: #ddd;
+      }
+      .sc-mark button[aria-pressed='true']:hover {
+        background: #444;
+      }
+      .sc-mark button:focus-visible {
+        outline: 3px solid #2f6fdf;
+        outline-offset: -3px;
+      }
+      /* One height whatever it shows: the answer's two lines, Clear's line kept when hidden. */
+      .sc-answer {
+        height: 54px;
+        margin-top: 12px;
+        overflow: hidden;
+      }
+      .sc-answer p {
+        margin: 0;
+      }
+      .sc-city {
+        font-weight: 700;
+        letter-spacing: 0.02em;
+      }
+      .sc-pop {
+        display: block;
+        font-size: 24px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        user-select: all;
+      }
+      /* The last four digits: the game needs only those. */
+      .sc-pin {
+        font-size: 15px;
+        font-variant-numeric: tabular-nums;
+      }
+      .sc-pin b {
+        padding: 1px 6px;
+        font-size: 20px;
+        letter-spacing: 0.08em;
+        border: 2px solid currentColor;
+        user-select: all;
+      }
+      .sc-muted {
+        color: #555;
+      }
+      .sc-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+        white-space: nowrap;
+      }
+      .sc-row .sc-muted {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .sc-clear {
+        justify-content: flex-end;
+      }
+      .sc-clear [hidden] {
+        display: inline;
+        visibility: hidden;
+      }
+      .sc-link {
+        padding: 2px;
+        color: #555;
+        font: inherit;
+        text-decoration: underline;
+        background: none;
+        border: 0;
+        cursor: pointer;
+      }
+      .sc-link:focus-visible {
+        outline: 2px solid #2f6fdf;
+      }
+      :root[data-color-scheme='dark'] .sc-mark {
+        outline: 2px solid #fff;
+      }
+      :root[data-color-scheme='dark'] .sc-muted,
+      :root[data-color-scheme='dark'] .sc-link {
+        color: #bbb;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <!-- The marks drawn: twelve 0s and 1s, page then the two city marks, each top left, top right,
+           bottom left, bottom right. -->
+      <input type="hidden" name="marks" value="" />
+    </form>
+
+    <script>
+      // The twelve marks in the sheets' order (top left, top right, bottom left, bottom right; 1 is black).
+      // The page marks are the first four: page 1's is the top right quarter, page 4's the top left.
+      const MARKS = ['0100', '0001', '0010', '1000', '1100', '0101', '0011', '1010', '1011', '1110', '1101', '0111'];
+      const QUARTERS = ['top left', 'top right', 'bottom left', 'bottom right'];
+
+      // Each page's 88 rows, the left column then the right, as printed: "CITY|population".
+      const PAGES = [
+        [
+          'MEXICO CITY|12,917,298',
+          'SAO PAULO|12,623,955',
+          'CAIRO|12,562,936',
+          'SHANGHI|11,947,322',
+          'SEOUL|9,623,976',
+          'BEIJING|9,331,229',
+          'CALCUTTA|9,194,018',
+          'MOSCOW|8,642,729',
+          'TOKYO|8,386,119',
+          'BOMBAY|8,248,405',
+          'TIANJIN|7,850,967',
+          'JAKARTA|7,636,271',
+          'NEW YORK|7,164,742',
+          'CANTON|6,843,890',
+          'LONDON|6,765,557',
+          'TEHERAN|6,037,656',
+          'WUHAN|5,941,312',
+          'DELHI|5,729,283',
+          'RIO DE JANEIRO|5,615,149',
+          'ISTANBUL|5,494,916',
+          'SHENYANG|5,211,899',
+          'KARACHI|5,180,562',
+          'BANGKOK|5,174,682',
+          'LIMA|5,008,423',
+          'LENINGRAD|4,867,652',
+          'NANJING|4,562,377',
+          'MADRAS|4,289,347',
+          'SANTIAGO|4,231,523',
+          'BOGOTA|3,982,941',
+          'DHAKA|3,954,753',
+          'CHONGQUIG|3,895,871',
+          'HARBIN|3,730,926',
+          'BAGHDAD|3,512,281',
+          'PUSAN|3,500,185',
+          'ANKAR|3,462,765',
+          'SAIGO|3,450,197',
+          'SYDNEY|3,391,416',
+          'MADRID|3,217,461',
+          'BUENOS AIRES|3,142,276',
+          'LOS ANGELES|3,096,721',
+          'YOKOHAMA|3,037,188',
+          'BERLIN|3,033,722',
+          'ATHENS|3,027,321',
+          'CARACAS|3,012,489',
+          'KINSHASA|3,007,232',
+          'GUADALAJARA|3,003,143',
+          'TORONTO|2,998,947',
+          'CHICAGO|2,992,472',
+          'LAHORE|2,952,862',
+          'BANGALORE|2,921,751',
+          'MELBOURNE|2,916,287',
+          'MONTREAL|2,878,198',
+          'ROME|2,826,733',
+          'ALEXANDRIA|2,705,114',
+          'MONTERREY|2,700,382',
+          'HANOI|2,674,234',
+          'OSAKA|2,642,138',
+          'SINGAPORE|2,558,996',
+          'AHMEDABAD|2,548,057',
+          'HYDERABAD|2,545,836',
+          'BELO HORIZONTE|2,513,400',
+          'ALGIERS|2,502,397',
+          'TAIPEI|2,449,702',
+          'KIEV|2,448,243',
+          'ISMIR|2,316,843',
+          'RECIFE|2,312,542',
+          'SURABAJA|2,289,411',
+          'ANKARA|2,251,533',
+          'RANGOON|2,250,578',
+          'PORTO ALEGRE|2,211,432',
+          'CASABLANCA|2,158,369',
+          'PARIS|2,151,853',
+          'NAGOYA|2,128,696',
+          'BUDAPEST|2,108,277',
+          'TAEGU|2,078,235',
+          'MASHED|2,038,328',
+          'TASHKENT|2,030,323',
+          'HAVANA|1,992,879',
+          'MEDAN|1,966,325',
+          'BUCHAREST|1,961,189',
+          'SALVADOR|1,811,367',
+          'BARCELONA|1,765,905',
+          'ADANA|1,757,733',
+          'MANILA|1,728,441',
+          'JOHANNESBURG|1,711,895',
+          'BAKU|1,693,284',
+          'PHILADELPHIA|1,688,210',
+          'WARSAW|1,659,421',
+        ],
+        [
+          'KANPUR|1,639,064',
+          'BANDUNG|1,602,947',
+          'HOUSTON|1,595,138',
+          'HAMBURG|1,585,923',
+          'TABRIZ|1,566,932',
+          'SAPPORO|1,562,199',
+          'KHARKOV|1,554,890',
+          'VIENNA|1,550,773',
+          'MILAN|1,535,722',
+          'GUAYAQUIL|1,509,139',
+          'PYONGYANG|1,502,917',
+          'KOBE|1,481,338',
+          'KYOTO|1,480,654',
+          'MINSK|1,472,923',
+          'ADDIS ABABA|1,423,111',
+          'ISFAHAN|1,422,308',
+          'MEDELLIN|1,418,554',
+          'SANTO DOMINGO|1,410,231',
+          'STOCKHOLM|1,409,855',
+          'GORKY|1,399,186',
+          'NOVOSIBIRSK|1,393,834',
+          'CHITTAGONG|1,388,476',
+          'COPENHAGEN|1,358,540',
+          'VANCOUVER|1,348,924',
+          'BURSA|1,327,762',
+          'QUEZON CITY|1,326,035',
+          'MONTEVIDEO|1,325,084',
+          'CALI|1,323,944',
+          'ODESSA|1,307,740',
+          'INCHON|1,304,237',
+          'SVERDLOVSK|1,303,829',
+          'KAOHSIUNG|1,299,082',
+          'RECIFE|1,289,627',
+          'HAIPHONG|1,285,763',
+          'PORTO ALEGRE|1,275,483',
+          'SEMARANG|1,269,198',
+          'VANCOUVER|1,268,613',
+          'MUNICH|1,266,129',
+          'KUILBYSHEV|1,257,871',
+          'BELGRADE|1,252,434',
+          'GUATEMALA CITY|1,251,740',
+          'RIYADH|1,250,034',
+          'KHARTOUM|1,499,213',
+          'GIZA|1,246,713',
+          'NAPLES|1,206,955',
+          'DETRIOT|1,203,339',
+          'DAMASCUS|1,202,223',
+          'PRAGUE|1,193,543',
+          'FUKUOKA|1,172,399',
+          'TBILISI|1,158,762',
+          'BRISBANE|1,157,212',
+          'DNEPROPETROVSK|1,153,237',
+          'TBILISI|1,140,857',
+          'CIUDAD JUAREZ|1,120,124',
+          'KAWASAKI|1,104,392',
+          'PUEBLO ZARAGOZA|1,102,243',
+          'ALEPPO|1,101,121',
+          'LAGOS|1,097,864',
+          'ODESSA|1,097,234',
+          'EREVAN|1,095,854',
+          'SOFIA|1,094,745',
+          'QUITO|1,093,318',
+          'OMSK|1,080,326',
+          'CHELYABINSK|1,077,432',
+          'DONETSK|1,073,265',
+          'IBADAN|1,061,397',
+          'DONETSK|1,055,232',
+          'KITAKYUSHO|1,053,214',
+          'TURIN|1,049,997',
+          'BIRMINGHAM|1,017,134',
+          'CAPE TOWN|1,007,313',
+          'CORDOBA|1,002,954',
+          'PERTH|1,002,459',
+          'KUALA LUMPUR|1,001,297',
+          'LEON|1,000,230',
+          'BRUSSELS|982,434',
+          'VOLGOGRAD|974,127',
+          'LA PAZ|954,852',
+          'GAZIANTEP|953,854',
+          'ROSARIO|951,908',
+          'ADELAIDE|937,129',
+          'COLOGNE|919,303',
+          'LISBON|907,013',
+          'DAR ES SALAAM|902,133',
+          'BARRANQUILLA|896,649',
+          'AUCKLAND|894,824',
+          'MARACAIBO|891,213',
+          'MAPUTO|882,201',
+        ],
+        [
+          'MARSEILLES|868,435',
+          'ACCRA|859,603',
+          'DOUALA|852,977',
+          'LODZ|849,427',
+          'AMMAN|812,246',
+          'KANANGA|803,132',
+          'OTTAWA|769,923',
+          'ZAGREB|765,476',
+          'SEVILLE|765,293',
+          'VALENCIA|763,949',
+          'GLASGOW|761,613',
+          'BEIRUT|752,493',
+          'MECCA|751,229',
+          'KABUL|750,143',
+          'BAMAKO|749,232',
+          'PORT AU PRINCE|738,342',
+          'GENOA|738,099',
+          'PALERMO|716,149',
+          'LEEDS|716,108',
+          'SALONIKA|706,330',
+          'MOMBASA|703,124',
+          'ANTANANARIVO|701,246',
+          'GOTEBORG|696,323',
+          'MANAGUA|682,111',
+          'HARARE|680,123',
+          'AMSTERDAM|679,139',
+          'SAN FRANCISCO|678,974',
+          'EDMONTON|657,057',
+          'CONAKRY|656,192',
+          'LUSAKA|652,344',
+          'ESSEN|625,705',
+          'WASHINGTON|622,823',
+          'BASRA|616,670',
+          'VALENCIA|615,656',
+          'TUNIS|602,190',
+          'ORAN|601,955',
+          'FRANKFURT|598,371',
+          'BRAZZAVILLE|596,538',
+          'TAICHUNG|595,339',
+          'CALGARY|592,743',
+          'TRIPOLI|587,835',
+          'WELLINGTON|587,283',
+          'TAINAN|585,990',
+          'WINNIPEG|584,842',
+          'YAOUNDE|583,541',
+          'QUEBEC|576,075',
+          'DORTMUND|575,398',
+          'ROTTERDAM|571,427',
+          'MOSUL|570,926',
+          'DUSSELDORF|563,386',
+          'BOSTON|562,994',
+          'STUTTGART|561,292',
+          'RABAT|556,322',
+          'LEIPZIG|554,595',
+          'DUBLIN|551,845',
+          'FEZ|548,233',
+          'SHEFFIELD|545,826',
+          'HAMILTON|542,980',
+          'TEGUCIGALPA|539,601',
+          'MANDALAY|533,432',
+          'AREQUIPA|531,807',
+          'ASUNCION|530,121',
+          'BREMEN|528,911',
+          'OBOMOSHO|527,658',
+          'LUANDA|525,445',
+          'LUBUMBASHI|524,324',
+          'DRESDEN|519,860',
+          'CALLAO|515,923',
+          'NDJAMENA|511,730',
+          'HANNOVER|510,977',
+          'LIVERPOOL|510,721',
+          'SKOPJE|505,354',
+          'CONSTANTINE|504,921',
+          'VICTORIA|501,455',
+          'PHNOM PENH|501,209',
+          'DA NANG|492,121',
+          'CARTAGENA|491,657',
+          'COTONOU|490,645',
+          'ULAN BATOR|488,544',
+          'ANTWERP|488,425',
+          'KANO|487,123',
+          'HELSINKI|484,471',
+          'MARRAKECH|482,603',
+          'BANGUI|473,393',
+          'BRADFORD|464,436',
+          'MANCHESTER|458,684',
+          'KAMPALA|458,234',
+          'MALMO|454,547',
+        ],
+        [
+          'SARAJEVO|452,234',
+          'LA PLAFA|450,320',
+          'OSLO|449,317',
+          'EDINBURGH|444,727',
+          'GRAVENHAGE|443,121',
+          'BOLOGNA|442,192',
+          'SANTA CRUZ|441,772',
+          'TRUJILLO|438,213',
+          'FLORENCE|435,698',
+          'JERUSALEM|431,802',
+          'BULAWAYO|429,214',
+          'MONROVIA|428,323',
+          'SANA|427,243',
+          'PANAMA CITY|424,204',
+          'BRATISLAVA|417,398',
+          'LYONS|410,455',
+          'SAN MIGUEL|403,121',
+          'KATMANDU|401,223',
+          'HOMS|400,665',
+          'BRISTOL|399,325',
+          'NIAMEY|399,193',
+          'SHUBRA KHEMA|393,711',
+          'BRNO|385,908',
+          'CATANIA|377,707',
+          'BARI|368,291',
+          'PLOVDIV|367,194',
+          'OUAGADOUGOU|360,290',
+          'SANTIAGO CUBA|356,330',
+          'OMDURMAN|352,231',
+          'ZURICH|351,565',
+          'CHILUNG|350,554',
+          'KUMASI|348,996',
+          'CHICLAYO|347,733',
+          'KITWE|345,757',
+          'TOULOUSE|344,917',
+          'VENICE|340,873',
+          'BLANTYRE|333,863',
+          'NICE|331,165',
+          'TEL AVIV|330,433',
+          'OSTROVA|327,812',
+          'NDOLA|325,451',
+          'BELFAST|324,985',
+          'COCHABAMBA|317,251',
+          'KARL MARX|316,361',
+          'NIAGARA|304,671',
+          'ANNABA|302,449',
+          'VARNA|295,882',
+          'EL MAHALLA|292,853',
+          'CHRISTCHURCH|289,324',
+          'MAGDEBURG|288,914',
+          'KITCHENER|287,801',
+          'CAMAGUEY|287,349',
+          'TOME|285,755',
+          'CABALLEROS|285,190',
+          'TANTA|284,636',
+          'LONDON|283,980',
+          'SAN JOSE|278,503',
+          'HALIFAX|277,220',
+          'IPOH|276,329',
+          'ASMARA|275,388',
+          'ZARKA|274,301',
+          'BUJUMBURA|272,679',
+          'BENGHAZI|267,542',
+          'VALPARAISO|266,902',
+          'PORT SAID|262,620',
+          'MANSURA|257,866',
+          'LIBREVILLE|257,231',
+          'PORT SUDAN|253,239',
+          'AARHUS|252,071',
+          'VIENTIANE|251,383',
+          'GUATEMALA|250,213',
+          'STRASBUORG|247,068',
+          'ROSTOCK|242,729',
+          'GRAZ|240,398',
+          'NANTES|237,789',
+          'GHENT|235,833',
+          'HALLE|235,858',
+          'UTRECHT|229,203',
+          'HAIFA|227,934',
+          'ABU DHABI|226,344',
+          'KANDAHAR|225,432',
+          'MISKOK|225,324',
+          'LATAKIA|222,545',
+          'KOSICE|222,239',
+          'MOULMEIN|220,938',
+          'NHA TRANG|216,143',
+          'CONCEPCION|215,890',
+          'ERFURT|215,432',
+        ],
+      ];
+
+      const EMPTY = '000000000000';
+      const savedMarks = (s) => (/^[01]{12}$/.test(s || '') ? s : EMPTY);
+
+      // The city the marks name, or why there's none.
+      const lookup = (marks) => {
+        const page = MARKS.indexOf(marks.slice(0, 4));
+        const first = MARKS.indexOf(marks.slice(4, 8));
+        const second = MARKS.indexOf(marks.slice(8, 12));
+        if (marks.slice(0, 4) === '0000') return { wait: 'Draw the page mark: one black quarter.' };
+        if (marks.slice(4) === '00000000') return { wait: 'Now the two city marks.' };
+        if (marks.slice(4, 8) === '0000' || marks.slice(8) === '0000') return { wait: 'Now the other city mark.' };
+        const row = first * 12 + second;
+        if (page < 0 || page > 3 || first < 0 || second < 0 || row >= 88) return { none: true };
+        const [city, population] = PAGES[page][row].split('|');
+        return { page: page + 1, column: row < 44 ? 'left' : 'right', line: (row % 44) + 1, city, population };
+      };
+    </script>
+
+    <script type="text/babel">
+      // One mark: four quarters, each a button (data-at: its place in the twelve).
+      const Mark = ({ name, bits, start }) => (
+        <div class="sc-mark" role="group" aria-label={name}>
+          {QUARTERS.map((q, i) => (
+            <button type="button" key={q} data-at={start + i} aria-label={`${q} quarter`} aria-pressed={bits[i] === '1' ? 'true' : 'false'} />
+          ))}
+        </div>
+      );
+
+      // A quarter turned black or white. The page mark keeps one black quarter at most: black moves there.
+      const paint = (marks, at, black) => {
+        if (at < 4)
+          return (
+            (black ? QUARTERS.map((_, j) => (j === at ? '1' : '0')).join('') : marks.slice(0, 4).replace(/./g, (c, j) => (j === at ? '0' : c))) + marks.slice(4)
+          );
+        return marks.slice(0, at) + (black ? '1' : '0') + marks.slice(at + 1);
+      };
+      const quarterAt = (x, y) => document.elementFromPoint(x, y)?.closest('button[data-at]');
+
+      const Code = () => {
+        const [marks, setMarks] = useState(() => savedMarks(pref('marks')));
+        // A press turns its quarter over; moving on, held, paints the quarters it crosses the same
+        // (the city marks together, the page mark on its own). A key toggles the focused quarter.
+        const drag = useRef(null);
+        useEffect(() => {
+          const v = marks === EMPTY ? '' : marks;
+          if (v !== (pref('marks') || '')) widget.settings.set('marks', v);
+        }, [marks]);
+        useEffect(() => {
+          const end = () => (drag.current = null);
+          window.addEventListener('pointerup', end);
+          window.addEventListener('pointercancel', end);
+          return () => {
+            window.removeEventListener('pointerup', end);
+            window.removeEventListener('pointercancel', end);
+          };
+        }, []);
+        const down = (e) => {
+          const q = e.target.closest('button[data-at]');
+          if (!q || e.button > 0) return;
+          // A touch is held by the quarter it started on: let the others hear the move.
+          if (q.hasPointerCapture?.(e.pointerId)) q.releasePointerCapture(e.pointerId);
+          const at = Number(q.dataset.at);
+          const black = marks[at] !== '1';
+          drag.current = { black, page: at < 4, last: at };
+          setMarks((m) => paint(m, at, black));
+        };
+        const move = (e) => {
+          const d = drag.current;
+          const q = d && quarterAt(e.clientX, e.clientY);
+          if (!q) return;
+          const at = Number(q.dataset.at);
+          if (at === d.last || at < 4 !== d.page) return;
+          d.last = at;
+          setMarks((m) => paint(m, at, d.black));
+        };
+        const key = (e) => {
+          const q = e.target.closest('button[data-at]');
+          // detail 0: Enter or Space, not a pointer (its press already painted).
+          if (q && e.detail === 0) setMarks((m) => paint(m, Number(q.dataset.at), m[q.dataset.at] !== '1'));
+        };
+        const clear = () => setMarks(EMPTY);
+        const answer = lookup(marks);
+        return (
+          <div class="sc">
+            <div class="sc-marks" onPointerDown={down} onPointerMove={move} onClick={key}>
+              <span class="sc-label">Page:</span>
+              <Mark name="Page mark" bits={marks.slice(0, 4)} start={0} />
+              <span />
+              <span class="sc-label">City:</span>
+              <div class="sc-pair">
+                <Mark name="First city mark" bits={marks.slice(4, 8)} start={4} />
+                <Mark name="Second city mark" bits={marks.slice(8, 12)} start={8} />
+              </div>
+            </div>
+            <div class="sc-answer" aria-live="polite">
+              <If test={!!answer.wait}>
+                <p class="sc-muted">{answer.wait}</p>
+              </If>
+              <If test={!!answer.none}>
+                <p>No city on the sheets has these marks.</p>
+              </If>
+              <If test={!!answer.city}>
+                <div class="sc-row">
+                  <span class="sc-city">{answer.city}</span>
+                  <span class="sc-muted">
+                    Page {answer.page}, {answer.column} column, line {answer.line}
+                  </span>
+                </div>
+                <div class="sc-row">
+                  <span class="sc-pop" title="The population, as printed (typed in the game as digits only)">
+                    {answer.population}
+                  </span>
+                  <span class="sc-pin" title="The population's last four digits">
+                    <span class="sc-muted">ENTER</span> <b>{(answer.population || '').replace(/\D/g, '').slice(-4)}</b>
+                  </span>
+                </div>
+              </If>
+            </div>
+            <div class="sc-row sc-clear">
+              <button type="button" class="sc-link" hidden={marks === EMPTY} onClick={clear}>
+                Clear
+              </button>
+            </div>
+          </div>
+        );
+      };
+    </script>
+
+    <script type="text/babel">
+      <Code />;
+    </script>
+  </body>
+</html>

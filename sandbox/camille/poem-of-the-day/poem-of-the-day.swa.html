@@ -1,0 +1,1159 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>Un poème par jour</title>
+    <meta name="description" content="Un poème du domaine public chaque jour, en français ou en allemand, et sa traduction." />
+    <meta name="apiVersion" content="1.0" />
+    <meta name="category" content="Art" />
+    <meta name="version" content="1.1" />
+    <meta name="author" content="Lou, for Camille" />
+    <meta name="maximizeWidth" content="900" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23f4efe4'/%3E%3Cpath d='M4 4.5h8M4 7h6M4 9.5h7M4 12h4.5' stroke='%235b4a32' stroke-width='1.2' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
+    <style>
+      /* A page of a book: a serif from the system (no font fetched), generous leading, nothing around the poem but its
+         credits. The original and its translation are two tabs of the same height. */
+      .pod {
+        --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', 'Georgia', 'Times New Roman', serif;
+        --ink: var(--text, light-dark(#26221c, #ece6da));
+        --soft: var(--muted, light-dark(#6b6357, #a9a194));
+        --rule: light-dark(#e4ddcf, #3a3631);
+        container-type: inline-size;
+        padding: 12px 16px 14px;
+        color: var(--ink);
+        font: 15px/1.6 var(--serif);
+      }
+      .pod .pod-said {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      .pod [hidden] {
+        display: none !important;
+      }
+      .pod .pod-nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 10px;
+        font: 12px/1.3 var(--font-body, system-ui, sans-serif);
+        color: var(--soft);
+      }
+      /* "Vendredi 20 novembre": the first letter only, French months take none. */
+      .pod .pod-day {
+        display: inline-block;
+      }
+      .pod .pod-day::first-letter {
+        text-transform: uppercase;
+      }
+      :root .pod .pod-step {
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border: 1px solid var(--rule);
+        border-radius: 50%;
+        background: none;
+        color: var(--ink);
+        font: 16px/1 var(--font-body, system-ui, sans-serif);
+        cursor: pointer;
+      }
+      :root .pod .pod-step:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+      .pod .pod-step:focus-visible,
+      .pod a:focus-visible {
+        outline: 2px solid var(--accent, #1877d2);
+        outline-offset: 2px;
+      }
+      /* The original and its translation in two tabs (1.1; François: the two stacked were too long). */
+      .pod .pod-tabs {
+        display: flex;
+        gap: 4px;
+        margin: 0 0 12px;
+        border-bottom: 1px solid var(--rule);
+        font: 12.5px/1.3 var(--font-body, system-ui, sans-serif);
+      }
+      :root .pod .pod-tab {
+        margin: 0 0 -1px;
+        padding: 5px 10px 6px;
+        border: none;
+        border-bottom: 2px solid transparent;
+        background: none;
+        color: var(--soft);
+        font: inherit;
+        cursor: pointer;
+      }
+      /* The tab shown: its ink and an underline, not its colour alone. */
+      :root .pod .pod-tab[aria-selected='true'] {
+        color: var(--ink);
+        border-bottom-color: currentColor;
+        font-weight: 600;
+      }
+      .pod .pod-tab:focus-visible,
+      .pod .pod-version:focus-visible {
+        outline: 2px solid var(--accent, #1877d2);
+        outline-offset: 2px;
+      }
+      /* Both versions in one cell, the one not shown invisible: the box is the taller one's at any width, so switching
+         tabs never changes the widget's height (no scroll, no size change inside a widget). */
+      .pod .pod-panels {
+        display: grid;
+      }
+      .pod .pod-panels > .pod-version {
+        grid-area: 1 / 1;
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .pod .pod-panels > .pod-version.off {
+        visibility: hidden;
+      }
+      /* Each version's credit at the foot of the shared height. */
+      .pod .pod-version .pod-credits {
+        margin-top: auto;
+      }
+      .pod h2 {
+        margin: 0 0 2px;
+        font: italic 600 19px/1.3 var(--serif);
+        letter-spacing: 0.01em;
+      }
+      .pod .pod-by {
+        margin: 0 0 12px;
+        font: 13px/1.4 var(--serif);
+        color: var(--soft);
+        font-variant: small-caps;
+        letter-spacing: 0.04em;
+      }
+      .pod .pod-stanza {
+        margin: 0 0 0.9em;
+      }
+      /* A long line wraps hanging, as verse is set: its continuation indented. */
+      .pod .pod-line {
+        display: block;
+        padding-left: 1.2em;
+        text-indent: -1.2em;
+      }
+      /* Prose: plain paragraphs, no hanging lines (ragged right: justified, a narrow column opened rivers). */
+      .pod .pod-text.prose .pod-stanza {
+        hyphens: auto;
+      }
+      .pod .pod-note {
+        margin-top: 4px;
+        font: 12px/1.5 var(--font-body, system-ui, sans-serif);
+        color: var(--soft);
+      }
+      .pod .pod-note summary {
+        cursor: pointer;
+        width: max-content;
+      }
+      .pod .pod-note summary:focus-visible {
+        outline: 2px solid var(--accent, #1877d2);
+        outline-offset: 2px;
+      }
+      .pod .pod-note p {
+        margin: 4px 0 0;
+      }
+      .pod .pod-version.translation {
+        color: light-dark(#3d372e, #d6cfc2);
+      }
+      .pod .pod-credits {
+        padding-top: 8px;
+        border-top: 1px solid var(--rule);
+        font: 11.5px/1.5 var(--font-body, system-ui, sans-serif);
+        color: var(--soft);
+      }
+      .pod .pod-credits a {
+        color: var(--link, light-dark(#1e5bb8, #8ab4f8));
+      }
+      :root.uwa-full-size .pod {
+        font-size: 17px;
+        padding: 20px 28px;
+      }
+      :root.uwa-full-size .pod h2 {
+        font-size: 22px;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- No settings since 1.1: "Show translation" went with the tabs (a value saved by 1.0 is never read). -->
+    <form id="preferences" hidden></form>
+
+    <article class="pod" aria-labelledby="pod-title">
+      <nav class="pod-nav" aria-label="Jours">
+        <button type="button" class="pod-step pod-prev" aria-label="Poème de la veille">‹</button>
+        <span class="pod-day"></span>
+        <button type="button" class="pod-step pod-next" aria-label="Poème du lendemain" disabled>›</button>
+      </nav>
+      <!-- The original first, its translation a tab away (WAI-ARIA tabs: ← → Home End, the tab shown selected). A poem
+           without a translation: no tabs. -->
+      <div class="pod-tabs" role="tablist" aria-label="Original et traduction" hidden>
+        <button type="button" role="tab" class="pod-tab" id="pod-tab-o" aria-controls="pod-panel-o" aria-selected="true"></button>
+        <button type="button" role="tab" class="pod-tab" id="pod-tab-t" aria-controls="pod-panel-t" aria-selected="false" tabindex="-1">Traduction</button>
+      </div>
+      <div class="pod-panels">
+        <section class="pod-version original" id="pod-panel-o">
+          <h2 id="pod-title"></h2>
+          <p class="pod-by"></p>
+          <div class="pod-text"></div>
+          <!-- The original's source. -->
+          <p class="pod-credits"></p>
+        </section>
+        <section class="pod-version translation" id="pod-panel-t" hidden>
+          <h2></h2>
+          <!-- The translator, "traduit par Camille", is its credit; a translation's source under it when it has one. -->
+          <p class="pod-by"></p>
+          <div class="pod-text"></div>
+          <!-- The translator's note, when there is one: folded, a click away. -->
+          <details class="pod-note" hidden>
+            <summary>Note</summary>
+            <p></p>
+          </details>
+          <p class="pod-credits" hidden></p>
+        </section>
+      </div>
+      <!-- The poem shown after ‹ or ›, said to a screen reader (seen on screen). -->
+      <p class="pod-said" role="status"></p>
+    </article>
+
+    <!-- The poems, in the file (a widget file dropped on a page has nothing beside it). Filled from
+         agents/camille/widgets/data/poems.json (tools/build-poems.mjs) by tools/inline-data.mjs, in its shape:
+         { id, lang: "fr"|"de", title, author, year, text (lines; a blank line between stanzas), source (Wikisource),
+           translation: { lang, title, text, by (the translator), year?, source?, prose? } | null, … }.
+         The originals are public domain; a translation is credited to its translator ("traduit par Camille" for
+         Camille's), and one in prose (Nerval's Heine: prose: true) is set as prose, not as verse. -->
+    <script type="application/json" id="pod-data">
+      [
+        {
+          "id": "fr-verlaine-chanson-d-automne",
+          "lang": "fr",
+          "title": "Chanson d’automne",
+          "author": "Paul Verlaine",
+          "year": 1866,
+          "text": "Les sanglots longs\nDes violons\nDe l’automne\nBlessent mon cœur\nD’une langueur\nMonotone.\n\nTout suffocant\nEt blême, quand\nSonne l’heure,\nJe me souviens\nDes jours anciens\nEt je pleure ;\n\nEt je m’en vais\nAu vent mauvais\nQui m’emporte\nDeçà, delà,\nPareil à la\nFeuille morte.",
+          "source": "https://fr.wikisource.org/wiki/Po%C3%A8mes_saturniens_(1866)/Chanson_d%E2%80%99automne",
+          "translation": {
+            "lang": "de",
+            "title": "Herbstlied",
+            "text": "Das lange Schluchzen\nder Geigen\ndes Herbstes\nverwundet mein Herz\nmit einer Mattigkeit,\neintönig.\n\nGanz erstickt\nund bleich, wenn\ndie Stunde schlägt,\nerinnere ich mich\nder alten Tage\nund weine;\n\nund ich gehe davon\nim bösen Wind,\nder mich forttreibt,\nhierhin, dorthin,\ngleich dem\nwelken Blatt.",
+            "by": "Camille",
+            "year": 2026,
+            "source": null
+          }
+        },
+        {
+          "id": "fr-verlaine-il-pleure-dans-mon-coeur",
+          "lang": "fr",
+          "title": "Il pleure dans mon cœur",
+          "author": "Paul Verlaine",
+          "year": 1874,
+          "text": "Il pleure dans mon cœur\nComme il pleut sur la ville,\nQuelle est cette langueur\nQui pénètre mon cœur ?\n\nÔ bruit doux de la pluie\nPar terre et sur les toits !\nPour un cœur qui s’ennuie\nÔ le chant de la pluie !\n\nIl pleure sans raison\nDans ce cœur qui s’écœure.\nQuoi ! nulle trahison ?\nCe deuil est sans raison.\n\nC’est bien la pire peine\nDe ne savoir pourquoi,\nSans amour et sans haine,\nMon cœur a tant de peine !",
+          "source": "https://fr.wikisource.org/wiki/Romances_sans_paroles_(1891)/Il_pleure_dans_mon_c%C5%93ur",
+          "translation": {
+            "lang": "de",
+            "title": "Es weint in meinem Herzen",
+            "text": "Es weint in meinem Herzen,\nwie es regnet auf die Stadt.\nWas ist das für ein Schmachten,\ndas mir ins Herz dringt?\n\nO sanftes Rauschen des Regens\nauf der Erde und den Dächern!\nFür ein Herz, das sich langweilt,\no das Lied des Regens!\n\nEs weint ohne Grund\nin diesem Herzen, das sich selbst zuwider ist.\nWas! Kein Verrat?\nDiese Trauer ist ohne Grund.\n\nDas ist wohl der schlimmste Schmerz,\nnicht zu wissen, warum,\nohne Liebe und ohne Hass,\nmein Herz so viel Schmerz hat!",
+            "by": "Camille",
+            "year": 2026,
+            "source": null,
+            "note": "Verlaine spielt mit « il pleure » und « il pleut » (es weint, es regnet); das Deutsche kennt dieses Paar nicht, also stehen die beiden Verben nebeneinander.",
+            "noteLang": "de"
+          }
+        },
+        {
+          "id": "fr-verlaine-mon-reve-familier",
+          "lang": "fr",
+          "title": "Mon rêve familier",
+          "author": "Paul Verlaine",
+          "year": 1866,
+          "text": "Je fais souvent ce rêve étrange et pénétrant\nD’une femme inconnue, et que j’aime, et qui m’aime,\nEt qui n’est, chaque fois, ni tout à fait la même\nNi tout à fait une autre, et m’aime et me comprend.\n\nCar elle me comprend, et mon cœur, transparent\nPour elle seule, hélas ! cesse d’être un problème\nPour elle seule, et les moiteurs de mon front blême,\nElle seule les sait rafraîchir, en pleurant.\n\nEst-elle brune, blonde ou rousse ? — Je l’ignore.\nSon nom ? Je me souviens qu’il est doux et sonore\nComme ceux des aimés que la Vie exila.\n\nSon regard est pareil au regard des statues,\nEt, pour sa voix, lointaine, et calme, et grave, elle a\nL’inflexion des voix chères qui se sont tues.",
+          "source": "https://fr.wikisource.org/wiki/Po%C3%A8mes_saturniens_(1866)/Mon_r%C3%AAve_familier",
+          "translation": {
+            "lang": "de",
+            "title": "Mein vertrauter Traum",
+            "text": "Oft träume ich den seltsamen, eindringlichen Traum\nvon einer unbekannten Frau, die ich liebe und die mich liebt,\nund die jedes Mal weder ganz dieselbe ist\nnoch ganz eine andere, und mich liebt und mich versteht.\n\nDenn sie versteht mich, und mein Herz, durchsichtig\nfür sie allein, ach! hört auf, ein Rätsel zu sein,\nfür sie allein, und den Schweiß meiner bleichen Stirn\nweiß sie allein zu kühlen, weinend.\n\nIst sie braunhaarig, blond oder rothaarig? – Ich weiß es nicht.\nIhr Name? Ich erinnere mich, er ist sanft und klangvoll\nwie die Namen der Geliebten, die das Leben verbannte.\n\nIhr Blick gleicht dem Blick der Statuen,\nund ihre Stimme, fern und ruhig und ernst, hat\nden Tonfall lieber Stimmen, die verstummt sind.",
+            "by": "Camille",
+            "year": 2026,
+            "source": null
+          }
+        },
+        {
+          "id": "fr-verlaine-le-ciel-est-par-dessus-le-toit",
+          "lang": "fr",
+          "title": "Le ciel est, par-dessus le toit",
+          "author": "Paul Verlaine",
+          "year": 1881,
+          "text": "Le ciel est, par-dessus le toit,\nSi bleu, si calme !\nUn arbre, par-dessus le toit\nBerce sa palme.\n\nLa cloche dans le ciel qu’on voit\nDoucement tinte.\nUn oiseau sur l’arbre qu’on voit\nChante sa plainte.\n\nMon Dieu, mon Dieu, la vie est là,\nSimple et tranquille.\nCette paisible rumeur-là\nVient de la ville.\n\n— Qu’as-tu fait, ô toi que voilà\nPleurant sans cesse,\nDis, qu’as-tu fait, toi que voilà.\nDe ta jeunesse ?",
+          "source": "https://fr.wikisource.org/wiki/Sagesse_(1893)/Le_ciel_est_par-dessus_le_toit",
+          "translation": {
+            "lang": "de",
+            "title": "Der Himmel ist, über dem Dach",
+            "text": "Der Himmel ist, über dem Dach,\nso blau, so still!\nEin Baum, über dem Dach,\nwiegt sein Gezweig.\n\nDie Glocke im Himmel, den man sieht,\nläutet sanft.\nEin Vogel auf dem Baum, den man sieht,\nsingt seine Klage.\n\nMein Gott, mein Gott, das Leben ist da,\neinfach und still.\nDieses friedliche Rauschen da\nkommt aus der Stadt.\n\n– Was hast du getan, o du da,\nder ohne Ende weint,\nsag, was hast du getan, du da,\nmit deiner Jugend?",
+            "by": "Camille",
+            "year": 2026,
+            "source": null,
+            "note": "« Berce sa palme »: der Baum wiegt seinen Wedel; « Gezweig » bewahrt die Geste ohne die Palme.",
+            "noteLang": "de"
+          }
+        },
+        {
+          "id": "fr-rimbaud-le-dormeur-du-val",
+          "lang": "fr",
+          "title": "Le Dormeur du val",
+          "author": "Arthur Rimbaud",
+          "year": 1870,
+          "text": "C’est un trou de verdure où chante une rivière\nAccrochant follement aux herbes des haillons\nD’argent ; où le soleil, de la montagne fière,\nLuit : c’est un petit val qui mousse de rayons.\n\nUn soldat jeune, bouche ouverte, tête nue,\nEt la nuque baignant dans le frais cresson bleu,\nDort ; il est étendu dans l’herbe, sous la nue,\nPâle dans son lit vert où la lumière pleut.\n\nLes pieds dans les glaïeuls, il dort. Souriant comme\nSourirait un enfant malade, il fait un somme :\nNature, berce-le chaudement : il a froid.\n\nLes parfums ne font pas frissonner sa narine ;\nIl dort dans le soleil, la main sur sa poitrine\nTranquille. Il a deux trous rouges au côté droit.",
+          "source": "https://fr.wikisource.org/wiki/Po%C3%A9sies_(Rimbaud)/%C3%A9d._Vanier,_1895/Le_Dormeur_du_val",
+          "translation": {
+            "lang": "de",
+            "title": "Der Schläfer im Tal",
+            "text": "Es ist ein grünes Loch, in dem ein Fluss singt,\nder närrisch an die Gräser Fetzen hängt\naus Silber; wo die Sonne vom stolzen Berg\nherab leuchtet: ein kleines Tal, das von Strahlen schäumt.\n\nEin junger Soldat, den Mund offen, den Kopf bloß,\nden Nacken gebadet in frischer blauer Kresse,\nschläft; er liegt ausgestreckt im Gras, unter den Wolken,\nbleich in seinem grünen Bett, auf das das Licht regnet.\n\nDie Füße in den Gladiolen, schläft er. Lächelnd, wie\nein krankes Kind lächeln würde, hält er ein Schläfchen:\nNatur, wiege ihn warm: ihn friert.\n\nDie Düfte lassen seine Nase nicht erbeben;\ner schläft in der Sonne, die Hand auf der Brust,\nruhig. Er hat zwei rote Löcher in der rechten Seite.",
+            "by": "Camille",
+            "year": 2026,
+            "source": null
+          }
+        },
+        {
+          "id": "fr-rimbaud-sensation",
+          "lang": "fr",
+          "title": "Sensation",
+          "author": "Arthur Rimbaud",
+          "year": 1870,
+          "text": "Par les soirs bleus d’été, j’irai dans les sentiers,\nPicoté par les blés, fouler l’herbe menue :\nRêveur, j’en sentirai la fraîcheur à mes pieds.\nJe laisserai le vent baigner ma tête nue !\n\nJe ne parlerai pas, je ne penserai rien :\nMais l’amour infini me montera dans l’âme,\nEt j’irai loin, bien loin, comme un bohémien\nPar la Nature, — heureux comme avec une femme.",
+          "source": "https://fr.wikisource.org/wiki/Po%C3%A9sies_(Rimbaud)/%C3%A9d._Vanier,_1895/Sensation",
+          "translation": {
+            "lang": "de",
+            "title": "Empfindung",
+            "text": "An blauen Sommerabenden werd ich die Pfade gehn,\nvom Korn gestochen, das zarte Gras zu treten:\nträumend werd ich seine Kühle an meinen Füßen spüren.\nIch lasse den Wind mein bloßes Haupt umspülen!\n\nIch werde nicht sprechen, ich werde nichts denken:\ndoch die unendliche Liebe wird mir in die Seele steigen,\nund ich werde weit gehen, sehr weit, wie ein Fahrender\ndurch die Natur – glücklich wie mit einer Frau.",
+            "by": "Camille",
+            "year": 2026,
+            "source": null,
+            "note": "« Comme un bohémien »: ein Wanderer auf den Landstraßen; hier « wie ein Fahrender ».",
+            "noteLang": "de"
+          }
+        },
+        {
+          "id": "fr-rimbaud-ma-boheme",
+          "lang": "fr",
+          "title": "Ma Bohème",
+          "author": "Arthur Rimbaud",
+          "year": 1870,
+          "text": "Je m’en allais, les poings dans mes poches crevées ;\nMon paletot aussi devenait idéal ;\nJ’allais sous le ciel, Muse ! et j’étais ton féal ;\nOh ! là là ! que d’amours splendides j’ai rêvées !\n\nMon unique culotte avait un large trou.\n— Petit Poucet rêveur, j’égrenais dans ma course\nDes rimes. Mon auberge était à la Grande-Ourse ;\n— Mes étoiles au ciel avaient un doux frou-frou.\n\nEt je les écoutais, assis au bord des routes,\nCes bons soirs de septembre où je sentais des gouttes\nDe rosée à mon front, comme un vin de vigueur ;\n\nOù, rimant au milieu des ombres fantastiques,\nComme des lyres, je tirais les élastiques\nDe mes souliers blessés, un pied près de mon cœur !",
+          "source": "https://fr.wikisource.org/wiki/Po%C3%A9sies_(Rimbaud)/%C3%A9d._Vanier,_1895/Ma_Boh%C3%AAme",
+          "translation": {
+            "lang": "de",
+            "title": "Mein Bohème",
+            "text": "Ich zog los, die Fäuste in den durchlöcherten Taschen;\nauch mein Mantel wurde ideal;\nich ging unter dem Himmel, Muse! und war dein Getreuer;\no lala! welch prächtige Lieben hab ich geträumt!\n\nMeine einzige Hose hatte ein großes Loch.\n– Träumender Däumling, streute ich unterwegs\nReime aus. Mein Gasthaus lag beim Großen Bären;\n– meine Sterne am Himmel raschelten sanft.\n\nUnd ich hörte ihnen zu, am Wegrand sitzend,\nan diesen guten Septemberabenden, wenn ich Tropfen\nvon Tau auf meiner Stirn spürte, wie einen kräftigen Wein;\n\nwo ich, reimend inmitten fantastischer Schatten,\nwie an Leiern zog an den Gummibändern\nmeiner wunden Schuhe, einen Fuß nah an meinem Herzen!",
+            "by": "Camille",
+            "year": 2026,
+            "source": null
+          }
+        },
+        {
+          "id": "fr-rimbaud-voyelles",
+          "lang": "fr",
+          "title": "Voyelles",
+          "author": "Arthur Rimbaud",
+          "year": 1883,
+          "text": "A noir, E blanc, I rouge, U vert, O bleu, voyelles,\nJe dirai quelque jour vos naissances latentes.\nA, noir corset velu des mouches éclatantes\nQui bombillent autour des puanteurs cruelles,\n\nGolfe d’ombre ; E, candeur des vapeurs et des tentes,\nLance des glaciers fiers, rois blancs, frissons d’ombelles ;\nI, pourpres, sang craché, rire des lèvres belles\nDans la colère ou les ivresses pénitentes ;\n\nU, cycles, vibrements divins des mers virides,\nPaix des pâtis semés d’animaux, paix des rides\nQue l’alchimie imprime aux grands fronts studieux ;\n\nO, suprême Clairon plein des strideurs étranges,\nSilences traversés des Mondes et des Anges :\n— O l’Oméga, rayon violet de Ses Yeux !",
+          "source": "https://fr.wikisource.org/wiki/Po%C3%A9sies_(Rimbaud)/%C3%A9d._Vanier,_1895/Voyelles",
+          "translation": {
+            "lang": "de",
+            "title": "Vokale",
+            "text": "A schwarz, E weiß, I rot, U grün, O blau, Vokale,\neines Tages werd ich eure verborgene Geburt erzählen.\nA, schwarzes, haariges Mieder der glänzenden Fliegen,\ndie um grausamen Gestank summen,\n\nGolf aus Schatten; E, Reinheit der Dünste und der Zelte,\nLanzen stolzer Gletscher, weiße Könige, Schauer der Dolden;\nI, Purpur, gespienes Blut, Lachen schöner Lippen\nim Zorn oder in bußfertigen Räuschen;\n\nU, Zyklen, göttliches Schwingen grünlicher Meere,\nFrieden der tierbestreuten Weiden, Frieden der Falten,\ndie die Alchemie in große, forschende Stirnen prägt;\n\nO, höchste Posaune voll fremder, schriller Töne,\nSchweigen, durchzogen von Welten und Engeln:\n– O das Omega, violetter Strahl Seiner Augen!",
+            "by": "Camille",
+            "year": 2026,
+            "source": null
+          }
+        },
+        {
+          "id": "fr-baudelaire-recueillement",
+          "lang": "fr",
+          "title": "Recueillement",
+          "author": "Charles Baudelaire",
+          "year": 1861,
+          "text": "Sois sage, ô ma Douleur, et tiens-toi plus tranquille.\nTu réclamais le Soir ; il descend ; le voici :\nUne atmosphère obscure enveloppe la ville,\nAux uns portant la paix, aux autres le souci.\n\nPendant que des mortels la multitude vile,\nSous le fouet du Plaisir, ce bourreau sans merci,\nVa cueillir des remords dans la fête servile,\nMa Douleur, donne-moi la main ; viens par ici,\n\nLoin d’eux. Vois se pencher les défuntes Années,\nSur les balcons du ciel, en robes surannées ;\nSurgir du fond des eaux le Regret souriant ;\n\nLe Soleil moribond s’endormir sous une arche,\nEt, comme un long linceul traînant à l’Orient,\nEntends, ma chère, entends la douce Nuit qui marche.",
+          "source": "https://fr.wikisource.org/wiki/Les_Fleurs_du_mal_(1868)/Recueillement",
+          "translation": {
+            "lang": "de",
+            "title": "Sammlung",
+            "text": "Sei ruhig · o mein leid · und klage schwächer ·\nDu riefst den abend nieder · sieh er kam!\nEin dunkler odem legt sich auf die dächer –\nDem einen bringt er ruh dem andren gram.\n\nMag sich der sterblichen gemeiner haufen\nGepeitscht vom taumel · dem gestrengen herrn ·\nBei knechtischem gelag den ekel kaufen ..\nMein leid · gieb mir die hand! von ihnen fern!\n\nGanz fern! ... sieh wie die toten jahre droben\nAm himmel winken mit verblichnen roben.\nDie reue lächelnd auf den wassern schwebt ·\n\nDie sonne sterbend hinter bögen breitet.\nEin langes leintuch sich im osten hebt.\nHorch teure! horch! die nacht die leise schreitet!",
+            "by": "Stefan George",
+            "year": 1901,
+            "source": "https://de.wikisource.org/wiki/Sammlung"
+          }
+        },
+        {
+          "id": "fr-baudelaire-l-albatros",
+          "lang": "fr",
+          "title": "L’Albatros",
+          "author": "Charles Baudelaire",
+          "year": 1861,
+          "text": "Souvent, pour s’amuser, les hommes d’équipage\nPrennent des albatros, vastes oiseaux des mers,\nQui suivent, indolents compagnons de voyage,\nLe navire glissant sur les gouffres amers.\n\nÀ peine les ont-ils déposés sur les planches,\nQue ces rois de l’azur, maladroits et honteux,\nLaissent piteusement leurs grandes ailes blanches\nComme des avirons traîner à côté d’eux.\n\nCe voyageur ailé, comme il est gauche et veule !\nLui, naguère si beau, qu’il est comique et laid !\nL’un agace son bec avec un brûle-gueule,\nL’autre mime, en boitant, l’infirme qui volait !\n\nLe Poëte est semblable au prince des nuées\nQui hante la tempête et se rit de l’archer ;\nExilé sur le sol au milieu des huées,\nSes ailes de géant l’empêchent de marcher.",
+          "source": "https://fr.wikisource.org/wiki/Les_Fleurs_du_mal_(1868)/L%E2%80%99Albatros",
+          "translation": {
+            "lang": "de",
+            "title": "Der Albatros",
+            "text": "Oft kommt es dass das schiffsvolk zum vergnügen\nDie albatros · die grossen vögel · fängt\nDie sorglos folgen wenn auf seinen zügen\nDas schiff sich durch die schlimmen klippen zwängt.\n\nKaum sind sie unten auf des deckes gängen\nAls sie · die herrn im azur · ungeschickt\nDie grossen weissen flügel traurig hängen\nUnd an der seite schleifen wie geknickt.\n\nEr sonst so flink ist nun der matte steife.\nDer lüfte könig duldet spott und schmach:\nDer eine neckt ihn mit der tabakspfeife ·\nEin andrer ahmt den flug des armen nach.\n\nDer dichter ist wie jener fürst der wolke ·\nEr haust im sturm · er lacht dem bogenstrang.\nDoch hindern drunten zwischen frechem volke\nDie riesenhaften flügel ihn am gang.",
+            "by": "Stefan George",
+            "year": 1901,
+            "source": "https://de.wikisource.org/wiki/Der_Albatros_(%C3%BCbersetzt_von_George)"
+          }
+        },
+        {
+          "id": "fr-baudelaire-correspondances",
+          "lang": "fr",
+          "title": "Correspondances",
+          "author": "Charles Baudelaire",
+          "year": 1857,
+          "text": "La Nature est un temple où de vivants piliers\nLaissent parfois sortir de confuses paroles ;\nL’homme y passe à travers des forêts de symboles\nQui l’observent avec des regards familiers.\n\nComme de longs échos qui de loin se confondent\nDans une ténébreuse et profonde unité,\nVaste comme la nuit et comme la clarté,\nLes parfums, les couleurs et les sons se répondent.\n\nIl est des parfums frais comme des chairs d’enfants,\nDoux comme les hautbois, verts comme les prairies,\n— Et d’autres, corrompus, riches et triomphants,\n\nAyant l’expansion des choses infinies,\nComme l’ambre, le musc, le benjoin et l’encens,\nQui chantent les transports de l’esprit et des sens.",
+          "source": "https://fr.wikisource.org/wiki/Les_Fleurs_du_mal_(1868)/Correspondances",
+          "translation": {
+            "lang": "de",
+            "title": "Entsprechungen",
+            "text": "Die Natur ist ein Tempel, wo lebende Säulen\nzuweilen verworrene Worte entweichen lassen;\nder Mensch geht dort durch Wälder von Symbolen,\ndie ihn mit vertrauten Blicken betrachten.\n\nWie lange Echos, die von fern sich vermischen\nin einer finsteren und tiefen Einheit,\nweit wie die Nacht und wie die Helle,\nantworten einander die Düfte, die Farben und die Klänge.\n\nEs gibt Düfte, frisch wie Kinderhaut,\nsanft wie Oboen, grün wie Wiesen,\n– und andere, verdorben, reich und triumphierend,\n\ndie sich ausbreiten wie unendliche Dinge,\nwie Ambra, Moschus, Benzoe und Weihrauch,\ndie die Verzückungen des Geistes und der Sinne singen.",
+            "by": "Camille",
+            "year": 2026,
+            "source": null
+          }
+        },
+        {
+          "id": "fr-desbordes-valmore-les-roses-de-saadi",
+          "lang": "fr",
+          "title": "Les Roses de Saadi",
+          "author": "Marceline Desbordes-Valmore",
+          "year": 1860,
+          "text": "J’ai voulu, ce matin, te rapporter des roses ;\nMais j’en avais tant pris dans mes ceintures closes\nQue les nœuds trop serrés n’ont pu les contenir.\n\nLes nœuds ont éclaté. Les roses envolées\nDans le vent, à la mer s’en sont toutes allées.\nElles ont suivi l’eau pour ne plus revenir.\n\nLa vague en a paru rouge et comme enflammée :\nCe soir ma robe encore en est toute embaumée…\nRespires-en sur moi l’odorant souvenir.",
+          "source": "https://fr.wikisource.org/wiki/Po%C3%A9sies_in%C3%A9dites_(Marceline_Desbordes-Valmore)/Les_Roses_de_Saadi",
+          "translation": {
+            "lang": "de",
+            "title": "Die Rosen von Saadi",
+            "text": "Ich wollte dir heute Morgen Rosen bringen;\ndoch hatte ich so viele in meine geschlossenen Gürtel gesteckt,\ndass die zu engen Knoten sie nicht halten konnten.\n\nDie Knoten sind geplatzt. Die Rosen flogen\nim Wind davon, aufs Meer sind sie alle gezogen.\nSie sind dem Wasser gefolgt, um nie wiederzukehren.\n\nDie Welle schien davon rot und wie entflammt:\nheute Abend ist mein Kleid noch ganz von ihnen durchduftet …\nAtme an mir die duftende Erinnerung.",
+            "by": "Camille",
+            "year": 2026,
+            "source": null
+          }
+        },
+        {
+          "id": "fr-hugo-demain-des-l-aube",
+          "lang": "fr",
+          "title": "Demain, dès l’aube…",
+          "author": "Victor Hugo",
+          "year": 1856,
+          "text": "Demain, dès l’aube, à l’heure où blanchit la campagne,\nJe partirai. Vois-tu, je sais que tu m’attends.\nJ’irai par la forêt, j’irai par la montagne.\nJe ne puis demeurer loin de toi plus longtemps.\n\nJe marcherai les yeux fixés sur mes pensées,\nSans rien voir au dehors, sans entendre aucun bruit,\nSeul, inconnu, le dos courbé, les mains croisées,\nTriste, et le jour pour moi sera comme la nuit.\n\nJe ne regarderai ni l’or du soir qui tombe,\nNi les voiles au loin descendant vers Harfleur,\nEt quand j’arriverai, je mettrai sur ta tombe\nUn bouquet de houx vert et de bruyère en fleur.",
+          "source": "https://fr.wikisource.org/wiki/Les_Contemplations/%C2%AB_Demain,_d%C3%A8s_l%E2%80%99aube,_%C3%A0_l%E2%80%99heure_o%C3%B9_blanchit_la_campagne_%C2%BB",
+          "translation": {
+            "lang": "de",
+            "title": "Morgen, beim ersten Licht …",
+            "text": "Morgen, beim ersten Licht, zur Stunde, da das Land erbleicht,\nbreche ich auf. Siehst du, ich weiß, dass du mich erwartest.\nIch gehe durch den Wald, ich gehe über den Berg.\nIch kann nicht länger fern von dir bleiben.\n\nIch werde gehen, die Augen auf meine Gedanken gerichtet,\nohne draußen etwas zu sehen, ohne ein Geräusch zu hören,\nallein, unbekannt, gebeugt, die Hände verschränkt,\ntraurig, und der Tag wird für mich wie die Nacht sein.\n\nIch werde weder das Gold des sinkenden Abends ansehen\nnoch die Segel in der Ferne, die nach Harfleur hinabziehen,\nund wenn ich ankomme, lege ich auf dein Grab\neinen Strauß aus grüner Stechpalme und blühender Heide.",
+            "by": "Camille",
+            "year": 2026,
+            "source": null
+          }
+        },
+        {
+          "id": "fr-nerval-el-desdichado",
+          "lang": "fr",
+          "title": "El Desdichado",
+          "author": "Gérard de Nerval",
+          "year": 1854,
+          "text": "Je suis le ténébreux, — le veuf, — l’inconsolé,\nLe prince d’Aquitaine à la tour abolie :\nMa seule étoile est morte, — et mon luth constellé\nPorte le Soleil noir de la Mélancolie.\n\nDans la nuit du tombeau, toi qui m’as consolé,\nRends-moi le Pausilippe et la mer d’Italie,\nLa fleur qui plaisait tant à mon cœur désolé,\nEt la treille où le pampre à la rose s’allie.\n\nSuis-je Amour ou Phébus ?… Lusignan ou Biron ?\nMon front est rouge encor du baiser de la reine ;\nJ’ai rêvé dans la grotte où nage la syrène…\n\nEt j’ai deux fois vainqueur traversé l’Achéron :\nModulant tour à tour sur la lyre d’Orphée\nLes soupirs de la sainte et les cris de la fée.",
+          "source": "https://fr.wikisource.org/wiki/Les_Chim%C3%A8res/El_Desdichado",
+          "translation": {
+            "lang": "de",
+            "title": "El Desdichado",
+            "text": "Ich bin der Finstere, – der Witwer, – der Ungetröstete,\nder Prinz von Aquitanien mit dem zerstörten Turm:\nmein einziger Stern ist tot, – und meine gestirnte Laute\nträgt die schwarze Sonne der Melancholie.\n\nIn der Nacht des Grabes, du, die mich getröstet hat,\ngib mir den Posillipo wieder und das Meer Italiens,\ndie Blume, die meinem trostlosen Herzen so gefiel,\nund die Laube, wo die Rebe sich mit der Rose verbindet.\n\nBin ich Amor oder Phöbus? … Lusignan oder Biron?\nMeine Stirn ist noch rot vom Kuss der Königin;\nich habe geträumt in der Grotte, wo die Sirene schwimmt …\n\nUnd zweimal als Sieger habe ich den Acheron durchquert:\nim Wechsel auf der Leier des Orpheus anstimmend\ndie Seufzer der Heiligen und die Schreie der Fee.",
+            "by": "Camille",
+            "year": 2026,
+            "source": null,
+            "note": "Der Titel ist im Original spanisch (« der Unglückliche ») und bleibt es.",
+            "noteLang": "de"
+          }
+        },
+        {
+          "id": "fr-nerval-fantaisie",
+          "lang": "fr",
+          "title": "Fantaisie",
+          "author": "Gérard de Nerval",
+          "year": 1832,
+          "text": "Il est un air pour qui je donnerais\nTout Rossini, tout Mozart et tout Weber ;\nUn air très-vieux, languissant et funèbre,\nQui pour moi seul a des charmes secrets.\n\nOr, chaque fois que je viens à l’entendre,\nDe deux cents ans mon âme rajeunit :\nC’est sous Louis treize… et je crois voir s’étendre\nUn coteau vert que le couchant jaunit,\n\nPuis un château de brique à coins de pierre,\nAux vitraux teints de rougeâtres couleurs,\nCeint de grands parcs, avec une rivière\nBaignant ses pieds, qui coule entre des fleurs.\n\nPuis une dame, à sa haute fenêtre,\nBlonde aux yeux noirs, en ses habits anciens…\nQue, dans une autre existence peut-être,\nJ’ai déjà vue ! — et dont je me souviens !",
+          "source": "https://fr.wikisource.org/wiki/Fantaisie_(Nerval)",
+          "translation": {
+            "lang": "de",
+            "title": "Fantasie",
+            "text": "Es gibt eine Weise, für die ich hingäbe\nden ganzen Rossini, den ganzen Mozart und den ganzen Weber;\neine sehr alte Weise, schmachtend und düster,\ndie für mich allein geheime Reize hat.\n\nNun, jedes Mal, wenn ich sie höre,\nwird meine Seele um zweihundert Jahre jünger:\nes ist unter Ludwig dem Dreizehnten … und ich glaube, sich dehnen zu sehen\neinen grünen Hang, den die sinkende Sonne vergilbt,\n\ndann ein Schloss aus Ziegeln mit Ecken aus Stein,\nmit Fenstern, gefärbt in rötlichen Tönen,\numgeben von großen Parks, mit einem Fluss,\nder seinen Fuß umspült und zwischen Blumen fließt.\n\nDann eine Dame an ihrem hohen Fenster,\nblond mit schwarzen Augen, in ihren alten Gewändern …\ndie ich vielleicht in einem anderen Dasein\nschon gesehen habe! – und an die ich mich erinnere!",
+            "by": "Camille",
+            "year": 2026,
+            "source": null
+          }
+        },
+        {
+          "id": "fr-apollinaire-le-pont-mirabeau",
+          "lang": "fr",
+          "title": "Le Pont Mirabeau",
+          "author": "Guillaume Apollinaire",
+          "year": 1913,
+          "text": "Sous le pont Mirabeau coule la Seine\nEt nos amours\nFaut-il qu’il m’en souvienne\nLa joie venait toujours après la peine\n\nVienne la nuit sonne l’heure\nLes jours s’en vont je demeure\n\nLes mains dans les mains restons face à face\nTandis que sous\nLe pont de nos bras passe\nDes éternels regards l’onde si lasse\n\nVienne la nuit sonne l’heure\nLes jours s’en vont je demeure\n\nL’amour s’en va comme cette eau courante\nL’amour s’en va\nComme la vie est lente\nEt comme l’Espérance est violente\n\nVienne la nuit sonne l’heure\nLes jours s’en vont je demeure\n\nPassent les jours et passent les semaines\nNi temps passé\nNi les amours reviennent\nSous le pont Mirabeau coule la Seine\n\nVienne la nuit sonne l’heure\nLes jours s’en vont je demeure",
+          "source": "https://fr.wikisource.org/wiki/Alcools/Le_Pont_Mirabeau",
+          "translation": {
+            "lang": "de",
+            "title": "Die Brücke Mirabeau",
+            "text": "Unter dem Pont Mirabeau fließt die Seine\nUnd unsre Lieben\nMuss ich mich daran erinnern\nDie Freude kam immer nach dem Leid\n\nKomme die Nacht schlage die Stunde\nDie Tage gehen ich bleibe\n\nHand in Hand bleiben wir Gesicht an Gesicht\nWährend unter\nDer Brücke unsrer Arme\nDer ewigen Blicke so müde Welle zieht\n\nKomme die Nacht schlage die Stunde\nDie Tage gehen ich bleibe\n\nDie Liebe geht wie dieses fließende Wasser\nDie Liebe geht\nWie langsam ist das Leben\nUnd wie heftig ist die Hoffnung\n\nKomme die Nacht schlage die Stunde\nDie Tage gehen ich bleibe\n\nEs vergehen die Tage und es vergehen die Wochen\nWeder vergangene Zeit\nNoch die Lieben kehren wieder\nUnter dem Pont Mirabeau fließt die Seine\n\nKomme die Nacht schlage die Stunde\nDie Tage gehen ich bleibe",
+            "by": "Camille",
+            "year": 2026,
+            "source": null,
+            "note": "Apollinaires Gedicht hat keine Satzzeichen; die Übersetzung bleibt dabei.",
+            "noteLang": "de"
+          }
+        },
+        {
+          "id": "fr-apollinaire-les-colchiques",
+          "lang": "fr",
+          "title": "Les Colchiques",
+          "author": "Guillaume Apollinaire",
+          "year": 1913,
+          "text": "Le pré est vénéneux mais joli en automne\nLes vaches y paissant\nLentement s’empoisonnent\nLe colchique couleur de cerne et de lilas\nY fleurit tes yeux sont comme cette fleur-là\nViolâtres comme leur cerne et comme cet automne\nEt ma vie pour tes yeux lentement s’empoisonne\n\nLes enfants de l’école viennent avec fracas\nVêtus de hoquetons et jouant de l’harmonica\nIls cueillent les colchiques qui sont comme des mères\nFilles de leurs filles et sont couleur de tes paupières\n\nQui battent comme les fleurs battent au vent dément\n\nLe gardien du troupeau chante tout doucement\nTandis que lentes et meuglant les vaches abandonnent\nPour toujours ce grand pré mal fleuri par l’automne",
+          "source": "https://fr.wikisource.org/wiki/Alcools/Les_Colchiques",
+          "translation": {
+            "lang": "de",
+            "title": "Die Herbstzeitlosen",
+            "text": "Die Wiese ist giftig aber hübsch im Herbst\nDie Kühe die dort weiden\nVergiften sich langsam\nDie Herbstzeitlose von der Farbe der Augenringe und des Flieders\nBlüht dort deine Augen sind wie diese Blume da\nViolett wie ihre Ringe und wie dieser Herbst\nUnd mein Leben vergiftet sich langsam für deine Augen\n\nDie Schulkinder kommen mit Lärm\nIn Kitteln gekleidet und Mundharmonika spielend\nSie pflücken die Herbstzeitlosen die wie Mütter sind\nTöchter ihrer Töchter und von der Farbe deiner Lider\n\nDie schlagen wie die Blumen schlagen im irren Wind\n\nDer Hirt der Herde singt ganz leise\nWährend langsam und muhend die Kühe\nFür immer diese große vom Herbst schlecht beblümte Wiese verlassen",
+            "by": "Camille",
+            "year": 2026,
+            "source": null,
+            "note": "Keine Satzzeichen, wie in Apollinaires Original.",
+            "noteLang": "de"
+          }
+        },
+        {
+          "id": "fr-musset-tristesse",
+          "lang": "fr",
+          "title": "Tristesse",
+          "author": "Alfred de Musset",
+          "year": 1840,
+          "text": "J’ai perdu ma force et ma vie,\nEt mes amis, et ma gaieté ;\nJ’ai perdu jusqu’à la fierté\nQui faisait croire à mon génie.\n\nQuand j’ai connu la Vérité,\nJ’ai cru que c’était une amie ;\nQuand je l’ai comprise et sentie,\nJ’en étais déjà dégoûté.\n\nEt pourtant elle est éternelle,\nEt ceux qui se sont passés d’elle\nIci-bas ont tout ignoré.\n\nDieu parle, il faut qu’on lui réponde.\nLe seul bien qui me reste au monde\nEst d’avoir quelquefois pleuré.",
+          "source": "https://fr.wikisource.org/wiki/Po%C3%A9sies_nouvelles_(1836-1852)/Tristesse",
+          "translation": {
+            "lang": "de",
+            "title": "Traurigkeit",
+            "text": "Ich habe meine Kraft und mein Leben verloren,\nund meine Freunde und meine Fröhlichkeit;\nich habe sogar den Stolz verloren,\nder an mein Genie glauben ließ.\n\nAls ich die Wahrheit kennenlernte,\nglaubte ich, sie sei eine Freundin;\nals ich sie verstanden und gefühlt hatte,\nwar ich ihrer schon überdrüssig.\n\nUnd doch ist sie ewig,\nund die ohne sie ausgekommen sind,\nhaben hienieden nichts gewusst.\n\nGott spricht, man muss ihm antworten.\nDas einzige Gut, das mir auf der Welt bleibt,\nist, manchmal geweint zu haben.",
+            "by": "Camille",
+            "year": 2026,
+            "source": null
+          }
+        },
+        {
+          "id": "fr-mallarme-brise-marine",
+          "lang": "fr",
+          "title": "Brise marine",
+          "author": "Stéphane Mallarmé",
+          "year": 1866,
+          "text": "La chair est triste, hélas ! et j’ai lu tous les livres.\nFuir ! là-bas fuir ! Je sens que des oiseaux sont ivres\nD’être parmi l’écume inconnue et les cieux !\nRien, ni les vieux jardins reflétés par les yeux,\nNe retiendra ce cœur qui dans la mer se trempe,\nO nuits ! ni la clarté déserte de ma lampe\nSur le vide papier que la blancheur défend,\nEt ni la jeune femme allaitant son enfant.\nJe partirai ! Steamer balançant ta mâture,\nLève l’ancre pour une exotique nature !\nUn Ennui, désolé par les cruels espoirs,\nCroit encore à l’adieu suprême des mouchoirs !\nEt, peut-être, les mâts, invitant les orages,\nSont-ils ceux que le vent penche sur les naufrages\nPerdus, sans mâts, sans mâts, ni fertiles îlots…\nMais, ô mon cœur, entends le chant des matelots !",
+          "source": "https://fr.wikisource.org/wiki/Le_Parnasse_contemporain/1866/Brise_marine",
+          "translation": {
+            "lang": "de",
+            "title": "Meeresbrise",
+            "text": "Das Fleisch ist traurig, ach! und ich habe alle Bücher gelesen.\nFliehen! Dorthin fliehen! Ich fühle, dass Vögel trunken sind,\ninmitten des unbekannten Schaums und der Himmel zu sein!\nNichts, auch nicht die alten Gärten, gespiegelt in den Augen,\nhält dieses Herz zurück, das sich ins Meer taucht,\no Nächte! noch der verlassene Schein meiner Lampe\nauf dem leeren Papier, das seine Weiße verteidigt,\nnoch die junge Frau, die ihr Kind stillt.\nIch werde fortgehen! Dampfer, der du deine Masten wiegst,\nlichte den Anker für eine fremde Natur!\nEin Überdruss, verödet von grausamen Hoffnungen,\nglaubt noch an den letzten Abschied der Taschentücher!\nUnd vielleicht sind die Masten, die die Stürme einladen,\nsolche, die der Wind über Schiffbrüche neigt,\nverloren, ohne Masten, ohne Masten, ohne fruchtbare Inselchen …\nDoch, o mein Herz, hör das Lied der Matrosen!",
+            "by": "Camille",
+            "year": 2026,
+            "source": null
+          }
+        },
+        {
+          "id": "fr-heredia-les-conquerants",
+          "lang": "fr",
+          "title": "Les Conquérants",
+          "author": "José-Maria de Heredia",
+          "year": 1893,
+          "text": "Comme un vol de gerfauts hors du charnier natal,\nFatigués de porter leurs misères hautaines,\nDe Palos de Moguer, routiers et capitaines\nPartaient, ivres d’un rêve héroïque et brutal.\n\nIls allaient conquérir le fabuleux métal\nQue Cipango mûrit dans ses mines lointaines,\nEt les vents alizés inclinaient leurs antennes\nAux bords mystérieux du monde Occidental.\n\nChaque soir, espérant des lendemains épiques,\nL’azur phosphorescent de la mer des Tropiques\nEnchantait leur sommeil d’un mirage doré ;\n\nOu penchés à l’avant des blanches caravelles,\nIls regardaient monter en un ciel ignoré\nDu fond de l’Océan des étoiles nouvelles.",
+          "source": "https://fr.wikisource.org/wiki/Les_Troph%C3%A9es/Les_Conqu%C3%A9rants",
+          "translation": {
+            "lang": "de",
+            "title": "Die Eroberer",
+            "text": "Wie ein Flug von Gerfalken aus dem heimischen Beinhaus,\nmüde, ihr stolzes Elend zu tragen,\nzogen von Palos de Moguer Söldner und Hauptleute\nhinaus, trunken von einem heldenhaften und brutalen Traum.\n\nSie zogen aus, das sagenhafte Metall zu erobern,\ndas Cipango in seinen fernen Minen reifen lässt,\nund die Passatwinde neigten ihre Rahen\nzu den geheimnisvollen Ufern der westlichen Welt.\n\nJeden Abend, auf epische Morgen hoffend,\nverzauberte das phosphoreszierende Blau des tropischen Meeres\nihren Schlaf mit einer goldenen Fata Morgana;\n\noder über den Bug der weißen Karavellen gebeugt,\nsahen sie an einem unbekannten Himmel\naus dem Grund des Ozeans neue Sterne steigen.",
+            "by": "Camille",
+            "year": 2026,
+            "source": null
+          }
+        },
+        {
+          "id": "de-goethe-ein-gleiches",
+          "lang": "de",
+          "title": "Ein Gleiches (Wandrers Nachtlied)",
+          "author": "Johann Wolfgang von Goethe",
+          "year": 1815,
+          "text": "Ueber allen Gipfeln\nIst Ruh’,\nIn allen Wipfeln\nSpürest du\nKaum einen Hauch;\nDie Vögelein schweigen im Walde.\nWarte nur, balde\nRuhest du auch.",
+          "source": "https://de.wikisource.org/wiki/Ein_Gleiches",
+          "translation": {
+            "lang": "fr",
+            "title": "Un autre (Chant de nuit du voyageur)",
+            "text": "Sur toutes les cimes\nc’est le repos,\ndans toutes les ramures\ntu sens\nà peine un souffle ;\nles petits oiseaux se taisent dans la forêt.\nAttends seulement, bientôt\ntu reposeras aussi.",
+            "by": "Camille",
+            "year": 2026,
+            "source": null,
+            "note": "« Ein Gleiches » (« un autre du même genre ») suit un premier « Wandrers Nachtlied » dans le recueil de Goethe.",
+            "noteLang": "fr"
+          }
+        },
+        {
+          "id": "de-goethe-gefunden",
+          "lang": "de",
+          "title": "Gefunden",
+          "author": "Johann Wolfgang von Goethe",
+          "year": 1815,
+          "text": "Ich ging im Walde\nSo für mich hin,\nUnd nichts zu suchen\nDas war mein Sinn.\n\nIm Schatten sah’ ich\nEin Blümchen stehn,\nWie Sterne leuchtend,\nWie Aeuglein schön.\n\nIch wollt’ es brechen,\nDa sagt’ es fein:\nSoll ich zum Welken\nGebrochen seyn?\n\nIch grub’s mit allen\nDen Würzlein aus,\nZum Garten trug ich’s\nAm hübschen Haus.\n\nUnd pflanzt’ es wieder\nAm stillen Ort;\nNun zweigt es immer\nUnd blüht so fort.",
+          "source": "https://de.wikisource.org/wiki/Gefunden",
+          "translation": {
+            "lang": "fr",
+            "title": "Trouvée",
+            "text": "J’allais dans le bois\nseul, sans but,\net ne rien chercher,\nc’était mon idée.\n\nÀ l’ombre je vis\nune petite fleur,\nbrillante comme les étoiles,\nbelle comme de petits yeux.\n\nJe voulus la cueillir,\nelle me dit doucement :\nfaut-il que pour me faner\nje sois cueillie ?\n\nJe la déterrai avec toutes\nses petites racines,\nje la portai au jardin\nprès de la jolie maison.\n\nEt la replantai\nen un lieu tranquille ;\nmaintenant elle se ramifie toujours\net fleurit ainsi.",
+            "by": "Camille",
+            "year": 2026,
+            "source": null
+          }
+        },
+        {
+          "id": "de-goethe-heidenroeslein",
+          "lang": "de",
+          "title": "Heidenröslein",
+          "author": "Johann Wolfgang von Goethe",
+          "year": 1789,
+          "text": "Sah ein Knab’ ein Röslein stehn,\nRöslein auf der Heiden,\nWar so jung und morgenschön,\nLief er schnell es nah zu sehn,\nSah’s mit vielen Freuden.\nRöslein, Röslein, Röslein roth,\nRöslein auf der Heiden.\n\nKnabe sprach: ich breche dich,\nRöslein auf der Heiden!\nRöslein sprach: ich steche dich,\nDaß du ewig denkst an mich,\nUnd ich will’s nicht leiden.\nRöslein, Röslein, Röslein roth,\nRöslein auf der Heiden.\n\nUnd der wilde Knabe brach\n’s Röslein auf der Heiden;\nRöslein wehrte sich und stach,\nHalf ihr doch kein Weh und Ach,\nMußte es eben leiden.\nRöslein, Röslein, Röslein roth,\nRöslein auf der Heiden.",
+          "source": "https://de.wikisource.org/wiki/Heidenr%C3%B6slein",
+          "translation": {
+            "lang": "fr",
+            "title": "La petite rose de la lande",
+            "text": "Un garçon vit une petite rose,\npetite rose de la lande,\nsi jeune et belle comme le matin,\nil courut vite la voir de près,\nla regarda avec grande joie.\nPetite rose, petite rose, petite rose rouge,\npetite rose de la lande.\n\nLe garçon dit : je te cueille,\npetite rose de la lande !\nLa petite rose dit : je te pique,\npour que tu penses à moi toujours,\net je ne veux pas le souffrir.\nPetite rose, petite rose, petite rose rouge,\npetite rose de la lande.\n\nEt le garçon sauvage cueillit\nla petite rose de la lande ;\nla petite rose se défendit et piqua,\nmais ses « ah ! » et ses « hélas ! » ne lui servirent à rien,\nil lui fallut bien le souffrir.\nPetite rose, petite rose, petite rose rouge,\npetite rose de la lande.",
+            "by": "Camille",
+            "year": 2026,
+            "source": null
+          }
+        },
+        {
+          "id": "de-goethe-naehe-des-geliebten",
+          "lang": "de",
+          "title": "Nähe des Geliebten",
+          "author": "Johann Wolfgang von Goethe",
+          "year": 1796,
+          "text": "Ich denke dein, wenn mir der Sonne Schimmer\nVom Meere strahlt;\nIch denke dein, wenn sich des Mondes Flimmer\nIn Quellen mahlt.\n\nIch sehe dich, wenn auf dem fernen Wege\nDer Staub sich hebt;\nIn tiefer Nacht, wenn auf dem schmalen Stege\nDer Wandrer bebt.\n\nIch höre dich, wenn dort mit dumpfem Rauschen\nDie Welle steigt.\nIm stillen Haine geh’ ich oft zu lauschen,\nWenn alles schweigt.\n\nIch bin bei dir, du seyst auch noch so ferne,\nDu bist mir nah!\nDie Sonne sinkt, bald leuchten mir die Sterne.\nO wärst du da!",
+          "source": "https://de.wikisource.org/wiki/N%C3%A4he_des_Geliebten_(1827)",
+          "translation": {
+            "lang": "fr",
+            "title": "Près de l’aimé",
+            "text": "Je pense à toi quand l’éclat du soleil\nrayonne de la mer ;\nje pense à toi quand le scintillement de la lune\nse peint dans les sources.\n\nJe te vois quand sur le chemin lointain\nla poussière se lève ;\ndans la nuit profonde, quand sur l’étroite passerelle\nle voyageur tremble.\n\nJe t’entends quand là-bas, dans un sourd grondement,\nla vague monte.\nDans le bois tranquille je vais souvent écouter,\nquand tout se tait.\n\nJe suis près de toi, si loin que tu sois,\ntu es près de moi !\nLe soleil se couche, bientôt les étoiles brilleront pour moi.\nOh, si tu étais là !",
+            "by": "Camille",
+            "year": 2026,
+            "source": null
+          }
+        },
+        {
+          "id": "de-goethe-der-koenig-in-thule",
+          "lang": "de",
+          "title": "Der König in Thule",
+          "author": "Johann Wolfgang von Goethe",
+          "year": 1782,
+          "yearNote": "quoted in Die Gartenlaube, 1899; Wikisource has no page of Goethe’s own edition",
+          "text": "Es war ein König in Thule\nGar treu bis an das Grab,\nDem sterbend seine Buhle\nEinen goldnen Becher gab.\n\nEs ging ihm nichts darüber,\nEr leert’ ihn jeden Schmaus;\nDie Augen gingen ihm über,\nSo oft er trank daraus.\n\nUnd als er kam zu sterben,\nZählt’ er seine Städt’ im Reich,\nGönnt’ alles seinem Erben,\nDen Becher nicht zugleich.\n\nEr saß beim Königsmahle,\nDie Ritter um ihn her,\nAuf hohem Vätersaale,\nDort auf dem Schloß am Meer.\n\nDort stand der alte Zecher,\nTrank letzte Lebensglut\nUnd warf den heil’gen Becher\nHinunter in die Flut.\n\nEr sah ihn stürzen, trinken\nUnd sinken tief ins Meer.\nDie Augen thäten ihm sinken,\nTrank nie einen Tropfen mehr.",
+          "source": "https://de.wikisource.org/wiki/Der_K%C3%B6nig_von_Thule",
+          "translation": {
+            "lang": "fr",
+            "title": "Le Roi de Thulé",
+            "text": "Il était un roi de Thulé\nÀ qui son amante fidèle\nLégua, comme souvenir d’elle,\nUne coupe d’or ciselé.\n\nC’était un trésor plein de charmes\nOù son amour se conservait :\nÀ chaque fois qu’il y buvait\nSes yeux se remplissaient de larmes.\n\nVoyant ses derniers jours venir,\nIl divisa son héritage\nMais il excepta du partage\nLa coupe, son cher souvenir.\n\nIl fit à la table royale\nAsseoir les barons dans sa tour ;\nDebout et rangée alentour,\nBrillait sa noblesse loyale.\n\nSous le balcon grondait la mer.\nLe vieux roi se lève en silence,\nIl boit, — frissonne, et sa main lance\nLa coupe d’or au flot amer !\n\nIl la vit tourner dans l’eau noire,\nLa vague en s’ouvrant fit un pli,\nLe roi pencha son front pâli…\nJamais on ne le vit plus boire.",
+            "by": "Gérard de Nerval",
+            "year": 1828,
+            "source": "https://fr.wikisource.org/wiki/Le_Roi_de_Thul%C3%A9_(trad._Nerval)"
+          }
+        },
+        {
+          "id": "de-heine-im-wunderschoenen-monat-mai",
+          "lang": "de",
+          "title": "Im wunderschönen Monat Mai",
+          "author": "Heinrich Heine",
+          "year": 1827,
+          "text": "Im wunderschönen Monat Mai,\nAls alle Knospen sprangen,\nDa ist in meinem Herzen\nDie Liebe aufgegangen.\n\nIm wunderschönen Monat Mai,\nAls alle Vögel sangen,\nDa hab ich ihr gestanden\nMein Sehnen und Verlangen.",
+          "source": "https://de.wikisource.org/wiki/Im_wundersch%C3%B6nen_Monat_Mai",
+          "translation": {
+            "lang": "fr",
+            "title": "Intermezzo lyrique, I",
+            "text": "Au splendide mois de mai, alors que tous les bourgeons rompaient l’écorce, l’amour s’épanouit dans mon cœur.\n\nAu splendide mois de mai, alors que tous les oiseaux commençaient à chanter, j’ai confessé à ma toute belle mes vœux et mes tendres désirs.",
+            "by": "Gérard de Nerval",
+            "year": 1848,
+            "source": "https://fr.wikisource.org/wiki/Intermezzo_lyrique_(Heine,_Nerval)",
+            "prose": true
+          }
+        },
+        {
+          "id": "de-heine-ein-fichtenbaum-steht-einsam",
+          "lang": "de",
+          "title": "Ein Fichtenbaum steht einsam",
+          "author": "Heinrich Heine",
+          "year": 1827,
+          "text": "Ein Fichtenbaum steht einsam\nIm Norden auf kahler Höh’.\nIhn schläfert; mit weißer Decke\nUmhüllen ihn Eis und Schnee.\n\nEr träumt von einer Palme,\nDie, fern im Morgenland,\nEinsam und schweigend trauert\nAuf brennender Felsenwand.",
+          "source": "https://de.wikisource.org/wiki/Ein_Fichtenbaum_steht_einsam",
+          "translation": {
+            "lang": "fr",
+            "title": "Intermezzo lyrique, XXXIII",
+            "text": "Un sapin isolé se dresse sur une montagne aride du Nord. Il sommeille ; la glace et la neige l’enveloppent d’un manteau blanc.\n\nIl rêve d’un palmier, qui, là-bas, dans l’Orient lointain, se désole solitaire et taciturne sur la pente d’un rocher brûlant.",
+            "by": "Gérard de Nerval",
+            "year": 1848,
+            "source": "https://fr.wikisource.org/wiki/Intermezzo_lyrique_(Heine,_Nerval)",
+            "prose": true
+          }
+        },
+        {
+          "id": "de-heine-du-bist-wie-eine-blume",
+          "lang": "de",
+          "title": "Du bist wie eine Blume",
+          "author": "Heinrich Heine",
+          "year": 1827,
+          "text": "Du bist wie eine Blume,\nSo hold und schön und rein;\nIch schau’ dich an, und Wehmuth\nSchleicht mir in’s Herz hinein.\n\nMir ist, als ob ich die Hände\nAuf’s Haupt dir legen sollt’,\nBetend, daß Gott dich erhalte\nSo rein und schön und hold.",
+          "source": "https://de.wikisource.org/wiki/Du_bist_wie_eine_Blume",
+          "translation": {
+            "lang": "fr",
+            "title": "Tu es comme une fleur",
+            "text": "Tu es comme une fleur,\nsi gracieuse, belle et pure ;\nje te regarde, et la mélancolie\nse glisse dans mon cœur.\n\nIl me semble que je devrais poser\nles mains sur ta tête,\npriant que Dieu te garde\nsi pure, belle et gracieuse.",
+            "by": "Camille",
+            "year": 2026,
+            "source": null
+          }
+        },
+        {
+          "id": "de-heine-leise-zieht-durch-mein-gemueth",
+          "lang": "de",
+          "title": "Leise zieht durch mein Gemüth",
+          "author": "Heinrich Heine",
+          "year": 1844,
+          "text": "Leise zieht durch mein Gemüth\nLiebliches Geläute.\nKlinge, kleines Frühlingslied,\nKling’ hinaus in’s Weite.\n\nKling’ hinaus, bis an das Haus,\nWo die Blumen sprießen.\nWenn du eine Rose schaust,\nSag’ ich lass’ sie grüßen.",
+          "source": "https://de.wikisource.org/wiki/Leise_zieht_durch_mein_Gem%C3%BCth",
+          "translation": {
+            "lang": "fr",
+            "title": "Doucement passe dans mon âme",
+            "text": "Doucement passe dans mon âme\nun charmant carillon.\nSonne, petit chant de printemps,\nsonne au loin, dans le vaste monde.\n\nSonne au loin, jusqu’à la maison\noù les fleurs éclosent.\nSi tu vois une rose,\ndis-lui que je la salue.",
+            "by": "Camille",
+            "year": 2026,
+            "source": null
+          }
+        },
+        {
+          "id": "de-eichendorff-mondnacht",
+          "lang": "de",
+          "title": "Mondnacht",
+          "author": "Joseph von Eichendorff",
+          "year": 1837,
+          "text": "Es war, als hätt’ der Himmel\nDie Erde still geküßt,\nDaß sie im Blütenschimmer\nVon ihm nun träumen müßt’.\n\nDie Luft ging durch die Felder,\nDie Aehren wogten sacht,\nEs rauschten leis die Wälder,\nSo sternklar war die Nacht.\n\nUnd meine Seele spannte\nWeit ihre Flügel aus,\nFlog durch die stillen Lande,\nAls flöge sie nach Haus.",
+          "source": "https://de.wikisource.org/wiki/Mondnacht",
+          "translation": {
+            "lang": "fr",
+            "title": "Nuit de lune",
+            "text": "C’était comme si le ciel\navait doucement embrassé la terre,\npour que dans l’éclat des fleurs\nelle dût maintenant rêver de lui.\n\nL’air passait à travers les champs,\nles épis ondulaient doucement,\nles forêts bruissaient à peine,\nsi étoilée était la nuit.\n\nEt mon âme déploya\nlargement ses ailes,\nvola à travers les terres silencieuses,\ncomme si elle rentrait à la maison.",
+            "by": "Camille",
+            "year": 2026,
+            "source": null
+          }
+        },
+        {
+          "id": "de-moerike-er-ists",
+          "lang": "de",
+          "title": "Er ist’s",
+          "author": "Eduard Mörike",
+          "year": 1832,
+          "text": "Frühling läßt sein blaues Band\nWieder flattern durch die Lüfte;\nSüße, wohlbekannte Düfte\nStreifen ahnungsvoll das Land.\nVeilchen träumen schon,\nWollen balde kommen.\n– Horch, von fern ein leiser Harfenton!\nFrühling, ja du bist’s!\nDich hab’ ich vernommen!",
+          "source": "https://de.wikisource.org/wiki/Er_ist%E2%80%99s",
+          "translation": {
+            "lang": "fr",
+            "title": "C’est lui",
+            "text": "Le printemps laisse son ruban bleu\nflotter de nouveau dans les airs ;\nde doux parfums bien connus\neffleurent le pays, pleins de pressentiments.\nLes violettes rêvent déjà,\nveulent bientôt venir.\n– Écoute, au loin, un léger son de harpe !\nPrintemps, oui, c’est toi !\nC’est toi que j’ai entendu !",
+            "by": "Camille",
+            "year": 2026,
+            "source": null
+          }
+        },
+        {
+          "id": "de-hoelderlin-haelfte-des-lebens",
+          "lang": "de",
+          "title": "Hälfte des Lebens",
+          "author": "Friedrich Hölderlin",
+          "year": 1805,
+          "text": "Mit gelben Birnen hänget\nUnd voll mit wilden Rosen\nDas Land in den See,\nIhr holden Schwäne,\nUnd trunken von Küssen\nTunkt ihr das Haupt\nIns heilignüchterne Wasser.\n\nWeh mir, wo nehm ich, wenn\nEs Winter ist, die Blumen, und wo\nDen Sonnenschein,\nUnd Schatten der Erde?\nDie Mauern stehn\nSprachlos und kalt, im Winde\nKlirren die Fahnen.",
+          "source": "https://de.wikisource.org/wiki/H%C3%A4lfte_des_Lebens",
+          "translation": {
+            "lang": "fr",
+            "title": "Moitié de la vie",
+            "text": "De poires jaunes chargée\net pleine de roses sauvages\nla terre penche dans le lac,\nô cygnes gracieux,\net, ivres de baisers,\nvous plongez la tête\ndans l’eau saintement sobre.\n\nHélas, où prendrai-je, quand\nce sera l’hiver, les fleurs, et où\nla lumière du soleil\net l’ombre de la terre ?\nLes murs se dressent\nmuets et froids, dans le vent\ngrincent les girouettes.",
+            "by": "Camille",
+            "year": 2026,
+            "source": null,
+            "note": "« Heilignüchtern » est un mot de Hölderlin, « saintement sobre » ; les « Fahnen » sont ici les girouettes des toits.",
+            "noteLang": "fr"
+          }
+        },
+        {
+          "id": "de-uhland-fruehlingsglaube",
+          "lang": "de",
+          "title": "Frühlingsglaube",
+          "author": "Ludwig Uhland",
+          "year": 1813,
+          "text": "Die linden Lüfte sind erwacht,\nSie säuseln und weben Tag und Nacht,\nSie schaffen an allen Enden.\nO frischer Duft, o neuer Klang!\nNun armes Herze, sey nicht bang!\nNun muß sich Alles, Alles wenden.\n\nDie Welt wird schöner mit jedem Tag,\nMan weiß nicht, was noch werden mag,\nDas Blühen will nicht enden.\nEs blüht das fernste, tiefste Thal.\nNun armes Herz, vergiß der Quaal,\nNun muß sich Alles, Alles wenden.",
+          "source": "https://de.wikisource.org/wiki/Fr%C3%BChlingsglaube",
+          "translation": {
+            "lang": "fr",
+            "title": "Foi du printemps",
+            "text": "Les douces brises se sont éveillées,\nelles murmurent et tissent jour et nuit,\nelles œuvrent de tous côtés.\nÔ parfum frais, ô son nouveau !\nMaintenant, pauvre cœur, n’aie pas peur !\nMaintenant tout, tout doit changer.\n\nLe monde devient plus beau chaque jour,\non ne sait ce qui peut encore advenir,\nla floraison ne veut pas finir.\nElle fleurit, la vallée la plus lointaine, la plus profonde.\nMaintenant, pauvre cœur, oublie ton tourment,\nmaintenant tout, tout doit changer.",
+            "by": "Camille",
+            "year": 2026,
+            "source": null
+          }
+        },
+        {
+          "id": "de-storm-die-stadt",
+          "lang": "de",
+          "title": "Die Stadt",
+          "author": "Theodor Storm",
+          "year": 1852,
+          "text": "Am grauen Strand, am grauen Meer\nUnd seitab liegt die Stadt;\nDer Nebel drückt die Dächer schwer,\nUnd durch die Stille braust das Meer\nEintönig um die Stadt.\n\nEs rauscht kein Wald, es schlägt im Mai\nKein Vogel ohn’ Unterlaß;\nDie Wandergans mit hartem Schrei\nNur fliegt in Herbstesnacht vorbei,\nAm Strande weht das Gras.\n\nDoch hängt mein ganzes Herz an dir,\nDu graue Stadt am Meer;\nDer Jugend Zauber für und für\nRuht lächelnd doch auf dir, auf dir,\nDu graue Stadt am Meer.",
+          "source": "https://de.wikisource.org/wiki/Die_Stadt_(Storm)",
+          "translation": {
+            "lang": "fr",
+            "title": "La Ville",
+            "text": "Sur la grève grise, au bord de la mer grise,\net à l’écart, se trouve la ville ;\nle brouillard pèse lourd sur les toits,\net dans le silence la mer gronde\nmonotone autour de la ville.\n\nNulle forêt ne bruit, nul oiseau\nen mai ne chante sans relâche ;\nseule l’oie sauvage au cri dur\npasse dans la nuit d’automne,\nsur la grève l’herbe ondoie.\n\nMais tout mon cœur tient à toi,\ntoi, ville grise au bord de la mer ;\nle charme de la jeunesse, à tout jamais,\nrepose en souriant sur toi, sur toi,\ntoi, ville grise au bord de la mer.",
+            "by": "Camille",
+            "year": 2026,
+            "source": null
+          }
+        },
+        {
+          "id": "de-rilke-herbsttag",
+          "lang": "de",
+          "title": "Herbsttag",
+          "author": "Rainer Maria Rilke",
+          "year": 1906,
+          "text": "Herr: es ist Zeit. Der Sommer war sehr groß.\nLeg Deinen Schatten auf die Sonnenuhren\nund auf den Fluren laß die Winde los.\n\nBefiehl den letzten Früchten voll zu sein;\ngieb ihnen noch zwei südlichere Tage\ndränge sie zur Vollendung hin und jage\ndie letzte Süße in den schweren Wein.\n\nWer jetzt kein Haus hat baut sich keines mehr.\nWer jetzt allein ist wird es lange bleiben,\nwird wachen, lesen, lange Briefe schreiben\nund wird in den Alleen hin und her\nunruhig wandern wenn die Blätter treiben.",
+          "source": "https://de.wikisource.org/wiki/Herbsttag",
+          "translation": {
+            "lang": "fr",
+            "title": "Jour d’automne",
+            "text": "Seigneur : il est temps. L’été fut très grand.\nPose ton ombre sur les cadrans solaires\net sur les plaines lâche les vents.\n\nOrdonne aux derniers fruits d’être pleins ;\ndonne-leur encore deux jours plus méridionaux,\npresse-les vers leur accomplissement et chasse\nla dernière douceur dans le vin lourd.\n\nQui n’a pas de maison maintenant n’en bâtira plus.\nQui est seul maintenant le restera longtemps,\nveillera, lira, écrira de longues lettres\net dans les allées, de long en large,\nerrera, inquiet, quand les feuilles dérivent.",
+            "by": "Camille",
+            "year": 2026,
+            "source": null
+          }
+        },
+        {
+          "id": "de-rilke-herbst",
+          "lang": "de",
+          "title": "Herbst",
+          "author": "Rainer Maria Rilke",
+          "year": 1906,
+          "text": "Die Blätter fallen, fallen wie von weit,\nals welkten in den Himmeln ferne Gärten;\nsie fallen mit verneinender Gebärde.\n\nUnd in den Nächten fällt die schwere Erde\naus allen Sternen in die Einsamkeit.\n\nWir alle fallen. Diese Hand da fällt.\nUnd sieh dir andre an: es ist in allen.\n\nUnd doch ist Einer welcher dieses Fallen\nunendlich sanft in seinen Händen hält.",
+          "source": "https://de.wikisource.org/wiki/Herbst_(Rilke)",
+          "translation": {
+            "lang": "fr",
+            "title": "Automne",
+            "text": "Les feuilles tombent, tombent comme de loin,\ncomme si se fanaient dans les cieux des jardins lointains ;\nelles tombent avec un geste qui dit non.\n\nEt dans les nuits la lourde terre tombe\nde toutes les étoiles dans la solitude.\n\nNous tombons tous. Cette main, là, tombe.\nEt regarde les autres : c’est en tous.\n\nEt pourtant il est Quelqu’un qui tient cette chute\ninfiniment doucement dans ses mains.",
+            "by": "Camille",
+            "year": 2026,
+            "source": null
+          }
+        },
+        {
+          "id": "de-rilke-der-panther",
+          "lang": "de",
+          "title": "Der Panther",
+          "author": "Rainer Maria Rilke",
+          "year": 1907,
+          "text": "Sein Blick ist vom Vorübergehn der Stäbe\nso müd geworden, daß er nichts mehr hält.\nIhm ist, als ob es tausend Stäbe gäbe\nund hinter tausend Stäben keine Welt.\n\nDer weiche Gang geschmeidig starker Schritte,\nder sich im allerkleinsten Kreise dreht,\nist wie ein Tanz von Kraft um eine Mitte,\nin der betäubt ein großer Wille steht.\n\nNur manchmal schiebt der Vorhang der Pupille\nsich lautlos auf –. Dann geht ein Bild hinein,\ngeht durch der Glieder angespannte Stille –\nund hört im Herzen auf zu sein.",
+          "source": "https://de.wikisource.org/wiki/Der_Panther",
+          "translation": {
+            "lang": "fr",
+            "title": "La Panthère",
+            "text": "Son regard, à force de voir passer les barreaux,\nest devenu si las qu’il ne retient plus rien.\nIl lui semble qu’il y ait mille barreaux\net derrière mille barreaux, aucun monde.\n\nLa démarche souple aux pas puissants et déliés,\nqui tourne dans le plus petit des cercles,\nest comme une danse de force autour d’un centre\noù se tient, étourdie, une grande volonté.\n\nParfois seulement le rideau de la pupille\nse lève sans bruit –. Alors une image entre,\ntraverse le silence tendu des membres –\net cesse d’être dans le cœur.",
+            "by": "Camille",
+            "year": 2026,
+            "source": null
+          }
+        },
+        {
+          "id": "de-lasker-schueler-weltende",
+          "lang": "de",
+          "title": "Weltende",
+          "author": "Else Lasker-Schüler",
+          "year": 1905,
+          "yearNote": "text from Die gesammelten Gedichte, 1917",
+          "text": "Es ist ein Weinen in der Welt,\nAls ob der liebe Gott gestorben wär,\nUnd der bleierne Schatten, der niederfällt,\nLastet grabeschwer.\n\nKomm, wir wollen uns näher verbergen …\nDas Leben liegt in aller Herzen\nWie in Särgen.\n\nDu! wir wollen uns tief küssen –\nEs pocht eine Sehnsucht an die Welt,\nAn der wir sterben müssen.",
+          "source": "https://de.wikisource.org/wiki/Weltende",
+          "translation": {
+            "lang": "fr",
+            "title": "Fin du monde",
+            "text": "Il y a des pleurs dans le monde,\ncomme si le bon Dieu était mort,\net l’ombre de plomb qui tombe\npèse lourd comme une tombe.\n\nViens, cachons-nous plus près l’un de l’autre …\nLa vie gît dans tous les cœurs\ncomme dans des cercueils.\n\nToi ! embrassons-nous profondément –\nune nostalgie frappe à la porte du monde,\nune nostalgie dont nous devons mourir.",
+            "by": "Camille",
+            "year": 2026,
+            "source": null
+          }
+        },
+        {
+          "id": "de-morgenstern-der-lattenzaun",
+          "lang": "de",
+          "title": "Der Lattenzaun",
+          "author": "Christian Morgenstern",
+          "year": 1905,
+          "yearNote": "text from Alle Galgenlieder",
+          "text": "Es war einmal ein Lattenzaun,\nmit Zwischenraum, hindurchzuschaun.\n\nEin Architekt, der dieses sah,\nstand eines Abends plötzlich da —\n\nund nahm den Zwischenraum heraus\nund baute draus ein großes Haus.\n\nDer Zaun indessen stand ganz dumm,\nmit Latten ohne was herum.\n\nEin Anblick gräßlich und gemein.\nDrum zog ihn der Senat auch ein.\n\nDer Architekt jedoch entfloh\nnach Afri — od — Ameriko.",
+          "source": "https://de.wikisource.org/wiki/Der_Lattenzaun",
+          "translation": {
+            "lang": "fr",
+            "title": "La Palissade",
+            "text": "Il était une fois une palissade\navec du vide entre, pour qu’on regarde.\n\nUn architecte, qui vit cela,\nun soir soudain se trouva là —\n\net ôta le vide d’entre les lattes\net en bâtit une grande maison, en hâte.\n\nLa palissade resta là, toute bête,\navec des lattes sans rien autour d’elles.\n\nSpectacle affreux et bien vulgaire.\nAussi le Sénat la fit-il soustraire.\n\nL’architecte pourtant s’enfuit\nen Afri — ou — Amériqui.",
+            "by": "Camille",
+            "year": 2026,
+            "source": null,
+            "note": "Le jeu de Morgenstern tient à ses rimes et à ce vide dont on fait une maison ; les rimes sont refaites en français dans le même esprit (« en hâte » est ajouté pour la rime), et « Afri — od — Ameriko » devient « Afri — ou — Amériqui », des noms aussi brouillés que la fuite de l'architecte.",
+            "noteLang": "fr"
+          }
+        },
+        {
+          "id": "de-morgenstern-das-aesthetische-wiesel",
+          "lang": "de",
+          "title": "Das ästhetische Wiesel",
+          "author": "Christian Morgenstern",
+          "year": 1905,
+          "yearNote": "text from Alle Galgenlieder",
+          "text": "Ein Wiesel\nsaß auf einem Kiesel\ninmitten Bachgeriesel.\n\nWißt ihr,\nweshalb?\n\nDas Mondkalb\nverriet es mir\nim Stillen:\n\nDas raffinier-\nte Tier\ntat’s um des Reimes willen.",
+          "source": "https://de.wikisource.org/wiki/Das_aesthetische_Wiesel",
+          "translation": {
+            "lang": "fr",
+            "title": "La Belette esthétique",
+            "text": "Une belette\nsur un galet,\nau milieu d’un ruisselet.\n\nSavez-vous\npourquoi ?\n\nLe veau-de-lune\nme l’a dit\ntout bas :\n\nla bête raf-\nfinée\nl’a fait pour la rime.",
+            "by": "Camille",
+            "year": 2026,
+            "source": null,
+            "note": "Tout le sel du poème : la belette n'est assise sur un caillou au milieu d'un ruisseau (Wiesel, Kiesel, Bachgeriesel) que pour la rime ; en français, elle s'assied sur un galet dans un ruisselet pour la même raison. « Mondkalb » (un nigaud) devient « le veau-de-lune ».",
+            "noteLang": "fr"
+          }
+        }
+      ]
+    </script>
+
+    <script>
+      const P = {
+        offset: 0,
+        $: (s) => widget.body.querySelector(s),
+        el(tag, cls, text) {
+          const e = document.createElement(tag);
+          if (cls) e.className = cls;
+          if (text) e.textContent = text;
+          return e;
+        },
+
+        // The poems, read defensively (the list is ours, but a bad entry shouldn't stop the others).
+        read() {
+          let list = [];
+          try {
+            list = JSON.parse(document.getElementById('pod-data').textContent);
+          } catch {
+            list = [];
+          }
+          const text = (v) => typeof v === 'string' && v.trim() !== '';
+          const ok = (Array.isArray(list) ? list : []).filter(
+            (p) => p && (p.lang === 'fr' || p.lang === 'de') && text(p.title) && text(p.author) && text(p.text),
+          );
+          return { fr: ok.filter((p) => p.lang === 'fr'), de: ok.filter((p) => p.lang === 'de') };
+        },
+
+        // A day's number: whole local days since 1 January 2026, the same poem everywhere that day.
+        dayNumber(d) {
+          return Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(2026, 0, 1)) / 86400000);
+        },
+        dateOf(offset) {
+          const d = new Date();
+          return new Date(d.getFullYear(), d.getMonth(), d.getDate() + offset);
+        },
+        // French and German in turn, each list in its own order.
+        poemOf(n) {
+          const { fr, de } = P.poems;
+          const lists = [fr, de].filter((l) => l.length);
+          if (!lists.length) return null;
+          const k = ((n % 2) + 2) % 2;
+          const list = lists[lists.length === 2 ? k : 0];
+          const i = Math.floor(n / 2);
+          return list[((i % list.length) + list.length) % list.length];
+        },
+
+        // Verse: a stanza a paragraph, a line a block; text set as text, never markup. Prose (a prose translation): its
+        // paragraphs as they come, the lines inside one run on.
+        verse(box, text, prose) {
+          box.classList.toggle('prose', !!prose);
+          if (prose) {
+            box.replaceChildren(...text.split(/\n\s*\n/).map((par) => P.el('p', 'pod-stanza', par.replace(/\s*\n\s*/g, ' ').trim())));
+            return;
+          }
+          box.replaceChildren(
+            ...text.split(/\n\s*\n/).map((stanza) => {
+              const p = P.el('p', 'pod-stanza');
+              for (const line of stanza.split('\n')) p.append(P.el('span', 'pod-line', line.replace(/^\s+/, (s) => ' '.repeat(s.length)) || ' '));
+              return p;
+            }),
+          );
+        },
+        link(href, text) {
+          const a = P.el('a', 'ext-link', text);
+          a.href = href;
+          return a;
+        },
+        draw(announce) {
+          const date = P.dateOf(P.offset);
+          const poem = P.poemOf(P.dayNumber(date));
+          P.$('.pod-day').textContent = new Intl.DateTimeFormat('fr', { weekday: 'long', day: 'numeric', month: 'long' }).format(date);
+          P.$('.pod-next').disabled = P.offset >= 0;
+          const original = P.$('.pod-version.original');
+          const translated = P.$('.pod-version.translation');
+          if (!poem) {
+            original.querySelector('h2').textContent = 'Pas de poème';
+            original.querySelector('.pod-by').textContent = '';
+            original.querySelector('.pod-text').replaceChildren();
+            original.querySelector('.pod-credits').replaceChildren();
+            P.tabs(false);
+            return;
+          }
+          original.lang = poem.lang;
+          original.querySelector('h2').textContent = poem.title;
+          original.querySelector('.pod-by').textContent = poem.author + (poem.year ? ', ' + poem.year : '');
+          P.verse(original.querySelector('.pod-text'), poem.text);
+          const t = poem.translation && typeof poem.translation.text === 'string' && poem.translation.text.trim() ? poem.translation : null;
+          const showT = !!t;
+          // Each tab named in its own language: "Français" or "Deutsch", "Traduction" or "Übersetzung".
+          const tabO = P.$('#pod-tab-o');
+          const tabT = P.$('#pod-tab-t');
+          tabO.lang = poem.lang;
+          tabO.textContent = poem.lang === 'de' ? 'Deutsch' : 'Français';
+          P.tabs(showT);
+          if (showT) {
+            translated.lang = t.lang || (poem.lang === 'fr' ? 'de' : 'fr');
+            translated.querySelector('h2').textContent = t.title || poem.title;
+            // Said in the translation's own language: "traduit par Camille", "übersetzt von Camille".
+            const by = t.by || t.translator || (translated.lang === 'de' ? 'unbekannt' : 'inconnu');
+            translated.querySelector('.pod-by').textContent =
+              (translated.lang === 'de' ? 'übersetzt von ' : 'traduit par ') + by + (t.year ? ', ' + t.year : '');
+            // A translator's note (Camille writes them in English): its own language said, folded.
+            const note = translated.querySelector('.pod-note');
+            const hasNote = typeof t.note === 'string' && t.note.trim() !== '';
+            note.hidden = !hasNote;
+            note.open = false;
+            note.querySelector('p').textContent = hasNote ? t.note : '';
+            note.querySelector('p').lang = t.noteLang || 'en';
+            P.verse(translated.querySelector('.pod-text'), t.text, t.prose === true);
+            tabT.lang = translated.lang;
+            tabT.textContent = translated.lang === 'de' ? 'Übersetzung' : 'Traduction';
+            // The translation's source, on its tab, when it has one (Camille's have none: the translator is the credit).
+            const tc = translated.querySelector('.pod-credits');
+            const tSource = typeof t.source === 'string' && /^https:\/\//.test(t.source);
+            tc.hidden = !tSource;
+            tc.replaceChildren(...(tSource ? ['Traduction sur ', P.link(t.source, 'Wikisource'), '.'] : []));
+          }
+          // The original's source, on its tab.
+          const credits = original.querySelector('.pod-credits');
+          credits.replaceChildren();
+          if (typeof poem.source === 'string' && /^https:\/\//.test(poem.source))
+            credits.append('Texte original sur ', P.link(poem.source, 'Wikisource'), '. ');
+          credits.append('Domaine public.');
+          if (announce) {
+            const said = P.$('.pod-said');
+            said.textContent = P.$('.pod-day').textContent + ' : ' + poem.title + ', ' + poem.author + '.';
+          }
+        },
+        // Tabs or none: with a translation, the two versions as tab panels, the original shown (each poem opens on it);
+        // without, the original alone, no tablist.
+        tabs(on) {
+          P.$('.pod-tabs').hidden = !on;
+          P.$('.pod-version.translation').hidden = !on;
+          for (const [panel, tab] of [
+            [P.$('#pod-panel-o'), 'pod-tab-o'],
+            [P.$('#pod-panel-t'), 'pod-tab-t'],
+          ]) {
+            if (on) {
+              panel.setAttribute('role', 'tabpanel');
+              panel.setAttribute('aria-labelledby', tab);
+              panel.tabIndex = 0;
+            } else {
+              panel.removeAttribute('role');
+              panel.removeAttribute('aria-labelledby');
+              panel.removeAttribute('tabindex');
+            }
+          }
+          P.show('o', false);
+        },
+        show(which, focus) {
+          for (const k of ['o', 't']) {
+            const tab = P.$('#pod-tab-' + k);
+            const on = k === which;
+            tab.setAttribute('aria-selected', String(on));
+            tab.tabIndex = on ? 0 : -1;
+            P.$('#pod-panel-' + k).classList.toggle('off', !on);
+            if (on && focus) tab.focus();
+          }
+        },
+        step(by) {
+          P.offset = Math.min(0, P.offset + by);
+          P.draw(true);
+        },
+        // The day may have turned while the page stayed open: the new poem when it's seen again (no timer).
+        today: null,
+        seen() {
+          const n = P.dayNumber(new Date());
+          if (P.today !== null && n !== P.today && P.offset === 0) P.draw(false);
+          P.today = n;
+        },
+      };
+
+      widget.addEventListener('load', () => {
+        P.poems = P.read();
+        P.$('.pod-prev').addEventListener('click', () => P.step(-1));
+        P.$('.pod-next').addEventListener('click', () => {
+          P.step(1);
+          // At today, › is off: the focus goes to ‹, not lost.
+          if (P.$('.pod-next').disabled) P.$('.pod-prev').focus();
+        });
+        // The tabs: a click, or ← → Home End on them (moving and showing at once, as WAI-ARIA's tabs with automatic
+        // activation).
+        const tablist = P.$('.pod-tabs');
+        tablist.addEventListener('click', (e) => {
+          const tab = e.target.closest('[role="tab"]');
+          if (tab) P.show(tab.id.slice(-1), true);
+        });
+        tablist.addEventListener('keydown', (e) => {
+          if (e.altKey || e.ctrlKey || e.metaKey) return;
+          const now = P.$('[role="tab"][aria-selected="true"]').id.slice(-1);
+          const to = { ArrowLeft: now === 'o' ? 't' : 'o', ArrowRight: now === 'o' ? 't' : 'o', Home: 'o', End: 't' }[e.key];
+          if (!to) return;
+          e.preventDefault();
+          P.show(to, true);
+        });
+        // ← → step a day, from anywhere in the widget but a link or the tabs.
+        P.$('.pod').addEventListener('keydown', (e) => {
+          if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest('a, [role="tablist"]')) return;
+          if (e.key === 'ArrowLeft' || (e.key === 'ArrowRight' && P.offset < 0)) {
+            e.preventDefault();
+            P.step(e.key === 'ArrowLeft' ? -1 : 1);
+          }
+        });
+        P.$('.pod').addEventListener('click', (e) => {
+          const a = e.target.closest('a');
+          if (a) (e.preventDefault(), widget.openURL(a.href));
+        });
+        document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && P.seen());
+        P.draw(false);
+        P.seen();
+      });
+      widget.addEventListener('refresh', () => {
+        P.seen();
+        P.draw(false);
+      });
+    </script>
+  </body>
+</html>

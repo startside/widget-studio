@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Our own mark: an illuminated initial, a gilt pointed arch on rubric red. -->
+  <rect width="64" height="64" rx="12" fill="#8c1d1d"/>
+  <rect x="6" y="6" width="52" height="52" rx="8" fill="none" stroke="#d6b25e" stroke-width="2.5"/>
+  <path d="M20 50V30c0-9 5-16 12-20 7 4 12 11 12 20v20" fill="#21386e" stroke="#d6b25e" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M32 18v32M24 34h16" stroke="#d6b25e" stroke-width="2.5" stroke-linecap="round"/>
+  <circle cx="32" cy="34" r="3.2" fill="#f3ead6"/>
+</svg>

@@ -1,0 +1,367 @@
+<!doctype html>
+<!--
+  Big Words, ported from Simon Willison's tool: https://tools.simonwillison.net/big-words
+  (https://github.com/simonw/tools/blob/main/big-words.html, Apache License 2.0, © Simon Willison).
+  Ported to SWA 1.0 faithfully: "Big Words" in heavy white type on black, centred, as big as the box lets it be; a
+  double-click (or a double tap) opens the slide's settings: Text, Text color, Background, the gradient with its second
+  color and angle, Font, Weight, Size, Italic, Uppercase, the drop shadow with its color and blur, in the original's
+  order; the text's inline Markdown (**bold**, *italic*, _underline_, `code`, \ escaping), a line break a line; the
+  uppercase applied before the Markdown (code included, its quirk); "double-click to edit" at the bottom, fading after
+  4 seconds. What SWA asked to change, or what broke on a start page:
+  - "Slide settings" are the widget's settings, opened by the same double-click where the host keeps them
+    (openPreferences), in place of the original's own panel sliding in from the right; they apply as they change, as
+    the original's preview did, and the host keeps them: no "Save URL" (the address is the page's, not the widget's)
+    and no Reset (the host's settings hold no button of the widget's);
+  - the colours are typed (#1e3a8a, or any CSS colour): SWA's settings have no colour picker; one that doesn't read as
+    a colour falls back to the original's default;
+  - Text is one line: the host's text field has none of a textarea's line breaks (a text that holds some still breaks
+    there);
+  - the size is a share of the box's shorter side (cqmin), from 3 to 30 as before: the original's vmin was the
+    window's, and a widget is a box in it; on the page the box is a 16:9 slide;
+  - the Markdown is drawn as elements, never the typed text as markup; markers crossing each other (**a _b** c_) close
+    the inner one where the outer ends, where the original left it to the browser;
+  - the hint is in the text's colour at 70% (the original's white at 35% read at 3.0:1 on black, under 4.5:1), and the words are a
+    button for the keyboard: Enter or Space opens the settings, as the double-click does;
+  - its whole box is the slide: the background as the widget's own (setChromeColor), the frame's padding gone.
+  And, the original filling a window: maximized, it fills the window; a full-screen button at the top right, shown
+  while the pointer is over the slide or the keyboard on it (always on a touch screen).
+-->
+<html lang="en">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <!-- Edge to edge: the slide is the whole box, no host padding round it. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Big Words</title>
+    <meta
+      name="description"
+      content="Words as big as the box: your text, colours, a gradient, a font and a shadow; double-click to edit. Simon Willison's tool, as a widget."
+    />
+    <meta name="author" content="Simon Willison, ported by Startside" />
+    <meta name="category" content="From the lab" />
+    <meta name="version" content="1.0" />
+    <meta name="apiVersion" content="1.0" />
+    <!-- Its own look only: the colours are the slide, flattened to the page's they'd be gone. -->
+    <meta name="looks" content="own" />
+    <meta name="background" content="#000000" />
+    <meta name="backgroundDark" content="#000000" />
+    <!-- Made for a whole window, as the original: maximized, it fills it. -->
+    <meta name="maximize" content="fill" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23000'/%3E%3Cpath d='M4 3h4.6c2 0 3 .9 3 2.4 0 1-.6 1.7-1.5 2 1.1.2 1.9 1 1.9 2.2 0 1.7-1.2 2.4-3.3 2.4H4zm2.3 3.8h1.9c.8 0 1.2-.4 1.2-1s-.4-1-1.2-1H6.3zm0 3.7h2.1c.9 0 1.3-.4 1.3-1.1s-.4-1.1-1.3-1.1H6.3z' fill='%23fff'/%3E%3C/svg%3E"
+    />
+    <style>
+      /* The slide is its whole box: on the page a 16:9 slide, the words sized by its shorter side as the original's by
+         the window's. */
+      .bw {
+        position: relative;
+        aspect-ratio: 16 / 9;
+        container-type: size;
+        overflow: hidden;
+        background: #000;
+        color: #fff;
+        cursor: default;
+        -webkit-user-select: none;
+        user-select: none;
+        touch-action: manipulation;
+      }
+      /* Maximized or full screen: the window's height. */
+      :root.uwa-full-size .bw,
+      :root.uwa-full-window .bw {
+        aspect-ratio: auto;
+        height: 100dvh;
+      }
+      .bw .stage {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 4cqmin;
+        box-sizing: border-box;
+      }
+      .bw .words {
+        text-align: center;
+        line-height: 1.05;
+        word-break: break-word;
+        max-width: 100%;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        font-weight: 800;
+        font-size: 12cqmin;
+        border-radius: 4px;
+      }
+      .bw .words:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 4px;
+      }
+      .bw .hint {
+        position: absolute;
+        bottom: 12px;
+        left: 50%;
+        transform: translateX(-50%);
+        opacity: 0.7;
+        font-size: 12px;
+        font-weight: normal;
+        white-space: nowrap;
+        pointer-events: none;
+        transition: opacity 0.5s ease;
+      }
+      .bw .hint.fade {
+        opacity: 0;
+      }
+      /* Full screen, at the top right: there while the pointer is over the slide or the keyboard in it, always on a
+         touch screen. */
+      .bw .fs {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        width: 32px;
+        height: 32px;
+        padding: 4px;
+        border: 0;
+        border-radius: 4px;
+        background: none;
+        color: inherit;
+        cursor: pointer;
+        opacity: 0;
+        transition: opacity 0.3s;
+      }
+      .bw:hover .fs,
+      .bw:focus-within .fs {
+        opacity: 1;
+      }
+      @media (hover: none) {
+        .bw .fs {
+          opacity: 1;
+        }
+      }
+      .bw .fs:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 1px;
+      }
+      .bw .fs svg {
+        display: block;
+        width: 24px;
+        height: 24px;
+      }
+      :root.uwa-full-size .bw .fs,
+      :root.uwa-full-window .bw .fs {
+        top: 2cqh;
+        right: 2cqh;
+        --icon: max(24px, min(2.4cqw, 3.6cqh));
+        width: calc(var(--icon) + 8px);
+        height: calc(var(--icon) + 8px);
+      }
+      :root.uwa-full-size .bw .fs svg,
+      :root.uwa-full-window .bw .fs svg {
+        width: var(--icon);
+        height: var(--icon);
+      }
+      .bw [hidden] {
+        display: none;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .bw .hint,
+        .bw .fs {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <label>Text <textarea name="text">Big Words</textarea></label>
+      <label>Text color <input type="text" name="color" value="#ffffff" data-hint="A colour: #ffffff, white…" /></label>
+      <label>Background <input type="text" name="bgcolor" value="#000000" data-hint="A colour: #000000, black…" /></label>
+      <label>Gradient background <input type="checkbox" name="gradient" /></label>
+      <label>Second color <input type="text" name="bgcolor2" value="#1e3a8a" data-when="gradient=true" data-hint="A colour: #1e3a8a, navy…" /></label>
+      <label>Angle <input type="range" name="angle" min="0" max="360" step="1" value="135" data-when="gradient=true" data-hint="In degrees." /></label>
+      <label
+        >Font
+        <select name="font">
+          <option value="system">System sans-serif</option>
+          <option value="serif">Serif</option>
+          <option value="mono">Monospace</option>
+          <option value="impact">Impact</option>
+          <option value="georgia">Georgia</option>
+          <option value="comic">Comic Sans MS</option>
+          <option value="courier">Courier</option>
+        </select></label
+      >
+      <label
+        >Weight
+        <select name="weight">
+          <option value="400">Regular</option>
+          <option value="700">Bold</option>
+          <option value="800" selected>Heavy</option>
+          <option value="900">Black</option>
+        </select></label
+      >
+      <label>Size <input type="range" name="size" min="3" max="30" step="0.5" value="12" data-hint="A share of the box's shorter side, in %." /></label>
+      <label>Italic <input type="checkbox" name="italic" /></label>
+      <label>Uppercase <input type="checkbox" name="uppercase" /></label>
+      <label>Drop shadow <input type="checkbox" name="shadow" /></label>
+      <label>Shadow color <input type="text" name="shadowColor" value="#ffffff" data-when="shadow=true" data-hint="A colour: #ffffff, white…" /></label>
+      <label>Blur <input type="range" name="shadowBlur" min="0" max="80" step="1" value="12" data-when="shadow=true" data-hint="In pixels." /></label>
+    </form>
+    <div class="bw">
+      <div class="stage">
+        <div class="words" role="button" tabindex="0" aria-description="Double-click, Enter or Space to edit"></div>
+      </div>
+      <div class="hint" aria-hidden="true">double-click to edit</div>
+      <button type="button" class="fs" aria-label="Full screen" aria-pressed="false" title="Full screen" hidden>
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4" />
+        </svg>
+      </button>
+    </div>
+    <script>
+      const Bw = {
+        FONTS: {
+          system: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+          serif: 'Georgia, "Times New Roman", serif',
+          mono: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+          impact: 'Impact, "Arial Black", sans-serif',
+          georgia: 'Georgia, serif',
+          comic: '"Comic Sans MS", "Comic Sans", cursive',
+          courier: '"Courier New", Courier, monospace',
+        },
+        WEIGHTS: ['400', '700', '800', '900'],
+        lastTap: 0,
+
+        el(selector) {
+          return widget.body.querySelector(selector);
+        },
+        // A typed colour, or the original's default when it doesn't read as one.
+        color(name, fallback) {
+          const v = String(widget.settings.get(name) ?? '').trim();
+          return v && CSS.supports('color', v) ? v : fallback;
+        },
+        number(name, fallback, min, max) {
+          const n = Number(widget.settings.get(name));
+          return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+        },
+
+        // The original's inline Markdown, run on the text as it ran on its escaped HTML, but with markers in place of
+        // tags: \x escapes and `code` kept aside first, then **strong**, *em*, _u_ in that order.
+        OPEN: { strong: '', em: '', u: '' },
+        CLOSE: { strong: '', em: '', u: '' },
+        line(text) {
+          const SENTINEL = '';
+          const kept = [];
+          const stash = (value) => (kept.push(value), SENTINEL + (kept.length - 1) + SENTINEL);
+          let s = text.replace(/[-]/g, '');
+          s = s.replace(/\\([\\*_`])/g, (_, ch) => stash({ text: ch }));
+          s = s.replace(/`([^`\n]+)`/g, (_, code) => stash({ code }));
+          const { OPEN: o, CLOSE: c } = Bw;
+          s = s.replace(/\*\*([^*\n]+?)\*\*/g, `${o.strong}$1${c.strong}`);
+          s = s.replace(/\*([^*\n]+?)\*/g, `${o.em}$1${c.em}`);
+          s = s.replace(/_([^_\n]+?)_/g, `${o.u}$1${c.u}`);
+          // Elements from the markers, a stack of the open ones; a close for one below the top closes those above it.
+          const root = document.createDocumentFragment();
+          const stack = [{ tag: null, node: root }];
+          const top = () => stack[stack.length - 1].node;
+          const parts = s.split(/(\d+|[-])/);
+          for (const part of parts) {
+            if (!part) continue;
+            const tag = Object.keys(o).find((t) => o[t] === part);
+            const closing = Object.keys(c).find((t) => c[t] === part);
+            const stashed = /^(\d+)$/.exec(part);
+            if (tag) {
+              const node = document.createElement(tag);
+              top().append(node);
+              stack.push({ tag, node });
+            } else if (closing) {
+              const at = stack.findLastIndex((f) => f.tag === closing);
+              if (at > 0) stack.length = at;
+            } else if (stashed) {
+              const k = kept[+stashed[1]];
+              if (k.code !== undefined) {
+                const code = document.createElement('code');
+                code.textContent = k.code;
+                top().append(code);
+              } else top().append(k.text);
+            } else top().append(part);
+          }
+          return root;
+        },
+
+        draw() {
+          const text = String(widget.settings.get('text') ?? '');
+          const shown = widget.settings.get('uppercase') ? text.toUpperCase() : text;
+          const words = Bw.el('.words');
+          const lines = shown.split('\n');
+          words.replaceChildren(...lines.flatMap((l, i) => (i ? [document.createElement('br'), Bw.line(l)] : [Bw.line(l)])));
+          words.setAttribute('aria-label', shown.trim() || 'Big Words');
+
+          const root = Bw.el('.bw');
+          const bg = Bw.color('bgcolor', '#000000');
+          root.style.color = Bw.color('color', '#ffffff');
+          root.style.background = widget.settings.get('gradient')
+            ? `linear-gradient(${Bw.number('angle', 135, 0, 360)}deg, ${bg}, ${Bw.color('bgcolor2', '#1e3a8a')})`
+            : bg;
+          if (bg !== Bw.bg) {
+            Bw.bg = bg;
+            widget.setChromeColor(null, { background: bg });
+          }
+
+          const font = String(widget.settings.get('font'));
+          const weight = String(widget.settings.get('weight'));
+          words.style.fontFamily = Bw.FONTS[font] || Bw.FONTS.system;
+          words.style.fontWeight = Bw.WEIGHTS.includes(weight) ? weight : '800';
+          words.style.fontStyle = widget.settings.get('italic') ? 'italic' : 'normal';
+          words.style.fontSize = Bw.number('size', 12, 3, 30) + 'cqmin';
+          words.style.filter = widget.settings.get('shadow')
+            ? `drop-shadow(0 0 ${Bw.number('shadowBlur', 12, 0, 80)}px ${Bw.color('shadowColor', '#ffffff')})`
+            : '';
+        },
+
+        edit() {
+          widget.openPreferences();
+        },
+        // Full screen: the button says which. Only framed on a page that can (its own page is the window already).
+        fullScreen() {
+          const fs = Bw.el('.fs');
+          fs.hidden = !(window.parent !== window && widget.canFullSize && widget.fullScreen !== undefined);
+          const on = !!widget.fullScreen;
+          fs.setAttribute('aria-pressed', String(on));
+          fs.setAttribute('aria-label', on ? 'Leave full screen' : 'Full screen');
+          fs.title = on ? 'Leave full screen (Esc)' : 'Full screen';
+          fs.querySelector('path').setAttribute('d', on ? 'M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4' : 'M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4');
+        },
+      };
+
+      widget.addEventListener('load', () => {
+        const stage = Bw.el('.stage');
+        const words = Bw.el('.words');
+        stage.addEventListener('dblclick', Bw.edit);
+        // A double tap, as the original: two taps within 350 ms.
+        stage.addEventListener('touchend', (e) => {
+          const now = Date.now();
+          if (now - Bw.lastTap < 350) {
+            e.preventDefault();
+            Bw.edit();
+          }
+          Bw.lastTap = now;
+        });
+        words.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            Bw.edit();
+          }
+        });
+        Bw.el('.fs').addEventListener('click', () => widget.setFullScreen(!widget.fullScreen));
+        Bw.fullScreen();
+        Bw.draw();
+        setTimeout(() => Bw.el('.hint').classList.add('fade'), 4000);
+      });
+      widget.addEventListener('fullscreen', () => Bw.fullScreen());
+      // New settings apply in place, as the original's preview did: no reload, the hint not shown again.
+      widget.addEventListener('settingschange', (e) => {
+        e.preventDefault();
+        Bw.draw();
+      });
+      widget.addEventListener('refresh', () => Bw.draw());
+    </script>
+  </body>
+</html>

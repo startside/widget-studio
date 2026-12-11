@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>Gift wishlist</title>
+    <meta name="description" content="A wishlist to send to the people who give you gifts, and a reminder to order one in time." />
+    <meta name="apiVersion" content="1.0" />
+    <meta name="category" content="From the lab" />
+    <meta name="version" content="3.0" />
+    <meta name="author" content="Startside team, after gift-wishlist 2.0.0" />
+    <meta name="keywords" content="gift wishlist birthday christmas list present" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='2' y='7' width='12' height='8' rx='1' fill='%23c2453d'/%3E%3Crect x='1' y='5' width='14' height='3' rx='1' fill='%23d9574e'/%3E%3Crect x='7' y='5' width='2' height='10' fill='%23f6c453'/%3E%3Cpath d='M8 5C6 1 3 2 4.5 4.5M8 5c2-4 5-3 3.5-.5' fill='none' stroke='%23f6c453' stroke-width='1.5'/%3E%3C/svg%3E"
+    />
+    <!--
+      One person's wishes, one widget. The list (each wish's text and link) is what goes with the widget when it's sent
+      (data-send) and in its link (data-share); what the person giving makes of it (which wish for which occasion,
+      bought or not) stays home, in a setting of its own. Christmas is the 25th of December; the birthday and how far
+      ahead to order are settings. A gift to order soon says so on its row; Export calendar (the ▾ menu) hands the
+      order dates to a calendar.
+      Rebuilt from "Gift wishlist" 2.0.0 (gift-wishlist-v2-0-0.swa.html), its list parser and calendar kept.
+    -->
+    <style>
+      .gw {
+        padding: 4px 8px 8px 10px;
+        font-family: var(--font-body, system-ui, sans-serif);
+        color: var(--text, light-dark(#222, #eee));
+      }
+      .gw [hidden] {
+        display: none !important;
+      }
+      .gw .gw-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .gw .gw-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 7px;
+        padding: 4px 0;
+        border-bottom: 1px solid var(--border, light-dark(#e3e6ea, #3a3f45));
+      }
+      /* The host's base gives a list item a bullet of its own. */
+      .gw .gw-row::before {
+        content: none;
+      }
+      .gw .gw-done {
+        flex: none;
+        margin: 3px 0 0;
+      }
+      .gw .gw-main {
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .gw .gw-text {
+        color: inherit;
+      }
+      .gw a.gw-text {
+        color: var(--link, light-dark(#1e5bb8, #8ab4f8));
+      }
+      .gw .gw-row.bought .gw-text {
+        color: var(--muted, light-dark(#5f6368, #a8adb3));
+        text-decoration: line-through;
+      }
+      .gw .gw-when {
+        display: block;
+        font-size: 0.85em;
+        color: var(--muted, light-dark(#5f6368, #a8adb3));
+      }
+      /* Due: said in words ("Order now"), the accent's ink only underlines it. */
+      .gw .gw-when.due {
+        font-weight: 600;
+        color: light-dark(var(--accent-ink, #a3361f), var(--accent-glow, #ff9a85));
+      }
+      /* A row's two tools: shown on hover and while the keyboard is in the row; always on a touch screen. */
+      .gw .gw-tool {
+        flex: none;
+        display: grid;
+        place-items: center;
+        width: 22px;
+        height: 22px;
+        padding: 0;
+        border: 0;
+        border-radius: 3px;
+        background: none;
+        color: var(--muted, light-dark(#5f6368, #a8adb3));
+        font: inherit;
+        cursor: pointer;
+      }
+      .gw .gw-tool svg {
+        width: 14px;
+        height: 14px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.6;
+        stroke-linecap: round;
+      }
+      .gw .gw-tool:hover {
+        color: var(--text, light-dark(#222, #eee));
+        background: var(--hover, light-dark(#eef0f3, #2c3136));
+      }
+      @media (hover: hover) and (pointer: fine) {
+        .gw .gw-row:not(:hover):not(:focus-within) .gw-tool {
+          opacity: 0;
+        }
+      }
+      .gw :focus-visible {
+        outline: 2px solid light-dark(var(--accent-ink, #1e5bb8), var(--accent-glow, #8ab4f8));
+        outline-offset: 1px;
+      }
+      .gw input[type='text'],
+      .gw input[type='url'],
+      .gw select {
+        box-sizing: border-box;
+        min-width: 0;
+        padding: 3px 5px;
+        font: inherit;
+        color: inherit;
+        background: light-dark(#fff, #1f2327);
+        border: 1px solid light-dark(#8a939c, #6b737c);
+        border-radius: 3px;
+      }
+      .gw .gw-add {
+        display: flex;
+        margin-top: 6px;
+      }
+      .gw .gw-add input {
+        flex: 1;
+      }
+      /* A wish edited in its own row: three fields and two buttons, Escape to leave. */
+      .gw .gw-editor {
+        flex: 1;
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 4px 6px;
+        align-items: center;
+        font-size: 0.9em;
+      }
+      .gw .gw-editor .gw-buttons {
+        grid-column: 1 / -1;
+        display: flex;
+        gap: 6px;
+        justify-content: flex-end;
+      }
+      .gw .gw-editor button {
+        padding: 2px 10px;
+        font: inherit;
+        cursor: pointer;
+      }
+      .gw .gw-empty {
+        margin: 4px 0 0;
+        color: var(--muted, light-dark(#5f6368, #a8adb3));
+      }
+      .gw .gw-sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <label>Title <input type="text" name="title" value="" maxlength="100" data-hint="Empty: Gift wishlist" /></label>
+      <label
+        >Birthday <input type="text" name="birthday" value="" maxlength="5" placeholder="04-23" data-hint="Month and day (04-23), for the gifts planned for it"
+      /></label>
+      <label>Order ahead <input type="number" name="lead" value="14" min="0" max="90" data-hint="Days before the birthday or Christmas" /></label>
+      <!-- The wishes: they go with the widget when it's sent, and in its link. -->
+      <input type="hidden" name="wishes" value="" data-send data-share maxlength="16000" />
+      <!-- What the giver makes of them (an occasion, bought): never sent. -->
+      <input type="hidden" name="plans" value="" />
+    </form>
+    <menu id="actions" hidden>
+      <button type="button" name="calendar" data-icon="download" data-save=".ics" disabled>Export calendar</button>
+    </menu>
+    <div class="gw">
+      <ul class="gw-list"></ul>
+      <p class="gw-empty" hidden>Nothing wished yet.</p>
+      <form class="gw-add">
+        <input type="text" name="wish" maxlength="1000" autocomplete="off" aria-label="Add a wish" placeholder="Add a wish, a link, or paste a list" />
+      </form>
+      <p class="gw-sr" role="status"></p>
+      <template class="gw-row-t">
+        <li class="gw-row">
+          <input type="checkbox" class="gw-done" />
+          <div class="gw-main"><a class="gw-text ext-link" target="_blank" rel="noopener noreferrer"></a><span class="gw-when"></span></div>
+          <button type="button" class="gw-tool gw-edit">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13l1-3.5 7-7 2.5 2.5-7 7zM9.5 4l2.5 2.5" /></svg>
+          </button>
+          <button type="button" class="gw-tool gw-remove">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+          </button>
+        </li>
+      </template>
+      <template class="gw-editor-t">
+        <form class="gw-editor">
+          <label for="gw-e-text">Wish</label><input id="gw-e-text" type="text" name="text" maxlength="1000" /> <label for="gw-e-url">Link</label
+          ><input id="gw-e-url" type="url" name="url" maxlength="2048" placeholder="https://" />
+          <label for="gw-e-for">Gift for</label>
+          <select id="gw-e-for" name="for">
+            <option value="">Not planned</option>
+            <option value="birthday">Birthday</option>
+            <option value="christmas">Christmas</option>
+          </select>
+          <p class="gw-buttons"><button type="button" class="gw-cancel">Cancel</button><button type="submit">Save</button></p>
+        </form>
+      </template>
+    </div>
+    <script>
+      // One line of a pasted list into wishes: "- text https://…", "[label](https://…)", a bare link. From 2.0.0.
+      function parseWishlist(source) {
+        return source.split(/\r?\n/).flatMap((line) => {
+          const value = line.trim().replace(/^(?:[-*•]\s+|\d+[.)]\s+)/, '');
+          if (!value) return [];
+          const links = [];
+          const note = value
+            .replace(/\[([^\]]+)\]\(([^\s)]+)\)|(?:[a-z][a-z\d+.-]*:\/\/|www\.)[^\s<>]+/gi, (match, label, target) => {
+              links.push({ text: label || '', url: (target || match).replace(/[.,;!?]+$/, '') });
+              return '';
+            })
+            .replace(/\s+/g, ' ')
+            .replace(/^[\s:–—,-]+|[\s:–—,-]+$/g, '');
+          return links.length ? links.map((link) => ({ text: [link.text, note].filter(Boolean).join(' — '), url: link.url })) : [{ text: value, url: '' }];
+        });
+      }
+
+      const G = {
+        wishes: [],
+        plans: {},
+        editing: '',
+        $: (sel) => widget.body.querySelector(sel),
+
+        // Saved data outlives code: anything unreadable is left out, never thrown.
+        readWishes() {
+          try {
+            const list = JSON.parse(widget.settings.get('wishes') || '[]');
+            if (!Array.isArray(list)) return [];
+            return list
+              .filter((w) => w && typeof w.id === 'string' && (typeof w.text === 'string' || typeof w.url === 'string'))
+              .map((w) => ({ id: w.id.slice(0, 12), text: String(w.text || '').slice(0, 1000), url: G.safeUrl(w.url) }))
+              .filter((w) => w.text || w.url);
+          } catch {
+            return [];
+          }
+        },
+        readPlans() {
+          try {
+            const raw = JSON.parse(widget.settings.get('plans') || '{}');
+            const plans = {};
+            for (const [id, p] of Object.entries(raw && typeof raw === 'object' ? raw : {})) {
+              const occasion = p && ['birthday', 'christmas'].includes(p.for) ? p.for : '';
+              if (occasion || p?.bought === true) plans[id] = { for: occasion, bought: p.bought === true };
+            }
+            return plans;
+          } catch {
+            return {};
+          }
+        },
+        // A web address only (http or https, no user name in it), else nothing.
+        safeUrl(value) {
+          const text = String(value || '').trim();
+          if (!text) return '';
+          try {
+            const url = new URL(text.startsWith('www.') ? 'https://' + text : text);
+            return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.href : '';
+          } catch {
+            return '';
+          }
+        },
+        save() {
+          const wishes = JSON.stringify(G.wishes);
+          if (wishes.length > 16000) return (G.say('The list is full: remove a wish to add another.'), false);
+          const ids = new Set(G.wishes.map((w) => w.id));
+          for (const id of Object.keys(G.plans)) if (!ids.has(id)) delete G.plans[id];
+          widget.settings.set('wishes', wishes);
+          widget.settings.set('plans', JSON.stringify(G.plans));
+          return true;
+        },
+        say: (text) => (G.$('[role="status"]').textContent = text),
+        newId: () =>
+          Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(36).padStart(2, '0'))
+            .join('')
+            .slice(0, 10),
+        label(wish) {
+          if (wish.text) return wish.text;
+          const url = new URL(wish.url);
+          return url.host.replace(/^www\./, '') + (url.pathname.length > 1 ? url.pathname.slice(0, 40) : '');
+        },
+
+        // Dates are the person's own clock's: today, a month-day's next date, and a number of days before it.
+        today() {
+          const d = new Date();
+          return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+        },
+        monthDay(value) {
+          const m = /^(\d{2})-(\d{2})$/.exec(String(value || '').trim());
+          if (!m) return null;
+          const month = +m[1];
+          const day = +m[2];
+          const probe = new Date(2000, month - 1, day);
+          return probe.getMonth() === month - 1 && probe.getDate() === day ? [month, day] : null;
+        },
+        next([month, day], today) {
+          const on = (year) => {
+            const date = new Date(year, month - 1, day);
+            return date.getMonth() === month - 1 ? date : new Date(year, 1, 28); // 29 February, in a common year
+          };
+          const date = on(today.getFullYear());
+          return date >= today ? date : on(today.getFullYear() + 1);
+        },
+        // The plan of a wish: its occasion's next date and the day to order by; null when there's none to plan.
+        when(id) {
+          const plan = G.plans[id];
+          if (!plan?.for || plan.bought) return null;
+          const md = plan.for === 'christmas' ? [12, 25] : G.monthDay(widget.settings.get('birthday'));
+          if (!md) return { for: plan.for, missing: true };
+          const today = G.today();
+          const date = G.next(md, today);
+          const lead = Math.max(0, Math.min(90, Math.round(Number(widget.settings.get('lead')) || 0)));
+          const orderBy = new Date(date.getFullYear(), date.getMonth(), date.getDate() - lead);
+          return { for: plan.for, date, orderBy, due: orderBy <= today };
+        },
+        day: (date) => date.toLocaleDateString(widget.lang?.replace('_', '-') || undefined, { day: 'numeric', month: 'short' }),
+        whenText(id) {
+          const w = G.when(id);
+          if (!w) return { text: '', due: false };
+          const occasion = w.for === 'christmas' ? 'Christmas' : 'Birthday';
+          if (w.missing) return { text: occasion + ': set the birthday in the settings', due: false };
+          return w.due
+            ? { text: 'Order now · ' + occasion + ', ' + G.day(w.date), due: true }
+            : { text: occasion + ' · order by ' + G.day(w.orderBy), due: false };
+        },
+
+        draw() {
+          const list = G.$('.gw-list');
+          const tpl = G.$('.gw-row-t').content.firstElementChild;
+          list.replaceChildren(
+            ...G.wishes.map((wish) => {
+              const li = tpl.cloneNode(true);
+              li.dataset.id = wish.id;
+              if (wish.id === G.editing) return G.editorRow(li, wish);
+              const name = G.label(wish);
+              const plan = G.plans[wish.id];
+              li.classList.toggle('bought', !!plan?.bought);
+              const box = li.querySelector('.gw-done');
+              box.checked = !!plan?.bought;
+              box.setAttribute('aria-label', 'Bought: ' + name);
+              const text = li.querySelector('.gw-text');
+              text.textContent = name;
+              if (wish.url) text.href = wish.url;
+              else text.replaceWith(Object.assign(document.createElement('span'), { className: 'gw-text', textContent: name }));
+              const when = G.whenText(wish.id);
+              const line = li.querySelector('.gw-when');
+              line.textContent = when.text;
+              line.classList.toggle('due', when.due);
+              line.hidden = !when.text;
+              li.querySelector('.gw-edit').setAttribute('aria-label', 'Edit ' + name);
+              li.querySelector('.gw-remove').setAttribute('aria-label', 'Remove ' + name);
+              return li;
+            }),
+          );
+          list.hidden = !G.wishes.length;
+          G.$('.gw-empty').hidden = !!G.wishes.length;
+          widget.setTitle((String(widget.settings.get('title') || '').trim() || 'Gift wishlist').replace(/[&<>"]/g, (c) => '&#' + c.charCodeAt(0) + ';'));
+          widget.setActionStates({ calendar: { disabled: !G.wishes.some((w) => G.when(w.id) && !G.when(w.id).missing) } });
+        },
+        editorRow(li, wish) {
+          const form = G.$('.gw-editor-t').content.firstElementChild.cloneNode(true);
+          form.elements.text.value = wish.text;
+          form.elements.url.value = wish.url;
+          form.elements.for.value = G.plans[wish.id]?.for || '';
+          li.replaceChildren(form);
+          return li;
+        },
+        edit(id) {
+          G.editing = id;
+          G.draw();
+          G.$('.gw-editor [name="text"]')?.focus();
+        },
+        // Leave the editor, the focus back on the row's edit button.
+        stopEditing() {
+          const id = G.editing;
+          G.editing = '';
+          G.draw();
+          G.$(`.gw-row[data-id="${id}"] .gw-edit`)?.focus();
+        },
+        saveEdit(form) {
+          const wish = G.wishes.find((w) => w.id === G.editing);
+          if (!wish) return G.stopEditing();
+          const text = form.elements.text.value.trim();
+          const typed = form.elements.url.value.trim();
+          const url = G.safeUrl(typed);
+          if (typed && !url) return (G.say('The link must start with http:// or https://.'), form.elements.url.focus());
+          if (!text && !url) return (G.say('A wish needs words or a link.'), form.elements.text.focus());
+          Object.assign(wish, { text, url });
+          const occasion = form.elements.for.value;
+          const bought = !!G.plans[wish.id]?.bought;
+          if (occasion || bought) G.plans[wish.id] = { for: occasion, bought };
+          else delete G.plans[wish.id];
+          if (G.save()) G.say('Saved: ' + G.label(wish));
+          G.stopEditing();
+        },
+        add(source) {
+          const items = parseWishlist(source)
+            .map((item) => ({ id: G.newId(), text: item.text.slice(0, 1000), url: G.safeUrl(item.url) }))
+            .filter((w) => w.text || w.url);
+          if (!items.length) return false;
+          const before = G.wishes.length;
+          G.wishes.push(...items.slice(0, 100));
+          if (!G.save()) {
+            G.wishes.length = before;
+            return false;
+          }
+          G.draw();
+          G.say(items.length === 1 ? 'Added: ' + G.label(items[0]) : items.length + ' wishes added');
+          return true;
+        },
+        remove(id) {
+          const i = G.wishes.findIndex((w) => w.id === id);
+          if (i < 0) return;
+          const [wish] = G.wishes.splice(i, 1);
+          G.save();
+          G.draw();
+          G.say('Removed: ' + G.label(wish));
+          const rows = G.$('.gw-list').children;
+          ((rows[i] || rows[i - 1])?.querySelector('.gw-remove') || G.$('.gw-add input')).focus();
+        },
+
+        // The plans as an iCalendar file: an all-day event on each day to order by, with a reminder at 9:00.
+        calendar() {
+          const esc = (s) => s.replace(/[\\;,]/g, (c) => '\\' + c).replace(/\r?\n/g, '\\n');
+          const ymd = (d) => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('');
+          const stamp = new Date()
+            .toISOString()
+            .replace(/[-:]/g, '')
+            .replace(/\.\d+Z/, 'Z');
+          const title = String(widget.settings.get('title') || '').trim();
+          const events = G.wishes.flatMap((wish) => {
+            const w = G.when(wish.id);
+            if (!w || w.missing) return [];
+            const occasion = (w.for === 'christmas' ? 'Christmas' : 'birthday') + (title ? ', ' + title : '');
+            const next = new Date(w.orderBy.getFullYear(), w.orderBy.getMonth(), w.orderBy.getDate() + 1);
+            return [
+              'BEGIN:VEVENT',
+              'UID:' + wish.id + '-' + w.for + '@gift-wishlist',
+              'DTSTAMP:' + stamp,
+              'DTSTART;VALUE=DATE:' + ymd(w.orderBy),
+              'DTEND;VALUE=DATE:' + ymd(next),
+              'SUMMARY:' + esc('Order ' + G.label(wish) + ' (' + occasion + ')'),
+              ...(wish.url ? ['URL:' + wish.url] : []),
+              'BEGIN:VALARM',
+              'ACTION:DISPLAY',
+              'TRIGGER:PT9H',
+              'DESCRIPTION:' + esc('Order ' + G.label(wish)),
+              'END:VALARM',
+              'END:VEVENT',
+            ];
+          });
+          // Lines folded at 75 bytes (RFC 5545, 3.1), never inside a character.
+          const fold = (line) => {
+            const parts = [''];
+            let bytes = 0;
+            for (const ch of line) {
+              const size = new TextEncoder().encode(ch).length;
+              if (bytes + size > (parts.length === 1 ? 75 : 74)) (parts.push(''), (bytes = 0));
+              parts[parts.length - 1] += ch;
+              bytes += size;
+            }
+            return parts.join('\r\n ');
+          };
+          const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Startside//Gift wishlist//EN', ...events, 'END:VCALENDAR'];
+          return lines.map(fold).join('\r\n') + '\r\n';
+        },
+
+        read() {
+          G.wishes = G.readWishes();
+          G.plans = G.readPlans();
+          if (!G.wishes.some((w) => w.id === G.editing)) G.editing = '';
+          G.draw();
+        },
+      };
+
+      widget.addEventListener('load', () => {
+        const add = G.$('.gw-add');
+        const field = add.querySelector('input');
+        add.addEventListener('submit', (e) => {
+          e.preventDefault();
+          if (G.add(field.value)) field.value = '';
+        });
+        // A pasted list (several lines) is added whole; a single line lands in the field as usual.
+        field.addEventListener('paste', (e) => {
+          const text = e.clipboardData?.getData('text/plain') || '';
+          if (!/\n\s*\S/.test(text.trim())) return;
+          e.preventDefault();
+          G.add(text);
+        });
+        const list = G.$('.gw-list');
+        list.addEventListener('change', (e) => {
+          const box = e.target.closest('.gw-done');
+          if (!box) return;
+          const id = box.closest('.gw-row').dataset.id;
+          const plan = G.plans[id] || { for: '', bought: false };
+          plan.bought = box.checked;
+          if (plan.for || plan.bought) G.plans[id] = plan;
+          else delete G.plans[id];
+          G.save();
+          G.draw();
+          G.$(`.gw-row[data-id="${id}"] .gw-done`)?.focus();
+        });
+        list.addEventListener('click', (e) => {
+          const row = e.target.closest('.gw-row');
+          if (!row) return;
+          if (e.target.closest('.gw-edit')) G.edit(row.dataset.id);
+          else if (e.target.closest('.gw-remove')) G.remove(row.dataset.id);
+          else if (e.target.closest('.gw-cancel')) G.stopEditing();
+          else if (e.target.closest('a.gw-text')) (e.preventDefault(), widget.openURL(e.target.closest('a').href));
+        });
+        list.addEventListener('submit', (e) => {
+          e.preventDefault();
+          G.saveEdit(e.target);
+        });
+        list.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && G.editing) (e.preventDefault(), G.stopEditing());
+        });
+        G.read();
+      });
+      // Settings applied (the title, the birthday, how far ahead), or a copy received updated: read again.
+      widget.addEventListener('settingschange', (e) => {
+        e.preventDefault();
+        G.read();
+      });
+      // The page seen again on another day: the order dates move on.
+      widget.addEventListener('refresh', () => G.read());
+      widget.addEventListener('action', (event) => {
+        if (event.detail.id !== 'calendar') return;
+        widget
+          .saveFile({ name: 'gift-orders.ics', type: 'text/calendar', data: G.calendar() }, { action: event })
+          .catch(() => G.say('The calendar file could not be made.'));
+      });
+    </script>
+  </body>
+</html>

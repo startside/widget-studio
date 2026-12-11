@@ -1,0 +1,624 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script src="https://startside.app/rwa/1.0/runtime.js"></script>
+
+    <title>Salon, 30 years ago today</title>
+    <meta
+      name="description"
+      content="What Salon published on this day thirty years ago: headlines, bylines and Salon's own excerpts, each linking to the article."
+    />
+    <meta name="category" content="From the lab" />
+    <meta name="author" content="Startside team" />
+    <meta name="version" content="1.0" />
+    <meta name="livePreferences" content="true" />
+    <link rel="icon" type="image/svg+xml" href="salon.svg" />
+
+    <!--
+    - 1.0 : Salon's articles of this day thirty years ago (November 21, 2026: November 21, 1996), each headline a link to
+            the article on salon.com, or to its Wayback Machine copy when salon.com didn't answer; ‹ › and ← → step a
+            day, from Salon's launch (1995-11-20) to its last day (2026-11-05). Salon stopped publishing on November 5,
+            2026; its WordPress API still answers a framed widget (Access-Control-Allow-Origin: null), but its CDN passes
+            only `page` (10 posts, newest first, about 26,000 pages, 150 KB each): a day is found by a binary search on
+            pages by date, one request at a time, and what's found is kept in the widget's memory (the pages probed and
+            the page each day starts on, the days' articles), so a day asked once is never searched again and a tab
+            switch or a reload draws at once. Shown: the headline, the byline, Salon's own excerpt and the link, never
+            the article's text (Salon grants no licence: what a feed reader shows). No Salon logo; the name says whose
+            articles they are, as a feed widget names its source. docs/agents/data-sources.md says what it asks.
+    -->
+    <style>
+      .sa {
+        padding: 6px 10px 8px;
+        color: var(--text, #222);
+      }
+      .sa:focus {
+        outline: none;
+      }
+      /* The widget holds the keyboard for ← and → once clicked: its focus shown when the keyboard gave it. */
+      .sa:focus-visible {
+        outline: 2px solid var(--accent, #3a7bd5);
+        outline-offset: -2px;
+      }
+      .sa-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding-bottom: 6px;
+        border-bottom: 1px solid color-mix(in srgb, var(--text, #222) 14%, transparent);
+      }
+      .sa-when {
+        flex: 1;
+        min-width: 0;
+        margin: 0;
+      }
+      /* The name in red, typed in a heavy high-contrast serif that recalls the logo (text only, no image, no font fetched). */
+      .sa-mark {
+        display: block;
+        margin-bottom: 2px;
+        font-family: 'Bodoni 72', 'Bodoni MT', Didot, 'Bodoni Moda', 'Playfair Display', 'Times New Roman', Georgia, serif;
+        font-size: 30px;
+        font-weight: 900;
+        line-height: 1;
+        letter-spacing: -0.01em;
+        color: light-dark(#d71920, #ff6b6b);
+      }
+      .sa-ago {
+        display: block;
+        font-size: 11px;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--muted, #757575);
+      }
+      .sa-date {
+        display: block;
+        font-weight: bold;
+      }
+      .sa-nav {
+        display: flex;
+        gap: 2px;
+        flex: none;
+      }
+      .sa button {
+        font: inherit;
+        color: inherit;
+        background: none;
+        border: 0;
+        cursor: pointer;
+      }
+      .sa-nav button {
+        display: grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+      }
+      .sa-nav button:hover {
+        background: color-mix(in srgb, var(--text, #222) 8%, transparent);
+      }
+      .sa-nav button[aria-disabled='true'] {
+        opacity: 0.35;
+        cursor: default;
+      }
+      .sa-nav button[aria-disabled='true']:hover {
+        background: none;
+      }
+      .sa-nav svg {
+        width: 14px;
+        height: 14px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .sa button:focus-visible {
+        outline: 2px solid var(--accent, #3a7bd5);
+        outline-offset: 1px;
+      }
+      .sa-list {
+        position: relative;
+        margin: 0;
+        /* Room under the last article for the corner grip (20px, bottom right). */
+        padding: 0 0 14px;
+        list-style: none;
+      }
+      .sa-item {
+        padding: 7px 0;
+      }
+      /* Not the widgets' base list bullet: the hairline between articles is the list's mark. */
+      .sa-item::before {
+        content: none;
+      }
+      .sa-item + .sa-item {
+        border-top: 1px solid color-mix(in srgb, var(--text, #222) 10%, transparent);
+      }
+      .sa .sa-title {
+        font-weight: bold;
+        color: var(--link, var(--text, #222));
+        text-decoration: none;
+      }
+      /* An article already opened (widget.readItems): normal weight and grey, as every content widget's. */
+      .sa .uwa-read .sa-title {
+        font-weight: normal;
+        color: var(--read-muted, var(--muted, #6b6b6b));
+      }
+      .sa .sa-title:hover {
+        text-decoration: underline;
+      }
+      .sa-by {
+        margin: 1px 0 0;
+        font-size: 12px;
+        color: var(--muted, #757575);
+      }
+      .sa-ex {
+        margin: 3px 0 0;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      .sa-note {
+        margin: 10px 0 4px;
+        color: var(--muted, #757575);
+      }
+      .sa-more,
+      .sa-retry {
+        margin-top: 4px;
+        padding: 2px 0;
+        font-weight: bold;
+        color: var(--link, var(--text, #222));
+      }
+      .sa-more:hover,
+      .sa-retry:hover {
+        text-decoration: underline;
+      }
+      .sa-foot {
+        margin: 8px 0 0;
+        font-size: 11px;
+        color: var(--muted, #757575);
+      }
+      .sa-sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <label><input type="checkbox" name="excerpts" checked /> Show excerpts</label>
+      <label>Items <input type="range" name="count" min="3" max="20" step="1" value="6" /></label>
+    </form>
+
+    <script>
+      // Salon's archive, from its WordPress API (open to a framed widget's null origin). Its CDN passes `page` only: no
+      // date, no per_page, no _fields. Pages are in date order, newest first, so a day is a binary search on pages.
+      const Salon = {
+        API: 'https://www.salon.com/wp-json/wp/v2/posts',
+        // Salon's launch, and its last day (it stopped publishing on November 5, 2026).
+        FIRST: '1995-11-20',
+        LAST: '2026-11-05',
+        YEARS: 30,
+        // The archive's pages when it closed; each answer's X-WP-TotalPages corrects it.
+        TOTAL: 25978,
+        // Between two requests, at least: one at a time, never a burst.
+        GAP: 300,
+        SHOWN: 6,
+        MIN: 3,
+        MAX: 20,
+        // Asked only from a framed widget's opaque origin. Salon's CDN keys its cache on `page` alone and keeps the first
+        // answer's Access-Control-Allow-Origin with it (no Vary): a page first asked from a real origin (the widget inline,
+        // or on its own page) would be kept with that origin's header, and refused to every framed reader at that edge for
+        // as long as it's cached (tested November 21, 2026).
+        framed: self.origin === 'null',
+
+        isDate: (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s),
+        shift(date, by) {
+          const [y, m, d] = date.split('-').map(Number);
+          return new Date(Date.UTC(y, m - 1, d + by)).toISOString().slice(0, 10);
+        },
+        // This day thirty years ago, in the person's calendar (February 29 falls back to the 28th), within the archive.
+        thisDay() {
+          const n = new Date();
+          const y = n.getFullYear() - Salon.YEARS;
+          const last = new Date(Date.UTC(y, n.getMonth() + 1, 0)).getUTCDate();
+          const day = new Date(Date.UTC(y, n.getMonth(), Math.min(n.getDate(), last))).toISOString().slice(0, 10);
+          return day < Salon.FIRST ? Salon.FIRST : day > Salon.LAST ? Salon.LAST : day;
+        },
+        // The person's day, for "the day stepped to, until a new day begins".
+        localDay() {
+          const n = new Date();
+          return n.getFullYear() + '-' + n.getMonth() + '-' + n.getDate();
+        },
+        label(date, weekday = true) {
+          const [y, m, d] = date.split('-').map(Number);
+          return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', {
+            timeZone: 'UTC',
+            ...(weekday ? { weekday: 'long' } : {}),
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric',
+          });
+        },
+        ago(date) {
+          const years = new Date().getFullYear() - Number(date.slice(0, 4));
+          if (date === Salon.thisDay()) return years + ' years ago today';
+          return years <= 0 ? 'This year' : years === 1 ? 'A year ago' : years + ' years ago';
+        },
+        // Salon's fields are HTML: parsed inert (nothing runs or loads), read as text. Its 1990s pages lost the high bit of
+        // Windows-1252's punctuation on the way into WordPress (an em dash, 0x97, is a control character 0x17 there; the
+        // quotes 0x91–0x94 are 0x11–0x14): put back.
+        CP1252: { '\x05': '…', '\x11': '‘', '\x12': '’', '\x13': '“', '\x14': '”', '\x16': '–', '\x17': '—' },
+        text(html) {
+          return new DOMParser()
+            .parseFromString('<body>' + String(html || ''), 'text/html')
+            .body.textContent.replace(/[\x05\x11-\x14\x16\x17]/g, (c) => Salon.CP1252[c])
+            .replace(/\s+/g, ' ')
+            .trim();
+        },
+        https(u) {
+          try {
+            const x = new URL(String(u || ''));
+            return x.protocol === 'https:' ? x.href : '';
+          } catch {
+            return '';
+          }
+        },
+        // The article's copy in the Wayback Machine, nearest its day.
+        wayback: (a) => 'https://web.archive.org/web/' + a.day.replace(/-/g, '') + '/' + a.link,
+
+        // What's kept of a post: its day, its headline, byline, excerpt and address. Never its text.
+        trim(p) {
+          const date = String((p && p.date) || '');
+          if (!Salon.isDate(date.slice(0, 10))) return null;
+          return {
+            day: date.slice(0, 10),
+            title: Salon.text(p.title && p.title.rendered) || 'Untitled',
+            by: Salon.text(p.yoast_head_json && p.yoast_head_json.author),
+            excerpt: Salon.text(p.excerpt && p.excerpt.rendered).replace(/\s*\[…\]$/, '…'),
+            link: Salon.https(p.link),
+          };
+        },
+
+        last: 0,
+        // A page of ten posts, newest first: { posts, hi (its newest day), lo (its oldest), total }. One request at a
+        // time, Salon.GAP apart.
+        async page(n, signal) {
+          const wait = Salon.last + Salon.GAP - Date.now();
+          if (wait > 0) await new Promise((ok) => setTimeout(ok, wait));
+          if (signal && signal.aborted) throw new DOMException('Aborted', 'AbortError');
+          Salon.last = Date.now();
+          const r = await fetch(Salon.API + '?page=' + n, { signal });
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          const posts = (await r.json()).map(Salon.trim).filter(Boolean);
+          if (!posts.length) throw new Error('an empty page');
+          return { posts, hi: posts[0].day, lo: posts[posts.length - 1].day, total: Number(r.headers.get('X-WP-TotalPages')) || 0 };
+        },
+
+        // The articles of a day. `known`: what was learnt before ({ total, index: { page: [hi, lo] }, found: { day: page } }),
+        // grown as pages are read. The first page whose oldest post is on or before the day holds its first post (the page
+        // before it is all newer): a search finds it, narrowed by the pages already known; the day's posts may go on over
+        // the next pages. Each probe guesses the page from the dates of the pages around it (posts per day vary from a few
+        // in 1996 to fifty), and every third one halves the range, so a bad guess costs little.
+        async day(date, known, signal) {
+          const read = async (n) => {
+            const pg = Salon.seen.get(n) || (await Salon.page(n, signal));
+            Salon.seen.delete(n);
+            Salon.seen.set(n, pg);
+            if (Salon.seen.size > 12) Salon.seen.delete(Salon.seen.keys().next().value);
+            known.index[n] = [pg.hi, pg.lo];
+            if (pg.total) known.total = pg.total;
+            return pg;
+          };
+          const t = (d) => Date.parse(d) / 864e5;
+          let start = known.found[date];
+          if (!(Number.isInteger(start) && start > 0 && start <= known.total)) {
+            // The answer is in [lo, hi]: the page after the last known one ending after the day, the first known one
+            // reaching back to it. Their neighbours' dates guide the guesses.
+            let lo = 1;
+            let hi = known.total;
+            let after = Salon.LAST;
+            let before = '1995-06-01';
+            for (const [n, [, oldest]] of Object.entries(known.index)) {
+              const p = Number(n);
+              if (oldest <= date && p <= hi) [hi, before] = [p, oldest];
+              else if (oldest > date && p + 1 >= lo) [lo, after] = [p + 1, oldest];
+            }
+            for (let probe = 1; lo < hi; probe++) {
+              let mid = Math.floor((lo + hi) / 2);
+              const span = t(after) - t(before);
+              if (probe % 3 && span > 0) {
+                const guess = lo + Math.round(((hi - lo) * (t(after) - t(date))) / span);
+                mid = Math.min(hi - 1, Math.max(lo, guess));
+              }
+              const pg = await read(mid);
+              if (pg.lo <= date) [hi, before] = [mid, pg.lo];
+              else [lo, after] = [mid + 1, pg.lo];
+            }
+            start = lo;
+            known.found[date] = start;
+          }
+          const articles = [];
+          for (let n = start; n <= known.total; n++) {
+            const pg = await read(n);
+            articles.push(...pg.posts.filter((a) => a.day === date));
+            if (pg.lo !== date) break;
+          }
+          return articles;
+        },
+        // The pages read in this session, the last twelve: a step to the next day is often on one already read.
+        seen: new Map(),
+      };
+    </script>
+
+    <script type="text/jsx">
+      const Arrow = ({ back }) => (
+        <svg viewBox="0 0 12 12" aria-hidden="true">
+          <path d={back ? 'M7.5 2 3.5 6l4 4' : 'M4.5 2l4 4-4 4'} />
+        </svg>
+      );
+
+      // ‹ ›: off (aria-disabled, the focus staying) at Salon's first and last days.
+      const Nav = ({ date, go }) => {
+        const canBack = date > Salon.FIRST;
+        const canNext = date < Salon.LAST;
+        return (
+          <span class="sa-nav">
+            <button type="button" aria-label="Previous day" aria-disabled={canBack ? 'false' : 'true'} onClick={() => canBack && go(-1)}>
+              <Arrow back />
+            </button>
+            <button type="button" aria-label="Next day" aria-disabled={canNext ? 'false' : 'true'} onClick={() => canNext && go(1)}>
+              <Arrow />
+            </button>
+          </span>
+        );
+      };
+
+      // Memory: what's kept between a tab switch, a reload and another day. Kept small: 400 pages known, 400 days found,
+      // the articles of the last 10 days shown.
+      const KEEP = { index: 400, found: 400, days: 10 };
+      const keepLast = (obj, n) => Object.fromEntries(Object.entries(obj).slice(-n));
+      // A day's articles put last (the most recent), the oldest dropped past ten: in the state as in memory.
+      const putDay = (days, date, list) => {
+        const next = { ...days };
+        delete next[date];
+        next[date] = list;
+        return keepLast(next, KEEP.days);
+      };
+      const isPage = (n, total) => Number.isInteger(n) && n > 0 && n <= total;
+
+      const Archive = () => {
+        const known = useRef({ total: Salon.TOTAL, index: {}, found: {} });
+        const [st, setSt] = useState({ shown: null, days: {}, error: false, waiting: false, said: false, up: true, all: false });
+        const now = useRef(st);
+        now.current = st;
+        const asked = useRef(null);
+        const root = useRef(null);
+        const listBox = useRef(null);
+        const [dragging, setDragging] = useState(false);
+
+        // `up`: whether salon.com answered the widget's last request (its links go to the Wayback Machine otherwise), kept
+        // across a reload: nothing is asked at rest to find out.
+        const save = (s) => {
+          const k = known.current;
+          k.index = keepLast(k.index, KEEP.index);
+          k.found = keepLast(k.found, KEEP.found);
+          widget.storage.memory
+            .set('salon', { total: k.total, index: k.index, found: k.found, days: s.days, shown: s.shown, up: s.up, on: Salon.localDay() })
+            .catch(() => {});
+        };
+
+        // A day: drawn from what's kept, else asked (the one asked last wins, a search still running for another day
+        // stopped; what it learnt on the way is kept).
+        const show = (date, step) => {
+          if (asked.current) asked.current.abort();
+          const kept = now.current.days[date];
+          setSt((x) => {
+            const next = { ...x, shown: date, error: false, waiting: false, said: !!step, all: false, ...(kept ? { days: putDay(x.days, date, kept) } : {}) };
+            if (kept) save(next);
+            return next;
+          });
+          if (kept || !Salon.framed) return;
+          const ctl = new AbortController();
+          asked.current = ctl;
+          // "Loading…" only after 300 ms of real waiting (AGENTS.md).
+          const slow = setTimeout(() => setSt((x) => (x.shown === date ? { ...x, waiting: true } : x)), 300);
+          Salon.day(date, known.current, ctl.signal).then(
+            (articles) => {
+              clearTimeout(slow);
+              setSt((x) => {
+                const next = { ...x, days: putDay(x.days, date, articles), waiting: false, up: true };
+                save(next);
+                return next;
+              });
+            },
+            () => {
+              clearTimeout(slow);
+              if (ctl.signal.aborted) return;
+              setSt((x) => {
+                const next = { ...x, up: false, ...(x.shown === date ? { error: true, waiting: false } : {}) };
+                save(next);
+                return next;
+              });
+            },
+          );
+        };
+        const go = (by) => {
+          const s = now.current;
+          if (!s.shown) return;
+          const date = Salon.shift(s.shown, by);
+          if (date < Salon.FIRST || date > Salon.LAST) return;
+          show(date, true);
+        };
+
+        // As it starts: what it kept, at once (the day stepped to, until a new day begins), else this day thirty years ago.
+        useEffect(() => {
+          widget.storage.memory
+            .get('salon')
+            .catch(() => null)
+            .then((m) => {
+              let days = {};
+              let up = true;
+              if (m && typeof m === 'object') {
+                const k = known.current;
+                if (Number.isInteger(m.total) && m.total > 0) k.total = m.total;
+                if (m.index && typeof m.index === 'object') {
+                  for (const [n, v] of Object.entries(m.index)) {
+                    if (isPage(Number(n), k.total) && Array.isArray(v) && Salon.isDate(v[0]) && Salon.isDate(v[1]) && v[1] <= v[0]) k.index[n] = [v[0], v[1]];
+                  }
+                }
+                if (m.found && typeof m.found === 'object') {
+                  for (const [d, n] of Object.entries(m.found)) if (Salon.isDate(d) && isPage(n, k.total)) k.found[d] = n;
+                }
+                if (m.days && typeof m.days === 'object') {
+                  for (const [d, list] of Object.entries(m.days)) {
+                    if (Salon.isDate(d) && Array.isArray(list)) {
+                      days[d] = list.filter(
+                        (a) =>
+                          a && a.day === d && typeof a.title === 'string' && typeof a.by === 'string' && typeof a.excerpt === 'string' && Salon.https(a.link),
+                      );
+                    }
+                  }
+                  days = keepLast(days, KEEP.days);
+                }
+                up = m.up !== false;
+              }
+              const kept = m && m.on === Salon.localDay() && Salon.isDate(m.shown) ? m.shown : null;
+              setSt((s) => ({ ...s, days, up }));
+              now.current = { ...now.current, days, up };
+              show(kept || Salon.thisDay());
+            });
+          return () => asked.current && asked.current.abort();
+        }, []);
+
+        // Read and unread, as every content widget has them: an article opened (click, Enter, Cmd or middle click) is read,
+        // the title's badge and the tab count the unread ones shown, "read all" reads them. Keyed by the article's own
+        // address (salon.com's, not the Wayback link shown when salon.com is down), so a read article stays read either way.
+        // readItems watches the list: a day stepped to or "more" is painted and counted again.
+        useEffect(() => {
+          const box = root.current;
+          if (!box) return;
+          const reading = widget.readItems(box, '.sa-item', { key: (li) => li.dataset.key || '' });
+          return () => reading && reading.stop && reading.stop();
+        }, []);
+
+        // ← and →, the days, while the widget has the keyboard (as APOD: its element, or its frame's body where a click on
+        // ‹ › leaves the focus in Firefox and Safari). Not with a modifier, nor in a field.
+        useEffect(() => {
+          const framed = window !== window.top;
+          const key = (ev) => {
+            if (ev.defaultPrevented || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+            if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+            const t = ev.target;
+            const ours = root.current && root.current.contains(t);
+            if (!ours && !(framed && (t === document.body || t === document.documentElement))) return;
+            if (t.closest && t.closest('input, textarea, select, [contenteditable]')) return;
+            ev.preventDefault();
+            go(ev.key === 'ArrowLeft' ? -1 : 1);
+          };
+          document.addEventListener('keydown', key);
+          return () => document.removeEventListener('keydown', key);
+        }, []);
+
+        const date = st.shown;
+        const list = date ? st.days[date] : null;
+        const excerpts = pref('excerpts') !== 'false';
+        const href = (a) => (st.up ? a.link : Salon.wayback(a));
+        const count = Math.min(Salon.MAX, Math.max(Salon.MIN, Math.round(Number(pref('count'))) || Salon.SHOWN));
+        const shown = list ? (st.all || dragging ? list : list.slice(0, count)) : [];
+        const has = !!(list && list.length);
+
+        // The corner grip: dragged, the widget draws every article of the day, cut at the grip; let go, it keeps what
+        // fits and the count is kept as the "Items" setting. Its box is the list (the grip is appended to it).
+        useEffect(() => {
+          if (!has || !listBox.current || !widget.countGrip) return;
+          const grip = widget.countGrip(listBox.current, '.sa-item', {
+            min: Salon.MIN,
+            onStart: () => drawNow(() => setDragging(true)),
+            onDone: (n) => {
+              widget.settings.set('count', Math.min(Salon.MAX, Math.max(Salon.MIN, Math.round(Number(n)) || Salon.SHOWN)));
+              drawNow(() => {
+                setDragging(false);
+                setSt((x) => (x.all ? { ...x, all: false } : x));
+              });
+            },
+          });
+          return () => grip && grip.release && grip.release();
+        }, [has]);
+
+        // A new count (the grip's, or the Items setting's) is the number shown: "N more" is folded back.
+        useEffect(() => {
+          setSt((x) => (x.all ? { ...x, all: false } : x));
+        }, [count]);
+
+        let body;
+        if (list && list.length)
+          body = (
+            <>
+              <ul class="sa-list" ref={listBox}>
+                {shown.map((a) => (
+                  <li class="sa-item" key={a.link} data-key={a.link}>
+                    <ExternalLink class="sa-title" href={href(a)}>
+                      {a.title}
+                    </ExternalLink>
+                    {a.by ? <p class="sa-by">{a.by}</p> : null}
+                    {excerpts && a.excerpt ? <p class="sa-ex">{a.excerpt}</p> : null}
+                  </li>
+                ))}
+              </ul>
+              {list.length > shown.length ? (
+                <button type="button" class="sa-more" onClick={() => setSt((x) => ({ ...x, all: true }))}>
+                  {list.length - shown.length} more
+                </button>
+              ) : null}
+            </>
+          );
+        else if (list) body = <p class="sa-note">Salon published nothing on this day.</p>;
+        else if (!Salon.framed) body = <p class="sa-note">Salon's archive is read in the widget's own frame only: switch it back to framed.</p>;
+        else if (st.error)
+          body = (
+            <div class="sa-note">
+              <p>Couldn't reach Salon.</p>
+              <button type="button" class="sa-retry" onClick={() => show(date)}>
+                Try again
+              </button>
+            </div>
+          );
+        else body = <p class="sa-note">{st.waiting ? 'Looking through Salon’s archive…' : ''}</p>;
+
+        return (
+          <div class="sa" tabIndex={0} ref={root}>
+            {date ? (
+              <div class="sa-head">
+                <p class="sa-when">
+                  <span class="sa-mark">Salon</span>
+                  <span class="sa-ago">{Salon.ago(date)}</span>
+                  <span class="sa-date">{Salon.label(date)}</span>
+                </p>
+                <Nav date={date} go={go} />
+              </div>
+            ) : null}
+            {body}
+            {list && list.length ? <p class="sa-foot">Headlines and excerpts © Salon.com, LLC{st.up ? '' : ', links to the Wayback Machine'}.</p> : null}
+            {/* The day stepped to, said to a screen reader. */}
+            <span class="sa-sr" aria-live="polite">
+              {st.said && date
+                ? Salon.label(date) + (list ? ': ' + (list.length ? list.length + (list.length === 1 ? ' article' : ' articles') : 'nothing published') : '')
+                : ''}
+            </span>
+          </div>
+        );
+      };
+    </script>
+
+    <script type="text/jsx">
+      <>
+        <Title href="https://www.salon.com/">Salon, 30 years ago today</Title>
+        <Archive />
+      </>;
+    </script>
+  </body>
+</html>
