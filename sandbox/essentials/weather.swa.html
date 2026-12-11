@@ -96,41 +96,6 @@
         width: 28px;
         height: 28px;
       }
-      /* Rain in the next hour (#501): a bar per quarter hour, its height the level, the times under it. */
-      .wx .wx-rain {
-        margin-top: 8px;
-        padding-top: 6px;
-        border-top: 1px dotted var(--border, light-dark(#c9d1db, #3a434d));
-      }
-      .wx .wx-rain-head {
-        display: flex;
-        justify-content: space-between;
-        gap: 8px;
-        font-size: 10px;
-      }
-      .wx .wx-rain-head span {
-        font-weight: bold;
-        text-transform: uppercase;
-        color: var(--muted, light-dark(#6b7280, #9aa3ad));
-      }
-      .wx .wx-rain-bars {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 1px;
-        align-items: end;
-        height: 32px;
-        margin-top: 4px;
-        border-bottom: 1px solid var(--border, light-dark(#c9d1db, #3a434d));
-      }
-      .wx .wx-rain-bar {
-        background: var(--link, light-dark(#1e5bb8, #8ab4f8));
-      }
-      .wx .wx-rain-times {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        font-size: 9px;
-        color: var(--muted, light-dark(#6b7280, #9aa3ad));
-      }
       .wx .wx-credit {
         display: block;
         margin-top: 6px;
@@ -177,7 +142,10 @@
           <option value="F">°F, mph</option>
         </select></label
       >
-      <label>Show rain in the next hour <input type="checkbox" name="rain" data-hint="Rain by the quarter hour, from Open-Meteo, for the place shown" /></label>
+      <label
+        >Show precipitation in the next hour
+        <input type="checkbox" name="rain" data-hint="Says when rain or snow starts or stops within the hour, from Open-Meteo, for the place shown"
+      /></label>
       <!-- The place travels with a send (1.1, issue #341): a name alone found another place of the same name. `locate`,
            the sender's time zone looked up once, stays home. -->
       <input type="hidden" name="country" value="United Kingdom" data-share data-send />
@@ -221,11 +189,6 @@
             <br />
             Wind: <span class="wx-wind">–</span>
           </div>
-        </div>
-        <div class="wx-rain" hidden>
-          <div class="wx-rain-head"><span>Next hour</span><b class="wx-rain-sum"></b></div>
-          <div class="wx-rain-bars" role="img"></div>
-          <div class="wx-rain-times" aria-hidden="true"></div>
         </div>
         <div class="wx-days">
           <div class="wx-day">
@@ -392,8 +355,9 @@
         forecastUrl: (p) =>
           `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}` +
           `&current=temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m` +
-          // Asked only while "Show rain in the next hour" is on (#501).
-          (p.rain ? `&minutely_15=precipitation&forecast_minutely_15=8` : '') +
+          // Asked only while "Show precipitation in the next hour" is on (#501).
+          // `rain` and `showers` are liquid, `snowfall` tells snow apart: any of them makes a wet quarter, said as what it is.
+          (p.rain ? `&minutely_15=rain,showers,snowfall&forecast_minutely_15=8` : '') +
           `&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=5&timezone=auto` +
           `&temperature_unit=${p.unit === 'F' ? 'fahrenheit' : 'celsius'}&wind_speed_unit=${p.unit === 'F' ? 'mph' : 'kmh'}`,
 
@@ -451,48 +415,52 @@
         valid: (data) => !!data?.current && Array.isArray(data?.daily?.time) && data.daily.time.length >= 5,
 
         /**
-         * Rain intensity, the AMS Glossary's and WMO's classes (not fetched here, from memory: check before relying on
-         * them): light below 2.5 mm/h, moderate 2.5 to 7.6 mm/h, heavy above. Open-Meteo's `minutely_15` value is the
-         * rain of the quarter hour before its time, in mm: times 4 for mm/h. 0 none, 1 light, 2 moderate, 3 heavy.
+         * One line for the condition's place when rain starts or stops within the hour (#501), or null (setting off,
+         * no `minutely_15` for now, a dry hour, or nothing changing: rain throughout says "Rain for the next hour").
+         * Open-Meteo's `minutely_15` value at a time is the precipitation of the quarter hour before it:
+         * liquid (`rain` + `showers`, mm) or snow (`snowfall`, cm), both wet. The line says "Snow" when the first wet
+         * quarter is snow alone, "Rain" otherwise (a mix takes the kind of its first wet quarter). Counted from `now`, not from when the answer was drawn (a kept answer is drawn for up
+         * to half an hour): the value at now's quarter boundary is the quarter just gone, the next four the quarters to
+         * come; a quarter already past is dropped, and fewer than five left says nothing. Minutes are quarters: rain
+         * in the quarter after now began somewhere within 15 min, so it says "within 15 min", never a finer figure.
          */
-        level(mm15) {
-          const rate = mm15 * 4;
-          return rate <= 0 ? 0 : rate < 2.5 ? 1 : rate <= 7.6 ? 2 : 3;
+        rainLine(place, data, now = Date.now()) {
+          const m = data?.minutely_15;
+          const offset = data?.utc_offset_seconds;
+          if (!place.rain || !Array.isArray(m?.time) || !Array.isArray(m.rain) || !Number.isFinite(offset)) return null;
+          // The place's local time, as the answer writes it ("2026-12-11T09:45"), at its quarter boundary.
+          const local = new Date(Math.floor((now + offset * 1000) / 900000) * 900000).toISOString().slice(0, 16);
+          const from = m.time.indexOf(local);
+          if (from < 0 || m.time.length - from < 5) return null;
+          const liquid = (i) => (m.rain[i] ?? 0) + (m.showers?.[i] ?? 0) > 0;
+          const snow = (i) => (m.snowfall?.[i] ?? 0) > 0;
+          const wet = [];
+          for (let i = from; i < from + 5; i++) wet.push(liquid(i) || snow(i));
+          const first = wet.indexOf(true);
+          if (first < 0) return null;
+          const next = wet.indexOf(!wet[0], 1);
+          const kind = !liquid(from + first) && snow(from + first) ? 'Snow' : 'Rain';
+          if (!wet[0]) return next === 1 ? `${kind} starting within 15 min` : `${kind} starting in ${(next - 1) * 15} min`;
+          if (next < 0) return `${kind} for the next hour`;
+          return next === 1 ? `${kind} stopping within 15 min` : `${kind} stopping in ${(next - 1) * 15} min`;
         },
 
-        /** The row: the four quarters after `current.time` (the value at a time is the quarter before it). */
-        drawRain(place, data) {
-          const row = widget.body.querySelector('.wx-rain');
-          const m = data?.minutely_15;
-          const from = place.rain && Array.isArray(m?.time) ? m.time.indexOf(data.current.time) : -1;
-          const values = from < 0 ? [] : m.precipitation.slice(from + 1, from + 5);
-          row.hidden = !place.rain || values.length < 4;
-          if (row.hidden) return;
-          const levels = values.map((v) => Weather.level(v ?? 0));
-          const names = ['no rain', 'light rain', 'moderate rain', 'heavy rain'];
-          const top = Math.max(...levels);
-          const hhmm = (i) => m.time[from + 1 + i].slice(11, 16);
-          const start = (i) => (i ? m.time[from + i].slice(11, 16) : 'Now');
-          const sum = row.querySelector('.wx-rain-sum');
-          sum.textContent = top ? `${names[top][0].toUpperCase()}${names[top].slice(1)} in the next hour` : 'No rain in the next hour';
-          const bars = row.querySelector('.wx-rain-bars');
-          bars.setAttribute('aria-label', `Next hour by quarter: ${levels.map((l, i) => `${start(i)} ${names[l]}`).join(', ')}`);
-          bars.replaceChildren(
-            ...levels.map((l, i) => {
-              // An <i>: Look → Page keeps its background (look.md), where a div's would go transparent.
-              const bar = document.createElement('i');
-              bar.className = 'wx-rain-bar';
-              bar.style.height = `${[0, 10, 20, 31][l]}px`;
-              bar.title = `${start(i)} to ${hhmm(i)}: ${names[l]}`;
-              return bar;
-            }),
-          );
-          row.querySelector('.wx-rain-times').replaceChildren(
-            ...levels.map((_, i) => {
-              const t = document.createElement('span');
-              t.textContent = start(i);
-              return t;
-            }),
+        /** What is drawn now, for the quarter-hour redraw. */
+        shown: null,
+        timer: 0,
+
+        /** The line again when the next quarter hour begins, while the widget shows: one timer, none while hidden. */
+        tick() {
+          clearTimeout(Weather.timer);
+          Weather.timer = 0;
+          if (document.hidden || !Weather.shown?.place.rain) return;
+          Weather.timer = setTimeout(
+            () => {
+              const { place, data } = Weather.shown;
+              widget.body.querySelector('.wx-desc').textContent = Weather.rainLine(place, data) ?? Weather.label(data.current.weather_code);
+              Weather.tick();
+            },
+            900000 - (Date.now() % 900000) + 1000,
           );
         },
 
@@ -507,7 +475,7 @@
           q('.wx-glyph-now').replaceChildren(Weather.glyph(current.weather_code, 56));
           q('.wx-city').textContent = place.city;
           q('.wx-temp').textContent = `${Math.round(current.temperature_2m)}°${place.unit}`;
-          q('.wx-desc').textContent = Weather.label(current.weather_code);
+          q('.wx-desc').textContent = Weather.rainLine(place, data) ?? Weather.label(current.weather_code);
           q('.wx-hi').textContent = `${Math.round(daily.temperature_2m_max[0])}°`;
           q('.wx-lo').textContent = `${Math.round(daily.temperature_2m_min[0])}°`;
           q('.wx-humidity').textContent = String(current.relative_humidity_2m);
@@ -532,8 +500,9 @@
               return day;
             }),
           );
-          Weather.drawRain(place, data);
           Weather.problem('');
+          Weather.shown = { place, data };
+          Weather.tick();
         },
 
         /** What was kept for this place and unit: { key, at, data }, or null. */
@@ -659,6 +628,13 @@
         },
       };
 
+      // Hidden, no timer; shown again, the line for now and the timer back.
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden || !Weather.shown) return Weather.tick();
+        const { place, data } = Weather.shown;
+        if (place.rain) widget.body.querySelector('.wx-desc').textContent = Weather.rainLine(place, data) ?? Weather.label(data.current.weather_code);
+        Weather.tick();
+      });
       widget.addEventListener('load', (event) => event.waitUntil(Weather.run(event.signal, false)));
       // The automatic refresh, the button: asked again, what's shown kept if it fails.
       widget.addEventListener('refresh', (event) => event.waitUntil(Weather.run(event.signal, true)));
