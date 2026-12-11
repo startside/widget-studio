@@ -26,7 +26,7 @@ import { watchFolders, widgetFiles } from './widgets.mjs';
 export const STUDIO_HOME = resolve(import.meta.dirname, '..');
 const DEFAULT_PORT = 5197;
 /** The folders whose files a widget is read from. */
-const ROOTS = ['sandbox', 'local'];
+const ROOTS = ['sandbox', 'drafts', 'local'];
 
 // A folder's files, read from the disk at each request and never cached (sirv): nothing outside the folder.
 const folder = (dir, notFound) => sirv(dir, { dev: true, dotfiles: false, onNoMatch: notFound ?? ((_req, res) => sendJson(res, 404, { error: 'Not found' })) });
@@ -113,7 +113,7 @@ export function createServer({ home = STUDIO_HOME, allowLocal = false } = {}) {
       files(req, res);
     };
     if (path.startsWith('/files/')) {
-      // sandbox/ and local/ only: never the studio's tools, its node_modules or a dotfile.
+      // sandbox/, drafts/ and local/ only: never the studio's tools, its node_modules or a dotfile.
       const rel = normalize(path.slice('/files/'.length));
       if (!ROOTS.some((r) => rel.startsWith(`${r}/`))) {
         return sendJson(res, 404, { error: 'Not found' });

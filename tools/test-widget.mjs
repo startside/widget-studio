@@ -7,7 +7,7 @@
 //   npm run test-widget -- <widget file> [options] [steps…]
 //   npm run test-widget -- --steps=tools/examples/day-log.steps    the file, options and steps from a file, one a line
 //
-// The file is under sandbox/ or local/ (a widget from elsewhere: copy it to local/ first, with what it loads).
+// The file is under sandbox/, drafts/ or local/ (a widget from elsewhere: copy it to local/ first, with what it loads).
 // Options:
 //   --features=all|none|<a,b>  what the page offers beyond the core (host.md: reader, audio, video, photo, maximize,
 //                       files, actions, save, add, share); default all, as Startside
@@ -72,8 +72,8 @@ if (!fileArg) {
   process.exit(2);
 }
 const rel = relative(here, resolve(here, fileArg)).split('\\').join('/');
-if (!/^(sandbox|local)\//.test(rel) || !existsSync(join(here, rel))) {
-  console.error(`test-widget: ${fileArg}: not a file under sandbox/ or local/ (copy a widget from elsewhere to local/)`);
+if (!/^(sandbox|drafts|local)\//.test(rel) || !existsSync(join(here, rel))) {
+  console.error(`test-widget: ${fileArg}: not a file under sandbox/, drafts/ or local/ (copy a widget from elsewhere to local/)`);
   process.exit(2);
 }
 const out = resolve(opt('out', join(here, 'shots', 'test')));

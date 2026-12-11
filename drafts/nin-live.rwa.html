@@ -21,7 +21,12 @@
     <meta name="backgroundDark" content="#0c0c0c" />
     <meta name="looks" content="own" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <link rel="icon" type="image/svg+xml" href="nin-live.svg" />
+    <!-- Our own mark (no band logo): an audience tape, its two reels and the window between. Carried in the file, so a
+         copy sent or added from it shows it too. -->
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230c0c0c'/%3E%3Crect x='8' y='16' width='48' height='32' rx='3' fill='none' stroke='%23ededed' stroke-width='2.5'/%3E%3Crect x='17' y='24' width='30' height='11' rx='5.5' fill='none' stroke='%23ededed' stroke-width='2'/%3E%3Ccircle cx='22.5' cy='29.5' r='3' fill='%23ededed'/%3E%3Ccircle cx='41.5' cy='29.5' r='3' fill='%23ededed'/%3E%3Cpath d='M19 48 22 41h20l3 7' fill='none' stroke='%23ededed' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E"
+    />
 
     <!--
     - 1.0 : Nine Inch Nails shows on this day, from the NIN Live Archive (ninlive.com), a fan-run archive of the band's
@@ -553,6 +558,12 @@
           spoken: (at, d) => `${spell(at)} of ${spell(d)}`,
           seekKey,
           seekAt,
+          // What the bar's ▶ plays after a reload: the page's player is new and has no address, the widget's setting
+          // `playing` says what played; an archive's stream only.
+          resumeUrl: (state, kept) => {
+            const url = (state && state.url) || kept;
+            return url && STREAM.test(url) ? url : null;
+          },
           firstStream: (s) => (s && s.recordings.find((r) => r.stream)) || null,
           streams: (s) => (s && Array.isArray(s.recordings) ? s.recordings.map((r) => r.stream).filter(Boolean) : []),
           audioTitle: (s) => `NIN · ${s.venue}, ${s.date}`,
@@ -581,7 +592,10 @@
       // The page player (widget.playAudio: the audio bar, one sound for the page), redrawn at each change.
       const listeners = new Set();
       widget.addEventListener('audiostate', () => listeners.forEach((f) => f()));
-      widget.addEventListener('audioresume', () => widget.audioState?.url && widget.playAudio({ url: widget.audioState.url, live: false }));
+      widget.addEventListener('audioresume', () => {
+        const url = Nin.resumeUrl(widget.audioState, pref('playing'));
+        if (url) widget.playAudio({ url, live: false });
+      });
       const usePlayer = () => {
         const [, redraw] = useState(0);
         useEffect(() => {

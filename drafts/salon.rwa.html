@@ -3,19 +3,23 @@
   <head>
     <script src="https://startside.app/rwa/1.0/runtime.js"></script>
 
-    <title>Salon, 30 years ago today</title>
+    <title>Salon, years ago today</title>
     <meta
       name="description"
-      content="What Salon published on this day thirty years ago: headlines, bylines and Salon's own excerpts, each linking to the article."
+      content="What Salon published on this day ten, twenty or thirty years ago: headlines, bylines and Salon's own excerpts, each linking to the article."
     />
     <meta name="category" content="From the lab" />
     <meta name="author" content="Startside team" />
     <meta name="version" content="1.0" />
     <meta name="livePreferences" content="true" />
-    <link rel="icon" type="image/svg+xml" href="salon.svg" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1' y='1' width='30' height='30' rx='6' fill='%23d71920'/%3E%3Ctext x='16' y='25.5' font-family='%22Bodoni 72%22,%22Bodoni MT%22,Didot,%22Bodoni Moda%22,%22Playfair Display%22,%22Times New Roman%22,Georgia,serif' font-size='27' font-weight='900' fill='%23fff' text-anchor='middle'%3ES%3C/text%3E%3C/svg%3E"
+    />
 
     <!--
-    - 1.0 : Salon's articles of this day thirty years ago (November 21, 2026: November 21, 1996), each headline a link to
+    - 1.0 : Salon's articles of this day 10, 20 or 30 years ago (the "Years ago" setting, 30 by default; November 21, 2026:
+            November 21, 1996), each headline a link to
             the article on salon.com, or to its Wayback Machine copy when salon.com didn't answer; ‹ › and ← → step a
             day, from Salon's launch (1995-11-20) to its last day (2026-11-05). Salon stopped publishing on November 5,
             2026; its WordPress API still answers a framed widget (Access-Control-Allow-Origin: null), but its CDN passes
@@ -161,14 +165,12 @@
         margin: 10px 0 4px;
         color: var(--muted, #757575);
       }
-      .sa-more,
       .sa-retry {
         margin-top: 4px;
         padding: 2px 0;
         font-weight: bold;
         color: var(--link, var(--text, #222));
       }
-      .sa-more:hover,
       .sa-retry:hover {
         text-decoration: underline;
       }
@@ -189,6 +191,14 @@
   </head>
   <body>
     <form id="preferences" hidden>
+      <label>
+        Years ago
+        <select name="years">
+          <option value="10">10</option>
+          <option value="20">20</option>
+          <option value="30" selected>30</option>
+        </select>
+      </label>
       <label><input type="checkbox" name="excerpts" checked /> Show excerpts</label>
       <label>Items <input type="range" name="count" min="3" max="20" step="1" value="6" /></label>
     </form>
@@ -201,6 +211,8 @@
         // Salon's launch, and its last day (it stopped publishing on November 5, 2026).
         FIRST: '1995-11-20',
         LAST: '2026-11-05',
+        // How far back: 10, 20 or 30 (the "Years ago" setting; the widget sets it as it draws).
+        CHOICES: [10, 20, 30],
         YEARS: 30,
         // The archive's pages when it closed; each answer's X-WP-TotalPages corrects it.
         TOTAL: 25978,
@@ -220,7 +232,7 @@
           const [y, m, d] = date.split('-').map(Number);
           return new Date(Date.UTC(y, m - 1, d + by)).toISOString().slice(0, 10);
         },
-        // This day thirty years ago, in the person's calendar (February 29 falls back to the 28th), within the archive.
+        // This day YEARS years ago, in the person's calendar (February 29 falls back to the 28th), within the archive.
         thisDay() {
           const n = new Date();
           const y = n.getFullYear() - Salon.YEARS;
@@ -392,7 +404,7 @@
 
       const Archive = () => {
         const known = useRef({ total: Salon.TOTAL, index: {}, found: {} });
-        const [st, setSt] = useState({ shown: null, days: {}, error: false, waiting: false, said: false, up: true, all: false });
+        const [st, setSt] = useState({ shown: null, days: {}, error: false, waiting: false, said: false, up: true });
         const now = useRef(st);
         now.current = st;
         const asked = useRef(null);
@@ -407,7 +419,7 @@
           k.index = keepLast(k.index, KEEP.index);
           k.found = keepLast(k.found, KEEP.found);
           widget.storage.memory
-            .set('salon', { total: k.total, index: k.index, found: k.found, days: s.days, shown: s.shown, up: s.up, on: Salon.localDay() })
+            .set('salon', { total: k.total, index: k.index, found: k.found, days: s.days, shown: s.shown, years: Salon.YEARS, up: s.up, on: Salon.localDay() })
             .catch(() => {});
         };
 
@@ -417,7 +429,7 @@
           if (asked.current) asked.current.abort();
           const kept = now.current.days[date];
           setSt((x) => {
-            const next = { ...x, shown: date, error: false, waiting: false, said: !!step, all: false, ...(kept ? { days: putDay(x.days, date, kept) } : {}) };
+            const next = { ...x, shown: date, error: false, waiting: false, said: !!step, ...(kept ? { days: putDay(x.days, date, kept) } : {}) };
             if (kept) save(next);
             return next;
           });
@@ -486,7 +498,8 @@
                 }
                 up = m.up !== false;
               }
-              const kept = m && m.on === Salon.localDay() && Salon.isDate(m.shown) ? m.shown : null;
+              // The day stepped to is kept only for the distance it was shown at (a widget saved before the setting: 30).
+              const kept = m && m.on === Salon.localDay() && (m.years || 30) === Salon.YEARS && Salon.isDate(m.shown) ? m.shown : null;
               setSt((s) => ({ ...s, days, up }));
               now.current = { ...now.current, days, up };
               show(kept || Salon.thisDay());
@@ -494,10 +507,41 @@
           return () => asked.current && asked.current.abort();
         }, []);
 
+        // A widget left open past midnight: when the person's calendar day changes (checked every minute and as the page
+        // comes back to the front or gets the focus, or at the next local midnight: one timer, nothing runs at rest
+        // beyond it), the widget goes to the new day's "30 years ago", the day stepped to given up as it is at start.
+        // Until then, the day stepped to stays.
+        const dayOn = useRef(Salon.localDay());
+        useEffect(() => {
+          let timer;
+          const check = () => {
+            const day = Salon.localDay();
+            if (day !== dayOn.current) {
+              dayOn.current = day;
+              show(Salon.thisDay());
+            }
+            arm();
+          };
+          const arm = () => {
+            clearTimeout(timer);
+            const n = new Date();
+            const midnight = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1).getTime();
+            timer = setTimeout(check, Math.min(midnight - n.getTime() + 1000, 2147483647));
+          };
+          arm();
+          document.addEventListener('visibilitychange', check);
+          window.addEventListener('focus', check);
+          return () => {
+            clearTimeout(timer);
+            document.removeEventListener('visibilitychange', check);
+            window.removeEventListener('focus', check);
+          };
+        }, []);
+
         // Read and unread, as every content widget has them: an article opened (click, Enter, Cmd or middle click) is read,
         // the title's badge and the tab count the unread ones shown, "read all" reads them. Keyed by the article's own
         // address (salon.com's, not the Wayback link shown when salon.com is down), so a read article stays read either way.
-        // readItems watches the list: a day stepped to or "more" is painted and counted again.
+        // readItems watches the list: a day stepped to is painted and counted again.
         useEffect(() => {
           const box = root.current;
           if (!box) return;
@@ -523,12 +567,22 @@
           return () => document.removeEventListener('keydown', key);
         }, []);
 
+        // The "Years ago" setting, read as it draws; a new one takes the widget to that distance's day.
+        const years = Salon.CHOICES.includes(Number(pref('years'))) ? Number(pref('years')) : 30;
+        Salon.YEARS = years;
+        const yearsOn = useRef(years);
+        useEffect(() => {
+          if (yearsOn.current === years) return;
+          yearsOn.current = years;
+          show(Salon.thisDay());
+        }, [years]);
+
         const date = st.shown;
         const list = date ? st.days[date] : null;
         const excerpts = pref('excerpts') !== 'false';
         const href = (a) => (st.up ? a.link : Salon.wayback(a));
         const count = Math.min(Salon.MAX, Math.max(Salon.MIN, Math.round(Number(pref('count'))) || Salon.SHOWN));
-        const shown = list ? (st.all || dragging ? list : list.slice(0, count)) : [];
+        const shown = list ? (dragging ? list : list.slice(0, count)) : [];
         const has = !!(list && list.length);
 
         // The corner grip: dragged, the widget draws every article of the day, cut at the grip; let go, it keeps what
@@ -540,19 +594,11 @@
             onStart: () => drawNow(() => setDragging(true)),
             onDone: (n) => {
               widget.settings.set('count', Math.min(Salon.MAX, Math.max(Salon.MIN, Math.round(Number(n)) || Salon.SHOWN)));
-              drawNow(() => {
-                setDragging(false);
-                setSt((x) => (x.all ? { ...x, all: false } : x));
-              });
+              drawNow(() => setDragging(false));
             },
           });
           return () => grip && grip.release && grip.release();
         }, [has]);
-
-        // A new count (the grip's, or the Items setting's) is the number shown: "N more" is folded back.
-        useEffect(() => {
-          setSt((x) => (x.all ? { ...x, all: false } : x));
-        }, [count]);
 
         let body;
         if (list && list.length)
@@ -569,11 +615,6 @@
                   </li>
                 ))}
               </ul>
-              {list.length > shown.length ? (
-                <button type="button" class="sa-more" onClick={() => setSt((x) => ({ ...x, all: true }))}>
-                  {list.length - shown.length} more
-                </button>
-              ) : null}
             </>
           );
         else if (list) body = <p class="sa-note">Salon published nothing on this day.</p>;
@@ -616,7 +657,9 @@
 
     <script type="text/jsx">
       <>
-        <Title href="https://www.salon.com/">Salon, 30 years ago today</Title>
+        <Title href="https://www.salon.com/">
+          {'Salon, ' + (Salon.CHOICES.includes(Number(pref('years'))) ? Number(pref('years')) : 30) + ' years ago today'}
+        </Title>
         <Archive />
       </>;
     </script>

@@ -9,6 +9,9 @@ Where new Startside widgets are made. A widget starts in its author's sandbox an
   it is (`sandbox/camille/day-log.swa.html`), beside Markdown notes if any; once a widget has more than one file (data,
   pictures, a script), it becomes a folder of its own, named after it (`sandbox/camille/day-log/day-log.swa.html` and
   the rest).
+- **`drafts/`**: a widget with a draft pull request in Startside, the PR branch's version (`drafts/salon.rwa.html`,
+  #114). The PR stays the reference: the copy here follows its latest version, and goes once the PR merges or closes.
+  One file as it is, a folder once it has more than one.
 
 ## `local/`
 
@@ -38,7 +41,7 @@ from smallside, on the published `@startside/swa` and `@startside/rwa` packages 
 and the widget is logged, both ways. One page, two ways in.
 
 **For agents, first**: `npm run test-widget -- <file> [options] [steps…]`, headless (Playwright's Chrome for Testing).
-The file is under `sandbox/` or `local/` (a widget from elsewhere: copy it to `local/`, with what it loads by root
+The file is under `sandbox/`, `drafts/` or `local/` (a widget from elsewhere: copy it to `local/`, with what it loads by root
 addresses: `/vendor/x.js` is looked for at `local/vendor/x.js`). Each step is printed as it runs, each message under
 it as one line (`←` from the widget, `→` to it, `⟳` a new frame); exit 0 when every assertion holds, 1 otherwise.
 `--steps=<file>` reads the file, options and steps from a file, one a line; `tools/examples/*.steps` are three.
@@ -63,7 +66,7 @@ npm run test-widget -- sandbox/camille/day-log.swa.html --offline mode:dark relo
 ```
 
 **For people**: `npm start`, then http://localhost:5197/ (a free port if that one is taken, said on start). Add
-content lists `sandbox/` by folder (camille, francois, simon…, widgets in their own folders too) and `local/`; a widget
+content lists `sandbox/` by folder (camille, francois, simon…, widgets in their own folders too), `drafts/` and `local/`; a widget
 reloads when its file, or a file beside it, changes. The host panel, on the right, has a button per host event for the
 widget last used, the requests held (Answer, Refuse), and the message log. What the page keeps is in the browser's
 localStorage (`studio:…`); the widgets' files (`storage.files`) only while the page is open.
