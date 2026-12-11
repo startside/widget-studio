@@ -52,16 +52,33 @@ try {
   console.log(`runner-check: http://localhost:${port}/`);
 
   await page.click('#add-toggle');
-  await page.waitForSelector('#catalog-list button');
-  const folders = await page.locator('#catalog-list h2').allTextContents();
+  await page.waitForSelector('#catalog-list summary');
+  const folders = await page.locator('#catalog-list summary').evaluateAll((l) => l.map((s) => s.dataset.folder));
   const entries = await page.locator('#catalog-list button').count();
   console.log(`  Add content: ${entries} widgets in ${folders.join(', ')}`);
   check(
     ['camille', 'francois', 'simon', 'local'].every((f) => folders.includes(f)),
     'Add content lists camille, francois, simon and local',
   );
-  check(await page.locator('#catalog-list button[title$="poem-of-the-day/poem-of-the-day.swa.html"]').count(), 'a widget in its own folder is listed');
-
+  // Collapsed at the start; a folder opens and closes by its summary, with the keyboard too.
+  const open = () => page.locator('#catalog-list details[open]').count();
+  const shown = () => page.locator('#catalog-list button:visible').count();
+  check((await open()) === 0 && (await shown()) === 0, 'every folder starts collapsed');
+  const camille = page.locator('#catalog-list summary[data-folder=camille]');
+  check(/^camille\s*\d+$/i.test((await camille.innerText()).trim()), 'a folder shows its name and widget count');
+  await camille.click();
+  check((await open()) === 1 && (await shown()) > 0, 'a click opens a folder');
+  await camille.click();
+  check((await open()) === 0 && (await shown()) === 0, 'a second click closes it');
+  await camille.focus();
+  await page.keyboard.press('Enter');
+  check((await open()) === 1, 'Enter opens it');
+  await page.keyboard.press('Space');
+  check((await open()) === 0, 'Space closes it');
+  await camille.click();
+  check(await page.locator('#catalog-list button[title$="poem-of-the-day/poem-of-the-day.swa.html"]').isVisible(), 'a widget in its own folder is listed');
+  await camille.click();
+  await page.locator('#catalog-list summary[data-folder=local]').click();
   await page.locator('#catalog-list button[title$="local/zz-runner-check.swa.html"]').click();
   await page.waitForFunction(() => window.studio.ready(), null, { timeout: 15000 });
   check((await page.locator('.widget').count()) === 1, 'a click adds the widget in a column');

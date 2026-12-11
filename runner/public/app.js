@@ -367,6 +367,8 @@ async function describe({ path, folder }) {
   }
 }
 
+const openFolders = new Set();
+
 async function listFiles() {
   let entries = [];
   let problem = '';
@@ -380,18 +382,28 @@ async function listFiles() {
     entries.sort((a, b) => (a.folder === 'local') - (b.folder === 'local') || a.folder.localeCompare(b.folder) || a.title.localeCompare(b.title)),
     (e) => e.folder,
   );
-  const heading = (text) => Object.assign(document.createElement('h2'), { textContent: text });
-  catalogList.replaceChildren(
-    ...(problem ? [Object.assign(document.createElement('p'), { textContent: problem })] : []),
-    ...[...groups].flatMap(([folder, list]) => [
-      heading(folder),
+  // A folder is a disclosure, collapsed when the page opens; a rebuild (a file changed) keeps what was opened.
+  const folderBox = (folder, list) => {
+    const box = document.createElement('details');
+    box.open = openFolders.has(folder);
+    box.addEventListener('toggle', () => (box.open ? openFolders.add(folder) : openFolders.delete(folder)));
+    const summary = document.createElement('summary');
+    summary.dataset.folder = folder;
+    summary.append(folder, Object.assign(document.createElement('span'), { className: 'count', textContent: String(list.length) }));
+    box.append(
+      summary,
       ...list.map((e) => {
         const b = Object.assign(document.createElement('button'), { type: 'button', title: e.hint });
         b.append(widgetIcon(e.doc), e.title);
         b.addEventListener('click', () => add(e.path));
         return b;
       }),
-    ]),
+    );
+    return box;
+  };
+  catalogList.replaceChildren(
+    ...(problem ? [Object.assign(document.createElement('p'), { textContent: problem })] : []),
+    ...[...groups].map(([folder, list]) => folderBox(folder, list)),
   );
 }
 
