@@ -15,6 +15,34 @@ const SANDBOX = 'allow-scripts allow-forms allow-popups allow-popups-to-escape-s
 /** Every feature host.md names, as Startside offers them all. */
 export const FEATURES = ['reader', 'audio', 'video', 'photo', 'maximize', 'files', 'actions', 'save', 'add', 'share'];
 
+/**
+ * Maximized as on Startside (its src/widgetBox/fullSize.ts and 06-widget-chrome.css, December 2026): one widget at a
+ * time, its own box laid over the page (never moved, so its frame doesn't reload), the page blurred behind; the bar's
+ * button, ▾'s Maximize, a double-click on the bar or the widget's openFull() in; the same, Esc, or a click beside it
+ * out. Sized by its `maximize` metadata: `column` (its `maximizeWidth`, 600 without, its content's height), `fill` (the
+ * window), `fit` (as wide as lets its content fit the window's height).
+ */
+let fullBox = null;
+const COLUMN = 600;
+const FIT_MIN = 360;
+const FIT_MAX = 1600;
+const maximizeOf = (doc) => (['fill', 'fit'].includes(doc?.metas?.maximize) ? doc.metas.maximize : 'column');
+function columnWidthOf(doc) {
+  const own = Number(doc?.metas?.maximizeWidth);
+  return Number.isFinite(own) && own >= FIT_MIN ? Math.min(FIT_MAX, Math.round(own)) : COLUMN;
+}
+/** Its four corners, pointing out (maximize) or in (back): Startside's FullSizeIcon. */
+function fullSizeIcon(on) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 12 12');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.classList.add('full-size-icon');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', on ? 'M4 1v3H1M8 1v3h3M4 11V8H1M8 11V8h3' : 'M1 4V1h3M11 4V1H8M1 8v3h3M11 8v3H8');
+  svg.append(path);
+  return svg;
+}
+
 /** A widget file's address and text, or null when it's gone. `file` is its path in the studio (sandbox/…, local/…). */
 export async function readWidgetFile(file) {
   const url = new URL(`/files/${file.split('/').map(encodeURIComponent).join('/')}`, location.origin).href;
@@ -96,7 +124,7 @@ function filesOp(id, op, m) {
 
 /**
  * A widget's box on the page. `ctx`: { store, look, requests, log(direction, msg, box), test, features(), people(),
- * onRemove(id), onAdd(file), onFocus(box), onActions(box) }. `look`: { vars, mode, css, origin }.
+ * onRemove(id), onAdd(file), onFocus(box), onActions(box), onFull(box) }. `look`: { vars, mode, css, origin }.
  */
 export function mountWidget(widget, ctx) {
   const { store, look } = ctx;
@@ -121,7 +149,9 @@ export function mountWidget(widget, ctx) {
   menu.className = 'menu';
   menu.popover = 'auto';
   menuB.popoverTargetElement = menu;
-  bar.append(title, badge, menuB, menu);
+  // Maximize or Minimize, named as Startside's zoom box is ("Maximize <its title>"), its icon Startside's four corners.
+  const zoomB = Object.assign(document.createElement('button'), { type: 'button', className: 'zoom' });
+  bar.append(title, badge, zoomB, menuB, menu);
 
   const settings = document.createElement('div');
   settings.className = 'settings-box';
@@ -151,6 +181,147 @@ export function mountWidget(widget, ctx) {
   const has = (f) => features().includes(f);
   const people = () => (opts.people === undefined ? ctx.people() : opts.people);
 
+  // Maximized (fullBox, above): the focus it had before, given back as it's minimized; its frame's height on the page,
+  // given back at once (Startside's XwaWidget: the frame reports its own a moment later, its maximized one showing in
+  // the column meanwhile); the backdrop, a click on it minimizing.
+  let full = false;
+  let fullBefore = null;
+  let pageHeight = '';
+  let fitTries = 0;
+  const backdrop = document.createElement('div');
+  backdrop.className = 'full-backdrop';
+  backdrop.addEventListener('click', () => setFull(false));
+  // Esc on the page minimizes it (in the frame, its runtime does: closeFull); not while its menu is open, which takes it.
+  const onFullKey = (e) => {
+    if (e.key === 'Escape' && !e.defaultPrevented && !menu.matches(':popover-open')) {
+      e.preventDefault();
+      setFull(false);
+    }
+  };
+  // A window over the page (the dialog pattern): the focus kept in it, back on the box when it leaves.
+  const onFullFocus = (e) => {
+    if (e.target instanceof Node && !el.contains(e.target)) {
+      el.focus({ preventScroll: true });
+    }
+  };
+  const side = () => (innerWidth > 600 ? 56 : 12);
+  const onFullResize = () => {
+    if (maximizeOf(doc) === 'fit') {
+      fitTries = 0;
+      fit();
+    }
+    requestAnimationFrame(() => post({ type: 'resize' }));
+  };
+
+  /** `fit`: as wide as lets its content, whose height grows with its width, fit the window's height. */
+  function fit() {
+    const h = frame?.getBoundingClientRect().height ?? 0;
+    const w = content.clientWidth;
+    if (!full || h <= 0 || w <= 0 || fitTries > 6) {
+      return;
+    }
+    const room = innerHeight - 24 - (el.offsetHeight - content.offsetHeight);
+    const most = innerWidth - 2 * side() - (el.offsetWidth - w);
+    const want = Math.round(Math.max(FIT_MIN, Math.min(most, (w * room) / h)));
+    if (Math.abs(want - w) >= 2) {
+      fitTries++;
+      el.style.setProperty('--full-width', `${want + el.offsetWidth - w}px`);
+    }
+  }
+
+  /** Its size as its file asks, maximized: the classes and width app.css reads. */
+  function sizeFull() {
+    const mode = maximizeOf(doc);
+    el.classList.remove('full-column', 'full-fill', 'full-fit');
+    el.classList.add(`full-${mode}`);
+    el.style.removeProperty('--full-width');
+    if (mode === 'column') {
+      el.style.setProperty('--full-width', `${columnWidthOf(doc)}px`);
+    } else if (mode === 'fit') {
+      fitTries = 0;
+      fit();
+    }
+  }
+
+  function drawZoom() {
+    const label = full ? 'Minimize' : 'Maximize';
+    zoomB.title = label;
+    zoomB.setAttribute('aria-label', `${label} ${title.textContent}`);
+    zoomB.replaceChildren(fullSizeIcon(full));
+    zoomB.hidden = !has('maximize') || opts.preview;
+  }
+
+  /** Maximized or back, the widget told (`fullSize`, then `resize`: its frame's width changed). */
+  function setFull(on, { tell = true } = {}) {
+    on = !!on && has('maximize') && !!doc;
+    if (on === full) {
+      return;
+    }
+    if (on && fullBox && fullBox !== box) {
+      fullBox.setFull(false);
+    }
+    full = on;
+    fullBox = on ? box : fullBox === box ? null : fullBox;
+    el.classList.toggle('full', on);
+    if (on) {
+      // From ▾'s Maximize, the ▾ itself: its item is gone with the menu.
+      fullBefore = menu.contains(document.activeElement) ? menuB : document.activeElement;
+      pageHeight = frame?.style.height ?? '';
+      el.setAttribute('role', 'dialog');
+      el.setAttribute('aria-modal', 'true');
+      document.body.append(backdrop);
+      document.body.classList.add('widget-full-size');
+      sizeFull();
+      // The box, as a window opening takes it (Startside's holdFocus), unless its content has it (a click in the frame):
+      // left on the bar's button, the keyboard was on a control, not in the window.
+      if (!content.contains(document.activeElement)) {
+        el.focus({ preventScroll: true });
+      }
+      document.addEventListener('keydown', onFullKey);
+      document.addEventListener('focusin', onFullFocus);
+      window.addEventListener('resize', onFullResize);
+    } else {
+      el.classList.remove('full-column', 'full-fill', 'full-fit');
+      el.style.removeProperty('--full-width');
+      el.removeAttribute('role');
+      el.removeAttribute('aria-modal');
+      backdrop.remove();
+      document.body.classList.remove('widget-full-size');
+      document.removeEventListener('keydown', onFullKey);
+      document.removeEventListener('focusin', onFullFocus);
+      window.removeEventListener('resize', onFullResize);
+      if (frame && pageHeight) {
+        frame.style.height = pageHeight;
+      }
+      // Back where it was (the bar's button, the frame, the host panel's button), else on the bar's button.
+      const back = fullBefore instanceof HTMLElement && fullBefore.isConnected && fullBefore !== document.body ? fullBefore : zoomB.hidden ? menuB : zoomB;
+      fullBefore = null;
+      if (tell) {
+        back.focus({ preventScroll: true });
+      }
+    }
+    drawZoom();
+    drawMenu();
+    ctx.onFull?.(box);
+    if (tell && ready) {
+      post({ type: 'fullSize', on });
+      requestAnimationFrame(() => post({ type: 'resize' }));
+    }
+  }
+
+  zoomB.addEventListener('click', () => setFull(!full));
+  // A double-click on the bar (not on its buttons) maximizes it or brings it back, as on Startside; not a preview's.
+  bar.addEventListener('dblclick', (e) => {
+    if (e.target instanceof Element && e.target.closest('button, a, input, select, textarea')) {
+      return;
+    }
+    if (opts.preview || !has('maximize')) {
+      return;
+    }
+    getSelection()?.removeAllRanges();
+    setFull(!full);
+  });
+
   const post = (msg, to = instance) => {
     if (frame?.contentWindow) {
       ctx.log('out', msg, box);
@@ -169,10 +340,13 @@ export function mountWidget(widget, ctx) {
     return b;
   };
 
-  /** The menu: Refresh, the file's declared actions (with `actions`), Settings, Remove. */
+  /** The menu: Refresh, Maximize (with `maximize`), the file's declared actions (with `actions`), Settings, Remove. */
   function drawMenu() {
     menu.replaceChildren();
     item('Refresh', () => post({ type: 'refresh' }));
+    if (has('maximize')) {
+      item(full ? 'Minimize' : 'Maximize', () => setFull(!full));
+    }
     if (has('actions')) {
       for (const a of doc?.actions ?? []) {
         const s = actionStates[a.id] ?? {};
@@ -309,14 +483,22 @@ export function mountWidget(widget, ctx) {
           ready = true;
           // host.md: audioState once the frame is up, then at each change.
           post({ type: 'audioState', state: audioStateFor(player) });
+          // A new frame of a widget left maximized (its file changed, a reload): told it still is.
+          if (full) {
+            post({ type: 'fullSize', on: true });
+          }
         }
         frame.style.height = `${Math.ceil(Number(m.height) || 0)}px`;
+        if (full && maximizeOf(doc) === 'fit') {
+          requestAnimationFrame(fit);
+        }
         break;
       case 'setTitle': {
         const text = String(m.title ?? '').trim() || doc.title;
         title.textContent = text;
         frame.title = text;
         store.setTitle(id, text);
+        drawZoom();
         break;
       }
       case 'setIcon':
@@ -417,13 +599,11 @@ export function mountWidget(widget, ctx) {
         break;
       case 'openFull':
         if (gated('openFull')) {
-          el.classList.add('full');
-          answer({ type: 'fullSize', on: true });
+          setFull(true);
         }
         break;
       case 'closeFull':
-        el.classList.remove('full');
-        answer({ type: 'fullSize', on: false });
+        setFull(false);
         break;
       case 'setFullScreen':
         if (!m.on) {
@@ -528,7 +708,14 @@ export function mountWidget(widget, ctx) {
     tokens = new Map();
     unread = null;
     drawBadge();
-    el.classList.remove('full');
+    // Left maximized while it's run again (its file changed, a reload): it stays, at the size its file now asks, and
+    // its new frame is told once up (`height`); run again without `maximize`, it's back on the page.
+    if (full && has('maximize')) {
+      sizeFull();
+    } else {
+      setFull(false, { tell: false });
+    }
+    drawZoom();
     frame = document.createElement('iframe');
     frame.setAttribute('sandbox', SANDBOX);
     frame.setAttribute('allow', 'fullscreen; autoplay');
@@ -597,7 +784,12 @@ export function mountWidget(widget, ctx) {
       opts.features = list;
       return load();
     },
+    get full() {
+      return full;
+    },
+    setFull,
     destroy() {
+      setFull(false, { tell: false });
       released(player);
       window.removeEventListener('message', onMessage);
       setAutoRefresh(0);

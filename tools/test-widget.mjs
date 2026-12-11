@@ -31,9 +31,11 @@
 //   refuse:<match>[=<error>]   refused ("HTTP 503" by default; "NotAllowedError" gives that name)
 //   hold:<match>      held until an answer: or refuse: step matches them ("" in <match> is every request)
 //   refresh   action:<id>   focus   read-all
+//   maximize   minimize   (as the bar's button: over the page, at the size its `maximize` metadata asks; fullSize sent)
+//   escape            Esc pressed on the page (a maximized widget goes back; key:<sel>:Escape is Esc inside it)
 // The widget's own (as try-widget.mjs; a selector is looked up inside the widget):
 //   click:<sel>   clicks:<sel>,<sel>   force-click:<sel>   key:<sel>:<Key>   type:<sel>:<word>   text:<sel>
-//   eval:<expression>   eval-file:<path>   wait:<ms>   shot:<name>
+//   eval:<expression>   eval-file:<path>   wait:<ms>   shot:<name> (the widget's box; maximized, the window)
 // Assertions:
 //   expect:<sel>            drawn (in the widget, visible)       expect:<sel>=<text>   its text contains <text>
 //   expect-stored:<key>[=<json or text>]   kept by the host for it: storage.local, memory or a setting
@@ -202,6 +204,12 @@ try {
         await studio(() => window.studio.focus());
       } else if (kind === 'read-all') {
         await studio(() => window.studio.readAll(true));
+      } else if (kind === 'maximize' || kind === 'minimize') {
+        await studio((on) => window.studio.maximize(on), kind === 'maximize');
+        await page.waitForTimeout(400);
+      } else if (kind === 'escape') {
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(400);
       } else if (kind === 'click') {
         await (await root()).locator(arg).first().click({ timeout: 5000 });
       } else if (kind === 'clicks' || kind === 'force-click') {
@@ -230,7 +238,12 @@ try {
         const take = async (suffix) => {
           await page.waitForTimeout(400);
           const p = join(out, `${name}${suffix}.png`);
-          await box().screenshot({ path: p });
+          // Maximized, the window: the widget over the page, as it's seen.
+          if (await box().evaluate((el) => el.classList.contains('full'))) {
+            await page.screenshot({ path: p });
+          } else {
+            await box().screenshot({ path: p });
+          }
           console.log(`    picture: ${p}`);
         };
         if (flag('both')) {

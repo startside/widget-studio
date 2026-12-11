@@ -88,6 +88,44 @@ try {
   const log = await page.locator('#log').innerText();
   check(/visibility hidden=true/.test(log) && /visibility hidden=false/.test(log), 'the panel’s Hidden button sends visibility both ways');
 
+  // Maximized as on Startside: the bar's button, Esc, a double-click on the bar, a click beside it, ▾'s item.
+  const zoom = page.locator('.widget .bar > button.zoom');
+  const isFull = () => page.evaluate(() => document.querySelector('.widget').classList.contains('full'));
+  const fullSent = (on) =>
+    page.evaluate((v) => window.studio.messages.filter((m) => m.direction === 'out' && m.msg.type === 'fullSize' && m.msg.on === v).length, on);
+  check(/^Maximize /.test((await zoom.getAttribute('aria-label')) ?? ''), 'the bar has a Maximize button, named with the title');
+  await zoom.click();
+  await page.waitForTimeout(300);
+  const shape = await page.evaluate(() => {
+    const el = document.querySelector('.widget');
+    return { width: el.offsetWidth, role: el.getAttribute('role'), focus: document.activeElement === el, backdrop: !!document.querySelector('.full-backdrop') };
+  });
+  check((await isFull()) && shape.role === 'dialog' && shape.backdrop, 'a click maximizes it, a dialog over the page');
+  check(shape.width === 600, `a widget without maximizeWidth is 600px wide (${shape.width})`);
+  check(shape.focus && (await zoom.getAttribute('aria-label'))?.startsWith('Minimize '), 'the focus is on its box, the button says Minimize');
+  check((await fullSent(true)) === 1, 'the widget is told fullSize on');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  check(!(await isFull()) && (await fullSent(false)) === 1, 'Esc puts it back, the widget told');
+  check(await page.evaluate(() => document.activeElement?.classList.contains('zoom')), 'the focus is back on the button');
+  await page.locator('.widget .bar h2').dblclick();
+  await page.waitForTimeout(300);
+  check(await isFull(), 'a double-click on the bar maximizes it');
+  await page.mouse.click(5, 5);
+  await page.waitForTimeout(300);
+  check(!(await isFull()), 'a click beside it puts it back');
+  await page.locator('.widget .bar > button[aria-label="Widget menu"]').click();
+  await page.locator('.widget .menu button', { hasText: 'Maximize' }).click();
+  await page.waitForTimeout(300);
+  check(await isFull(), "▾'s Maximize maximizes it");
+  await page.locator('.widget .bar > button[aria-label="Widget menu"]').click();
+  await page.locator('.widget .menu button', { hasText: 'Minimize' }).click();
+  await page.waitForTimeout(300);
+  check(
+    !(await isFull()) && (await page.evaluate(() => document.activeElement?.getAttribute('aria-label') === 'Widget menu')),
+    "▾'s Minimize puts it back, the focus on ▾",
+  );
+
   const loads = () => page.evaluate(() => window.studio.messages.filter((m) => m.direction === 'load').length);
   const before = await loads();
   const now = new Date();

@@ -132,7 +132,8 @@ function column(i) {
     Sortable.create(el, {
       group: 'widgets',
       handle: '.bar',
-      filter: '.bar > button, .menu',
+      // Not a maximized widget's bar: it's a window over the page then, not a card to move.
+      filter: '.bar > button, .menu, .widget.full > .bar',
       preventOnFilter: false,
       fallbackTolerance: 5,
       ghostClass: 'dragging',
@@ -279,6 +280,7 @@ function mount(widget, first = false) {
       }
     },
     onActions: (b) => b === target && drawPanel(),
+    onFull: (b) => b === target && drawPanel(),
     // addWidget: a widget of the studio (its path, or its name beside the asking one) added; another, said only.
     onAdd: (spec, from) => {
       const file = String(spec?.file ?? '');
@@ -445,6 +447,9 @@ function drawPanel() {
   const o = b.opts;
   panel.querySelector('[data-event=tab]').setAttribute('aria-pressed', String(b.el.hidden));
   panel.querySelector('[data-event=preview]').setAttribute('aria-pressed', String(o.preview));
+  const max = panel.querySelector('[data-event=maximize]');
+  max.setAttribute('aria-pressed', String(b.full));
+  max.disabled = !o.features.includes('maximize');
   const p = o.people;
   peopleInput.value = p
     ? Object.entries(p)
@@ -536,6 +541,11 @@ const studio = {
     event('action', id);
     target.sendAction(id);
   },
+  /** Maximized as a person does it (the bar's button), or back. */
+  maximize(on = true) {
+    event(on ? 'maximize' : 'minimize');
+    target.setFull(on);
+  },
   focus() {
     event('focus');
     target.post({ type: 'focus' });
@@ -580,6 +590,7 @@ panel.addEventListener('click', (e) => {
     tab: () => studio.hidden(!target.el.hidden),
     preview: () => studio.preview(!target.opts.preview),
     focus: () => studio.focus(),
+    maximize: () => studio.maximize(!target.full),
     'read-all': () => studio.readAll(true),
     settings: () => target.el.querySelector('.menu button:nth-last-child(2)')?.click(),
   };

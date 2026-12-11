@@ -653,12 +653,93 @@ body {
   display: none;
 }
 
-/* Maximized (widget.openFull): the widget over the page. */
-.widget.full {
+/* Maximized (host/widget.js, setFull), as Startside's 06-widget-chrome.css draws it: its own box over the window but a
+   12px margin (56px each side above 600px, Startside's gutter for its ‹ ›), over the page blurred; its frame takes
+   what's left under its bar. */
+.full-backdrop {
   position: fixed;
-  inset: 16px;
-  z-index: 10;
+  inset: 0;
+  z-index: 99;
+  background: color-mix(in srgb, var(--page-bg) 95%, transparent);
+  backdrop-filter: blur(6px);
+}
+
+html:has(> body.widget-full-size),
+body.widget-full-size {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.widget.full {
+  --full-side: 12px;
+  position: fixed;
+  inset: 12px var(--full-side);
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+@media not (max-width: 600px) {
+  .widget.full {
+    --full-side: 56px;
+  }
+}
+
+.widget.full:focus {
+  outline: none;
+}
+
+.widget.full > .bar,
+.widget.full > .settings-box {
+  flex: none;
+}
+
+.widget.full > .bar {
+  cursor: default;
+}
+
+.widget.full > .content {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* `column` (its maximizeWidth, 600px without) and `fit` (the width host/widget.js found): centered, its content's height, the
+   window's at most, scrolling inside past it. */
+.widget.full:is(.full-column, .full-fit) {
+  right: 0;
+  left: 0;
+  width: min(calc(100vw - 2 * var(--full-side)), var(--full-width, 600px));
+  height: fit-content;
+  max-height: calc(100vh - 24px);
+  margin: auto;
+}
+
+/* `fill`: the whole window, the frame filling it. */
+.widget.full.full-fill > .content {
+  display: flex;
+  flex-direction: column;
+}
+
+.widget.full.full-fill > .content > iframe {
+  flex: 1 1 auto;
+  height: 100% !important;
+}
+
+/* Its controls' icon: four corners, drawn in the text's color. */
+.full-size-icon {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  vertical-align: middle;
+}
+
+.bar > button.zoom[hidden] {
+  display: none;
 }
 
 /* A test's page: its columns exactly the width asked, so a picture is the widget at that size. */
