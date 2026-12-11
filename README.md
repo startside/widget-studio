@@ -59,7 +59,7 @@ it as one line (`←` from the widget, `→` to it, `⟳` a new frame); exit 0 w
 
 ```sh
 npm run test-widget -- --steps=tools/examples/day-log.steps
-npm run test-widget -- sandbox/camille/tic-tac-toe/tic-tac-toe.swa.html --offline people:me:camille click:.send expect-message:sendTo
+npm run test-widget -- sandbox/camille/day-log.swa.html --offline mode:dark reload expect:.dl-add
 ```
 
 **For people**: `npm start`, then http://localhost:5197/ (a free port if that one is taken, said on start). Add

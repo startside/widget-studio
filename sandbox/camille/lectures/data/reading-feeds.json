@@ -7,7 +7,6 @@
   { "slug": "paris-review", "title": "The Paris Review", "url": "https://www.theparisreview.org/blog/feed/" },
   { "slug": "en-attendant-nadeau", "title": "En attendant Nadeau", "url": "https://www.en-attendant-nadeau.fr/feed/" },
   { "slug": "perlentaucher", "title": "Perlentaucher", "url": "https://www.perlentaucher.de/index.rss" },
-  { "slug": "public-domain-review", "title": "The Public Domain Review", "url": "https://publicdomainreview.org/rss.xml" },
   { "slug": "le-monde-culture", "title": "Le Monde · Culture", "url": "https://www.lemonde.fr/culture/rss_full.xml" },
   { "slug": "liberation-culture", "title": "Libération · Culture", "url": "https://www.liberation.fr/arc/outboundfeeds/rss/category/culture/?outputType=xml" }
 ]

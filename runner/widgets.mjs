@@ -9,7 +9,7 @@ const SKIP = new Set(['node_modules', 'shots', 'archive']);
 /**
  * Every SWA and RWA file under `roots` (folders of `home`), sorted: `{ path, folder }`, `path` from `home`
  * (sandbox/camille/day-log.swa.html), `folder` the person's or initiative's (camille), or `local` for local/. A widget
- * in its own folder (sandbox/camille/tic-tac-toe/tic-tac-toe.swa.html) is found too.
+ * in its own folder (sandbox/camille/poem-of-the-day/poem-of-the-day.swa.html) is found too.
  */
 export function widgetFiles(home, roots) {
   const found = [];

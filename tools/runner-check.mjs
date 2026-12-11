@@ -60,7 +60,7 @@ try {
     ['camille', 'francois', 'simon', 'local'].every((f) => folders.includes(f)),
     'Add content lists camille, francois, simon and local',
   );
-  check(await page.locator('#catalog-list button[title$="tic-tac-toe/tic-tac-toe.swa.html"]').count(), 'a widget in its own folder is listed');
+  check(await page.locator('#catalog-list button[title$="poem-of-the-day/poem-of-the-day.swa.html"]').count(), 'a widget in its own folder is listed');
 
   await page.locator('#catalog-list button[title$="local/zz-runner-check.swa.html"]').click();
   await page.waitForFunction(() => window.studio.ready(), null, { timeout: 15000 });

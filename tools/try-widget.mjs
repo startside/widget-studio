@@ -57,10 +57,8 @@
 //                           is the input, hidden or not
 //                           (drop: and pick: added by Mika, November 21, 2026, for Startside Run's GPX)
 // Examples:
-//   npm run try -- sandbox/camille/tic-tac-toe.swa.html "click:.board button:nth-child(1)" \
-//     "text:.status" shot:after
-//   npm run try -- sandbox/camille/tic-tac-toe.swa.html --people=me:francois,from:camille \
-//     "eval:widget.settings.set('game', JSON.stringify({ b: '         ', n: 0 }))" text:.players
+//   npm run try -- sandbox/camille/day-log.swa.html --hash=mode=dark shot:dark
+//   npm run try -- sandbox/camille/carnet.swa.html --people=me:francois,from:camille shot:received
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
