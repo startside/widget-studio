@@ -2,7 +2,7 @@
 // and the studio's one layout rule: in a person's sandbox, a widget is one file, or a folder once it has more than one.
 // Camille, December 11, 2026.
 //
-//   npm run check                      every widget under sandbox/ and drafts/
+//   npm run check                      every widget under essentials/, sandbox/ and drafts/
 //   npm run check -- <file|folder>…    only those
 //
 // Nothing sits loose in sandbox/ itself. In sandbox/<folder>/ (a person's or an initiative's), a loose file is a widget
@@ -27,7 +27,8 @@ function walk(dir, found = []) {
 }
 
 const targets = process.argv.slice(2).map((a) => resolve(a));
-const files = (targets.length ? targets : [join(HOME, 'sandbox'), join(HOME, 'drafts')]).flatMap((t) => (statSync(t).isDirectory() ? walk(t) : [t]));
+const ROOTS = ['essentials', 'sandbox', 'drafts'].map((r) => join(HOME, r));
+const files = (targets.length ? targets : ROOTS).flatMap((t) => (statSync(t).isDirectory() ? walk(t) : [t]));
 
 let errors = 0;
 let checked = 0;
@@ -36,8 +37,9 @@ let checked = 0;
 // loose file is a widget file or Markdown notes, anything else belongs in its widget's own folder.
 for (const file of files) {
   const parts = relative(HOME, file).split('/');
-  // drafts/ (a widget with a draft pull request in Startside): a widget file, or a folder once it has more than one.
-  if (parts[0] === 'drafts') {
+  // drafts/ (a widget with a draft pull request in Startside) and essentials/ (a top category: the widgets every page
+  // starts from): a widget file, or a folder once it has more than one.
+  if (parts[0] === 'drafts' || parts[0] === 'essentials') {
     if (parts.length === 2 && !WIDGET.test(parts[1]) && !/\.md$/i.test(parts[1])) {
       console.log(`${relative(HOME, file)}: error: not a widget file; a widget with more than one file is a folder of its own`);
       errors++;

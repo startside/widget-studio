@@ -142,10 +142,6 @@
           <option value="F">°F, mph</option>
         </select></label
       >
-      <label
-        >Show precipitation in the next hour
-        <input type="checkbox" name="rain" data-hint="Says when rain or snow starts or stops within the hour, from Open-Meteo, for the place shown"
-      /></label>
       <!-- The place travels with a send (1.1, issue #341): a name alone found another place of the same name. `locate`,
            the sender's time zone looked up once, stays home. -->
       <input type="hidden" name="country" value="United Kingdom" data-share data-send />
@@ -348,16 +344,16 @@
             return null;
           }
           const name = String(widget.settings.get('at') ?? '') || String(widget.settings.get('city') ?? '');
-          return { city: name, lat, lon, unit: widget.settings.get('unit') === 'F' ? 'F' : 'C', rain: widget.settings.get('rain') === true };
+          return { city: name, lat, lon, unit: widget.settings.get('unit') === 'F' ? 'F' : 'C' };
         },
 
         /** Open-Meteo's forecast for a place: now, and today and the next four days. */
         forecastUrl: (p) =>
           `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}` +
           `&current=temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m` +
-          // Asked only while "Show precipitation in the next hour" is on (#501).
+          // Always asked (#501): the precipitation line is on for everyone.
           // `rain` and `showers` are liquid, `snowfall` tells snow apart: any of them makes a wet quarter, said as what it is.
-          (p.rain ? `&minutely_15=rain,showers,snowfall&forecast_minutely_15=8` : '') +
+          `&minutely_15=rain,showers,snowfall&forecast_minutely_15=8` +
           `&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=5&timezone=auto` +
           `&temperature_unit=${p.unit === 'F' ? 'fahrenheit' : 'celsius'}&wind_speed_unit=${p.unit === 'F' ? 'mph' : 'kmh'}`,
 
@@ -415,19 +411,18 @@
         valid: (data) => !!data?.current && Array.isArray(data?.daily?.time) && data.daily.time.length >= 5,
 
         /**
-         * One line for the condition's place when rain starts or stops within the hour (#501), or null (setting off,
-         * no `minutely_15` for now, a dry hour, or nothing changing: rain throughout says "Rain for the next hour").
+         * One line for the condition's place when rain or snow starts or stops within the hour (#501), or null (no `minutely_15` for now, a dry hour, or nothing changing: rain throughout says "Rain for the next hour").
          * Open-Meteo's `minutely_15` value at a time is the precipitation of the quarter hour before it:
          * liquid (`rain` + `showers`, mm) or snow (`snowfall`, cm), both wet. The line says "Snow" when the first wet
-         * quarter is snow alone, "Rain" otherwise (a mix takes the kind of its first wet quarter). Counted from `now`, not from when the answer was drawn (a kept answer is drawn for up
-         * to half an hour): the value at now's quarter boundary is the quarter just gone, the next four the quarters to
+         * quarter is snow alone, "Rain and snow" when it has both, "Rain" otherwise. Counted from `now`, not from
+         * when the answer was drawn (a kept answer is drawn for up to half an hour): the value at now's quarter boundary is the quarter just gone, the next four the quarters to
          * come; a quarter already past is dropped, and fewer than five left says nothing. Minutes are quarters: rain
          * in the quarter after now began somewhere within 15 min, so it says "within 15 min", never a finer figure.
          */
         rainLine(place, data, now = Date.now()) {
           const m = data?.minutely_15;
           const offset = data?.utc_offset_seconds;
-          if (!place.rain || !Array.isArray(m?.time) || !Array.isArray(m.rain) || !Number.isFinite(offset)) return null;
+          if (!Array.isArray(m?.time) || !Array.isArray(m.rain) || !Number.isFinite(offset)) return null;
           // The place's local time, as the answer writes it ("2026-12-11T09:45"), at its quarter boundary.
           const local = new Date(Math.floor((now + offset * 1000) / 900000) * 900000).toISOString().slice(0, 16);
           const from = m.time.indexOf(local);
@@ -439,7 +434,8 @@
           const first = wet.indexOf(true);
           if (first < 0) return null;
           const next = wet.indexOf(!wet[0], 1);
-          const kind = !liquid(from + first) && snow(from + first) ? 'Snow' : 'Rain';
+          // The first wet quarter's kind; both in one quarter is told as both.
+          const kind = !snow(from + first) ? 'Rain' : liquid(from + first) ? 'Rain and snow' : 'Snow';
           if (!wet[0]) return next === 1 ? `${kind} starting within 15 min` : `${kind} starting in ${(next - 1) * 15} min`;
           if (next < 0) return `${kind} for the next hour`;
           return next === 1 ? `${kind} stopping within 15 min` : `${kind} stopping in ${(next - 1) * 15} min`;
@@ -453,7 +449,7 @@
         tick() {
           clearTimeout(Weather.timer);
           Weather.timer = 0;
-          if (document.hidden || !Weather.shown?.place.rain) return;
+          if (document.hidden || !Weather.shown) return;
           Weather.timer = setTimeout(
             () => {
               const { place, data } = Weather.shown;
@@ -524,7 +520,7 @@
             Weather.problem('Weather unavailable: no place to show.', true);
             return Promise.resolve();
           }
-          const key = `${place.lat},${place.lon},${place.unit},${place.rain ? 'rain' : ''}`;
+          const key = `${place.lat},${place.lon},${place.unit}`;
           return Weather.kept(key).then((kept) => {
             if (signal.aborted) return;
             if (kept) Weather.draw(place, kept.data);
@@ -632,7 +628,7 @@
       document.addEventListener('visibilitychange', () => {
         if (document.hidden || !Weather.shown) return Weather.tick();
         const { place, data } = Weather.shown;
-        if (place.rain) widget.body.querySelector('.wx-desc').textContent = Weather.rainLine(place, data) ?? Weather.label(data.current.weather_code);
+        widget.body.querySelector('.wx-desc').textContent = Weather.rainLine(place, data) ?? Weather.label(data.current.weather_code);
         Weather.tick();
       });
       widget.addEventListener('load', (event) => event.waitUntil(Weather.run(event.signal, false)));

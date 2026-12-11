@@ -4,6 +4,8 @@ Where new Startside widgets are made. A widget starts in its author's sandbox an
 
 ## Stages
 
+- **`essentials/`**: a top category, not a stage: the essential widgets, each as Startside's `main` has it
+  (`essentials/weather/`). A widget is one file as it is, a folder of its own once it has more than one.
 - **`sandbox/`**: the first stage. Everything in it sits in a folder: a person's (`sandbox/camille/`) or an
   initiative's (`sandbox/simon/`, Simon Willison's tools as widgets). In that folder, a widget that is one file goes as
   it is (`sandbox/camille/day-log.swa.html`), beside Markdown notes if any; once a widget has more than one file (data,
@@ -53,7 +55,8 @@ it as one line (`←` from the widget, `→` to it, `⟳` a new frame); exit 0 w
 - **Host events**: `setting:<name>=<value>`, `mode:dark`, `accent:green`, `resize:<px>`, `hidden`, `visible`,
   `tab-switch`, `reload` (a new frame, its memory, storage and settings kept), `people:me:x,from:y|none`,
   `preview:on|off` (as Add content shows it: no `add` feature), `features:<list>`, `answer:<match>[=<text>|=@<file>]`,
-  `refuse:<match>[=<error>]`, `hold:<match>`, `refresh`, `action:<id>`, `focus`, `read-all`.
+  `refuse:<match>[=<error>]`, `hold:<match>`, `refresh`, `action:<id>`, `focus`, `read-all`, `maximize`, `minimize`,
+  `escape` (Esc on the page).
 - **The widget's own**, as `npm run try`: `click:`, `clicks:`, `force-click:`, `key:`, `type:`, `text:`, `eval:`,
   `eval-file:`, `wait:`, `shot:` (the widget's box, in `shots/test/`).
 - **Assertions**: `expect:<selector>` drawn, `expect:<selector>=<text>`, `expect-stored:<key>[=<value>]`,
@@ -73,7 +76,9 @@ localStorage (`studio:…`); the widgets' files (`storage.files`) only while the
 
 How it answers what Startside's own services do: a widget's writes (`fetch` with `POST`) are refused, as by a host
 that keeps no keys; `sendTo` and `share` are logged; the reader and the photo window open the item's page in a tab (a
-test opens none); a preview is the `add` feature left out, as Startside's, since `@startside/swa` 1.0.10 has no
+test opens none); a widget maximizes as on Startside (the four corners in its title bar, ▾'s Maximize, a double-click
+on its bar, or its own `openFull`: over the page blurred, as wide as its `maximize` and `maximizeWidth` metadata say,
+600px without; Esc, the same control or a click beside it to come back); a preview is the `add` feature left out, as Startside's, since `@startside/swa` 1.0.10 has no
 `environment.preview`. `node tools/runner-check.mjs` checks the page itself.
 
 - `npm run format`, `npm run format:check`: Prettier.
