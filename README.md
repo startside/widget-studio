@@ -83,3 +83,8 @@ test opens none); a preview is the `add` feature left out, as Startside's, since
 - SWA, the reference format: `node_modules/@startside/swa/swa/1.0/agents.md` (SWA in 60 lines, for agents),
   `quickstart.md` beside it, then the specification, `spec.md` there or https://startside.app/swa/1.0/.
 - RWA, for a widget that reads one feed: `node_modules/@startside/rwa/rwa/1.0/spec.md`, or https://startside.app/rwa/1.0/.
+
+## Licence
+
+The studio (the runner, the tools, the checks): MIT (`LICENSE`). Each widget: its own licence, stated in the widget;
+the MIT License doesn't cover them.
