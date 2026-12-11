@@ -1,0 +1,689 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>Precipitation Radar</title>
+    <meta
+      name="description"
+      content="Rain, snow, rain and snow, freezing rain or hail for one place: the next hour by the quarter hour, the next 24 hours or the next 7 days."
+    />
+    <meta name="keywords" content="precipitation rain snow sleet hail forecast nowcast weather radar" />
+    <meta name="category" content="From the lab" />
+    <meta name="author" content="Lou, for Camille" />
+    <meta name="version" content="0.1" />
+    <meta name="apiVersion" content="1.0" />
+    <!-- Asked again every quarter hour for the next hour (the Period setting changes it: 60 min for the day, 180 for the week). -->
+    <meta name="autoRefresh" content="15" />
+
+    <!--
+      The precipitation to come for one place, from Open-Meteo's forecast (its data CC BY 4.0: its credit under the
+      strip). The strip Weather showed on #509, a widget of its own since December 11, 2026 (François: "create a
+      dedicated rain radar widget in the studio"; the same day: "it should be precipitation radar and tell if it's snow
+      or rain or whatever", "pick some interval, hour or day, minimum. week if possible"). Bars, each one's height its
+      amount and its pattern its kind (plain rain, dotted snow, striped rain and snow or freezing rain, coarse dots
+      hail), and one line saying what the period does. Three periods, each one Open-Meteo request (docs read and the
+      API answered December 11, 2026): Next hour, four bars by the quarter hour (`minutely_15`: precipitation, rain,
+      showers, snowfall, hail, weather_code); Next 24 hours, 24 bars by the hour (`hourly`, the same variables, and
+      `forecast_hours`); Next 7 days, 7 bars by the day (`daily`: precipitation_sum, rain_sum, showers_sum,
+      snowfall_sum, and `forecast_days`; no hail or weather code kept: a day's code is its worst hour's). The kinds: rain
+      (`rain` and `showers` together: a shower reads as rain), snow (`snowfall`), rain and snow (both in the same
+      slot: the amounts win over the model's own `weather_code`, which said "slight rain" for Berlin on December 11
+      while snow was falling), hail, and freezing rain where `weather_code` is 56, 57, 66 or 67 (a code alone says
+      "rain" where the sums say 0 mm: it only names the kind of a wet slot).
+      Intensity words (light, moderate, heavy) only for rain, by rate: light under 2.5 mm/h, moderate 2.5 to 7.6 mm/h,
+      heavy above 7.6 mm/h. Source: Wikipedia's "Rain", section Intensity, which cites the AMS Glossary of Meteorology
+      (https://en.wikipedia.org/wiki/Rain#Intensity; the glossary itself, glossary.ametsoc.org, refused our fetch with a
+      403 and wasn't worked around, so those classes are read at second hand). Snow's classes are by visibility
+      (Wikipedia's "Snowfall"), which Open-Meteo doesn't give, so snow, rain and snow, freezing rain and hail say their
+      kind and amount, no intensity word; nor does a day (the classes are rates, a daily total isn't one: its bars'
+      height tiers, under 5 mm, up to 20 mm, more, are this widget's own and say nothing in words).
+      The place is typed in the settings and looked up with Open-Meteo's geocoding, as Weather does: the first place
+      of that name, or, after a comma, the first whose region or country starts with what follows ("Paris, Texas");
+      its coordinates kept in hidden settings.
+    -->
+
+    <style>
+      .rr {
+        padding: 8px;
+        font: 11px/1.35 var(--font-body, Tahoma, Verdana, Geneva, sans-serif);
+        color: var(--text, light-dark(#222, #eee));
+      }
+      .rr [hidden] {
+        display: none !important;
+      }
+      .rr .rr-top {
+        min-height: 15px;
+      }
+      .rr .rr-place {
+        font-weight: bold;
+      }
+      .rr .rr-problem {
+        margin: 0;
+      }
+      .rr .rr-problem a {
+        color: var(--link, light-dark(#1e5bb8, #8ab4f8));
+      }
+      /* The strip, as Weather's on #509 (104c9ed0): a bar per quarter hour, its height the level, the times under it. */
+      .rr .rr-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 8px;
+        margin-top: 4px;
+        font-size: 10px;
+      }
+      .rr .rr-head span {
+        flex: none;
+        font-weight: bold;
+        text-transform: uppercase;
+        color: var(--muted, light-dark(#6b7280, #9aa3ad));
+      }
+      /* One line whatever the period: a long sentence is cut (its full text is the bars' status and the title), never wrapped. */
+      .rr .rr-sum {
+        min-width: 0;
+        overflow: hidden;
+        text-align: right;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .rr .rr-bars {
+        display: grid;
+        grid-template-columns: repeat(var(--rr-n, 4), 1fr);
+        gap: 1px;
+        align-items: end;
+        height: 32px;
+        margin-top: 4px;
+        border-bottom: 1px solid var(--border, light-dark(#c9d1db, #3a434d));
+      }
+      /* An <i>: Startside's Look → Page keeps its background, where a div's would go transparent (Codex, #509). */
+      .rr .rr-bar {
+        display: block;
+        height: 0;
+        background: var(--link, light-dark(#1e5bb8, #8ab4f8));
+      }
+      /* The kinds, by pattern as well as words: snow dotted with flakes, rain and snow (and freezing rain) striped, hail in coarse squares. */
+      .rr .rr-bar.rr-snow {
+        background:
+          radial-gradient(circle, light-dark(#fff, #1d232b) 1px, transparent 1.6px) 0 0 / 6px 6px,
+          var(--link, light-dark(#1e5bb8, #8ab4f8));
+      }
+      .rr .rr-bar.rr-mixed {
+        background: repeating-linear-gradient(-45deg, transparent 0 3px, light-dark(#fff, #1d232b) 3px 5px), var(--link, light-dark(#1e5bb8, #8ab4f8));
+      }
+      .rr .rr-bar.rr-hail {
+        background:
+          conic-gradient(light-dark(#fff, #1d232b) 25%, transparent 0 50%, light-dark(#fff, #1d232b) 0 75%, transparent 0) 0 0 / 6px 6px,
+          var(--link, light-dark(#1e5bb8, #8ab4f8));
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .rr .rr-bar {
+          transition: height 0.3s ease-out;
+        }
+      }
+      /* One column a bar; a label spans the bars it names (every 6 hours, each day, each quarter). */
+      .rr .rr-times {
+        display: grid;
+        grid-template-columns: repeat(var(--rr-n, 4), 1fr);
+        min-height: 12px;
+        font-size: 9px;
+        color: var(--muted, light-dark(#6b7280, #9aa3ad));
+      }
+      .rr .rr-times span {
+        overflow: hidden;
+        white-space: nowrap;
+      }
+      .rr .rr-credit {
+        display: block;
+        margin-top: 6px;
+        text-align: right;
+        font-size: 9px;
+        color: var(--muted, light-dark(#6b7280, #9aa3ad));
+        text-decoration: none;
+      }
+      .rr .rr-credit:hover,
+      .rr .rr-credit:focus-visible {
+        text-decoration: underline;
+      }
+      .rr .rr-sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <label
+        >City
+        <input
+          type="text"
+          name="city"
+          value="London"
+          data-commit="ok"
+          data-hint="Its region or country after a comma for another of the same name: Paris, Texas"
+      /></label>
+      <label
+        >Period
+        <select name="period">
+          <option value="hour" selected>Next hour</option>
+          <option value="day">Next 24 hours</option>
+          <option value="week">Next 7 days</option>
+        </select></label
+      >
+      <label
+        >Units
+        <select name="unit">
+          <option value="mm" selected>mm, cm</option>
+          <option value="in">in</option>
+        </select></label
+      >
+      <!-- The place travels with a send, as Weather's (its 1.1): a name alone may find another place of that name. -->
+      <input type="hidden" name="country" value="United Kingdom" data-share data-send />
+      <input type="hidden" name="lat" value="51.5085" data-share data-send />
+      <input type="hidden" name="lon" value="-0.1257" data-share data-send />
+      <input type="hidden" name="at" value="London" data-share data-send />
+    </form>
+    <div class="rr">
+      <!-- Every part drawn from the start, empty until the forecast comes: the widget keeps its size. -->
+      <div class="rr-top">
+        <div class="rr-place">&nbsp;</div>
+        <p class="rr-problem" role="alert" hidden></p>
+      </div>
+      <div class="rr-head"><span class="rr-period">Next hour</span><b class="rr-sum">&nbsp;</b></div>
+      <div class="rr-bars">
+        <i class="rr-bar"><span class="rr-sr"></span></i>
+        <i class="rr-bar"><span class="rr-sr"></span></i>
+        <i class="rr-bar"><span class="rr-sr"></span></i>
+        <i class="rr-bar"><span class="rr-sr"></span></i>
+      </div>
+      <div class="rr-times" aria-hidden="true"><span>Now</span><span>&nbsp;</span><span>&nbsp;</span><span>&nbsp;</span></div>
+      <!-- Open-Meteo's data is CC BY 4.0: its terms ask for this credit wherever it's shown. -->
+      <a class="rr-credit" href="https://open-meteo.com/" target="_blank" rel="noreferrer">Weather data by Open-Meteo.com</a>
+      <p class="rr-sr rr-status" role="status"></p>
+    </div>
+    <script>
+      const Radar = {
+        /**
+         * The periods: what each asks Open-Meteo for, how long its answer is kept without asking again (and the
+         * automatic refresh, in minutes), the step its bars move by (ms), its bars, and its title in the head.
+         * `lead` is 1 where a value is the sum of the step just gone (the quarter's and the hour's: the value at now's
+         * boundary is the one just gone, the bars are the ones after), 0 for a day's total, which is that day's.
+         */
+        PERIODS: {
+          hour: { series: 'minutely_15', fresh: 15, step: 15 * 60000, bars: 4, lead: 1, title: 'Next hour' },
+          day: { series: 'hourly', fresh: 60, step: 3600000, bars: 24, lead: 1, title: 'Next 24 hours' },
+          week: { series: 'daily', fresh: 180, step: 86400000, bars: 7, lead: 0, title: 'Next 7 days' },
+        },
+        /** Words for a rain slot's rate (mm/h): the index is `level`; the classes are in the header's comment. */
+        LEVELS: ['no', 'light', 'moderate', 'heavy'],
+        controller: null,
+        /** What is drawn: { place, data }, for the redraw at each quarter hour. */
+        shown: null,
+        timer: 0,
+
+        /** The settings' place, as numbers; null when the latitude or longitude is missing or not a number. */
+        place() {
+          const get = (name) => String(widget.settings.get(name) ?? '');
+          const lat = Number(get('lat'));
+          const lon = Number(get('lon'));
+          if (get('lat') === '' || get('lon') === '' || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+            return null;
+          }
+          const period = Radar.PERIODS[get('period')] ? get('period') : 'hour';
+          return { name: get('at') || get('city'), lat, lon, unit: get('unit') === 'in' ? 'in' : 'mm', period };
+        },
+
+        /**
+         * Open-Meteo's forecast for a place, in the place's own time, for the period. `precipitation` (mm, snow as
+         * its water) gives a bar's height; `rain` and `showers` (mm), `snowfall` (cm) and `hail` (mm) say whether a
+         * slot is wet and with what; `weather_code` (WMO) only tells freezing rain from rain. A day has the sums only.
+         * `forecast_hours` and `forecast_days` carry margin: an answer is counted from now, not from when it came.
+         */
+        forecastUrl(p) {
+          const base = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto`;
+          if (p.period === 'day') {
+            return `${base}&hourly=precipitation,rain,showers,snowfall,hail,weather_code&forecast_hours=27`;
+          }
+          if (p.period === 'week') {
+            return `${base}&daily=precipitation_sum,rain_sum,showers_sum,snowfall_sum&forecast_days=8`;
+          }
+          return `${base}&minutely_15=precipitation,rain,showers,snowfall,hail,weather_code&forecast_minutely_15=8`;
+        },
+
+        /** WMO codes for freezing drizzle (56, 57) and freezing rain (66, 67). */
+        FREEZING: [56, 57, 66, 67],
+        /** What each kind is called, in a line (lower case) and in the words of a bar. */
+        NAMES: { rain: 'rain', snow: 'snow', mixed: 'rain and snow', freezing: 'freezing rain', hail: 'hail' },
+
+        /** A place by its name ("Paris", "Paris, Texas"): the first found, or the first whose region or country starts as asked. */
+        geocode(name, signal) {
+          const [base, ...rest] = name.split(',');
+          const qualifier = rest.join(',').trim().toLowerCase();
+          const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(base.trim())}&count=10&language=en`;
+          return fetch(url, { signal })
+            .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+            .then((body) => {
+              const all = Array.isArray(body?.results) ? body.results : [];
+              const fits = (p) => [p.admin1, p.country, p.country_code].some((v) => typeof v === 'string' && v.toLowerCase().startsWith(qualifier));
+              return all.find((p) => !qualifier || fits(p)) ?? null;
+            });
+        },
+
+        /** A place found: kept in the settings, named as Open-Meteo names it; `at`, the name its coordinates are for. */
+        keep(p) {
+          const name = String(p.name ?? '');
+          widget.settings.set('city', name);
+          widget.settings.set('at', name);
+          widget.settings.set('country', String(p.country ?? ''));
+          widget.settings.set('lat', String(p.latitude));
+          widget.settings.set('lon', String(p.longitude));
+        },
+
+        problem(text, withLink) {
+          const box = widget.body.querySelector('.rr-problem');
+          box.replaceChildren(...(text ? [text, ...(withLink ? [' ', widget.withPreferencesLink('Try another in the [[settings]].')] : [])] : []));
+          box.hidden = !text;
+          widget.body.querySelector('.rr-place').hidden = !!text;
+        },
+
+        /** An answer that holds the period's series (and the place's offset from UTC). */
+        valid: (data, period = 'hour') => {
+          const series = data?.[Radar.PERIODS[period].series];
+          return Array.isArray(series?.time) && Array.isArray(series.precipitation ?? series.precipitation_sum) && Number.isFinite(data?.utc_offset_seconds);
+        },
+
+        /**
+         * Rain's classes by rate: light under 2.5 mm/h, moderate 2.5 to 7.6 mm/h, heavy above (the header's comment has
+         * the source). A quarter's mm times 4, an hour's mm as it is, is mm/h; a day's total isn't a rate, so a day's
+         * bar takes its height tiers (this widget's own: under 5 mm, up to 20 mm, more). 1, 2 or 3: a wet slot is at
+         * least 1. The words are for rain only; snow and the rest use the number for their bars' height.
+         */
+        level(mm, period) {
+          if (period === 'week') return mm < 5 ? 1 : mm <= 20 ? 2 : 3;
+          const rate = period === 'hour' ? mm * 4 : mm;
+          return rate < 2.5 ? 1 : rate <= 7.6 ? 2 : 3;
+        },
+
+        /**
+         * The slots from now, or null when the answer doesn't reach the whole period past now. Counted from `now`, not
+         * from when the answer came (a kept answer is drawn for up to its period's refresh, longer when the page was
+         * closed): the value at now's boundary (the quarter, the hour, the day), in the place's time, is the one just
+         * gone where `lead` is 1 (so the bars are the `bars` slots after it, `bars + 1` slots here), and the day's own
+         * where it is 0. A slot is wet when it has rain, showers, snow or hail (Weather's rule on #509, with hail),
+         * and its kind: hail; else rain and snow together ("mixed", the amounts winning over the weather code); else
+         * snow; else rain, or freezing rain when its weather code says so (not in a day: it has no code).
+         */
+        slots(data, period, now = Date.now()) {
+          const P = Radar.PERIODS[period];
+          if (!Radar.valid(data, period)) return null;
+          const m = data[P.series];
+          const local = new Date(Math.floor((now + data.utc_offset_seconds * 1000) / P.step) * P.step).toISOString().slice(0, period === 'week' ? 10 : 16);
+          // An hour's times are on the hour: "2026-12-11T15:00", the same prefix as a quarter's; a day's are "2026-12-11".
+          const from = m.time.indexOf(local);
+          const count = P.bars + P.lead;
+          if (from < 0 || m.time.length - from < count) return null;
+          const num = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
+          const day = period === 'week';
+          return m.time.slice(from, from + count).map((time, k) => {
+            const i = from + k;
+            const liquid = day ? num(m.rain_sum?.[i]) + num(m.showers_sum?.[i]) : num(m.rain?.[i]) + num(m.showers?.[i]);
+            const snow = num(day ? m.snowfall_sum?.[i] : m.snowfall?.[i]);
+            const hail = day ? 0 : num(m.hail?.[i]);
+            const mm = Math.max(num(day ? m.precipitation_sum[i] : m.precipitation[i]), liquid + hail);
+            const wet = liquid > 0 || snow > 0 || hail > 0;
+            const freezing = !day && Radar.FREEZING.includes(m.weather_code?.[i]);
+            const kind = !wet ? 'none' : hail ? 'hail' : liquid && snow ? 'mixed' : snow ? 'snow' : freezing ? 'freezing' : 'rain';
+            return { time: String(time), wet, kind, mm, rainMm: liquid, cm: snow, level: wet ? Radar.level(mm, period) : 0, rated: !day };
+          });
+        },
+
+        /** A slot's name: "light rain" (a rain slot with a rate has its class), else just the kind: "snow", "rain and snow". */
+        label(x) {
+          return x.kind === 'rain' && x.rated ? `${Radar.LEVELS[x.level]} rain` : Radar.NAMES[x.kind];
+        },
+
+        cap: (s) => `${s[0].toUpperCase()}${s.slice(1)}`,
+
+        /**
+         * What the hour does, in a line (#509's `Weather.rainLine`, with its dry and steady hours said too). Minutes
+         * are quarters: rain in the quarter after now begins somewhere within 15 min, so it says "within 15 min",
+         * never a finer figure. A quarter changing kind inside the spell: "Rain turning to snow in 30 min".
+         */
+        hourLine(q) {
+          const wet = q.map((x) => x.wet);
+          const first = wet.indexOf(true);
+          if (first < 0) return 'Dry for the next hour';
+          const name = (x) => Radar.NAMES[x.kind];
+          const cap = Radar.cap;
+          const when = (i) => (i === 1 ? 'within 15 min' : `in ${(i - 1) * 15} min`);
+          const next = wet.indexOf(!wet[0], 1);
+          if (!wet[0]) return `${cap(name(q[first]))} starting ${when(next)}`;
+          const end = next < 0 ? q.length : next;
+          const change = q.findIndex((x, i) => i > 0 && i < end && x.kind !== q[0].kind);
+          if (change > 0) return `${cap(name(q[0]))} turning to ${name(q[change])} ${when(change)}`;
+          if (next < 0) {
+            const top = q.slice(1).reduce((a, x) => (x.level > a.level ? x : a));
+            return `${cap(Radar.label({ ...q[0], level: top.level }))} for the next hour`;
+          }
+          return `${cap(name(q[0]))} stopping ${when(next)}`;
+        },
+
+        /**
+         * What the 24 hours do, from the 24 bars (b[0] the current hour): "Snow from 15:00" (a later day names its
+         * weekday: "Snow from Sat 02:00"), "Rain until 14:00" when it falls now, "Rain turning to snow at 15:00"
+         * when a kind follows at once, "Rain until 17:00, snow from 19:00" for each kind in order (at most two, a
+         * third ", more later"), "Dry for the next 24 hours", "Rain for the next 24 hours".
+         */
+        dayLine(b, prev) {
+          const first = b.findIndex((x) => x.wet);
+          if (first < 0) return 'Dry for the next 24 hours';
+          const name = (x) => Radar.NAMES[x.kind];
+          const cap = Radar.cap;
+          // An hour's time is its end ("11:00": 10:00 to 11:00): a bar starts at the one before it (`prev`, the hour just gone).
+          const text = (time) => (time.slice(0, 10) === prev.time.slice(0, 10) ? '' : `${Radar.weekday(time, 'short')} `) + time.slice(11, 16);
+          const at = (i) => text(i === 0 ? prev.time : b[i - 1].time);
+          const until = (i) => text(b[i].time);
+          const sp = Radar.spells(b);
+          // The first spell: from now "until" its end, later "from" its start; each next kind "from" its start.
+          const say = (s, i) => {
+            if (i > 0 || s.start > 0) return `${i > 0 ? name(b[s.start]) : cap(name(b[s.start]))} from ${at(s.start)}`;
+            return `${cap(name(b[0]))} until ${until(s.end)}`;
+          };
+          if (sp.length === 1 && first === 0) {
+            const next = b.findIndex((x, i) => i > 0 && !x.wet);
+            const end = next < 0 ? b.length : next;
+            const change = b.findIndex((x, i) => i > 0 && i < end && x.kind !== b[0].kind);
+            if (change > 0) return `${cap(name(b[0]))} turning to ${name(b[change])} at ${at(change)}`;
+            if (next < 0) return `${cap(Radar.label({ ...b[0], level: Math.max(...b.map((x) => x.level)) }))} for the next 24 hours`;
+          }
+          const more = sp.length > 2 ? ', more later' : '';
+          // Rain straight into snow: one phrase.
+          if (sp.length > 1 && first === 0 && sp[0].end + 1 === sp[1].start) {
+            return `${cap(name(b[0]))} turning to ${name(b[sp[1].start])} at ${at(sp[1].start)}${more}`;
+          }
+          return sp.slice(0, 2).map(say).join(', ') + more;
+        },
+
+        /**
+         * The wet spells of a period's slots, in order: each run of consecutive wet slots of one kind, a kind already
+         * said left out (rain, dry, rain is "rain"; each kind in the period appears once). `end` is the last slot.
+         */
+        spells(b) {
+          const out = [];
+          const seen = new Set();
+          for (let i = 0; i < b.length; i++) {
+            if (!b[i].wet || seen.has(b[i].kind)) continue;
+            let end = i;
+            while (end + 1 < b.length && b[end + 1].wet && b[end + 1].kind === b[i].kind) end++;
+            seen.add(b[i].kind);
+            out.push({ kind: b[i].kind, start: i, end });
+            i = end;
+          }
+          return out;
+        },
+
+        /** A date's weekday from its text ("2026-12-11…"), in English, whatever the viewer's own time zone. */
+        weekday(text, style = 'long') {
+          return new Date(`${text.slice(0, 10)}T12:00:00Z`).toLocaleDateString('en', { weekday: style, timeZone: 'UTC' });
+        },
+
+        /**
+         * What the 7 days do, from the 7 bars (b[0] today): the first wet spell of one kind, in words: "Rain today",
+         * "Rain today and tomorrow", "Snow on Tuesday and Wednesday", "Rain from Tuesday to Thursday", "Dry for the
+         * next 7 days", "Rain for the next 7 days". Several kinds: each in order, at most two, in short weekdays:
+         * "Rain today, snow Sun–Mon", a third kind ", more later".
+         */
+        weekLine(b) {
+          const first = b.findIndex((x) => x.wet);
+          if (first < 0) return 'Dry for the next 7 days';
+          let last = first;
+          while (last + 1 < b.length && b[last + 1].wet && b[last + 1].kind === b[first].kind) last++;
+          const name = Radar.cap(Radar.NAMES[b[first].kind]);
+          if (first === 0 && last === b.length - 1) return `${name} for the next 7 days`;
+          const sp = Radar.spells(b);
+          if (sp.length > 1) {
+            // Each kind, in order, at most two: short weekdays, "Rain today, snow Sun–Mon", a third kind "more later".
+            const d = (i) => (i === 0 ? 'today' : i === 1 ? 'tomorrow' : Radar.weekday(b[i].time, 'short'));
+            const days = (s) =>
+              s.start === s.end ? d(s.start) : s.end === s.start + 1 && s.start < 2 ? `${d(s.start)} and ${d(s.end)}` : `${d(s.start)}–${d(s.end)}`;
+            const say = (s, i) => `${i === 0 ? Radar.cap(Radar.NAMES[s.kind]) : Radar.NAMES[s.kind]} ${days(s)}`;
+            return sp.slice(0, 2).map(say).join(', ') + (sp.length > 2 ? ', more later' : '');
+          }
+          const day = (i) => (i === 0 ? 'today' : i === 1 ? 'tomorrow' : Radar.weekday(b[i].time));
+          if (last === first) return `${name} ${first < 2 ? '' : 'on '}${day(first)}`;
+          if (last === first + 1) return `${name} ${first < 2 ? '' : 'on '}${day(first)} and ${day(last)}`;
+          return `${name} from ${day(first)} to ${day(last)}`;
+        },
+
+        /** The line for the period's slots (the day's and week's are the bars: no slot just gone). */
+        line(slots, period) {
+          if (period === 'day') return Radar.dayLine(slots.slice(1), slots[0]);
+          if (period === 'week') return Radar.weekLine(slots);
+          return Radar.hourLine(slots);
+        },
+
+        /** A slot's amount, in the units chosen: water in mm (in), snow in cm (in). */
+        amount(x, unit) {
+          const water = (mm) => (mm < 0.05 ? 'a trace' : unit === 'in' ? `${(mm / 25.4).toFixed(2)} in` : `${mm.toFixed(1)} mm`);
+          const snow = x.cm < 0.05 ? 'a trace' : unit === 'in' ? `${(x.cm / 2.54).toFixed(1)} in` : `${x.cm.toFixed(1)} cm`;
+          if (x.kind === 'snow') return snow;
+          return x.kind === 'mixed' ? `${water(x.rainMm)} rain, ${snow} snow` : water(x.mm);
+        },
+
+        /** A slot in words, for a screen reader and a pointer: "light rain, 0.4 mm", "snow, 0.4 cm", "dry". */
+        words(x, unit) {
+          if (!x.wet) return 'dry';
+          return `${Radar.label(x)}, ${Radar.amount(x, unit)}`;
+        },
+
+        /**
+         * The bars as many as the period's: made or dropped here (the markup starts with four), so the strip keeps
+         * its height whatever the period.
+         */
+        shape(period) {
+          const root = widget.body.querySelector('.rr');
+          const n = Radar.PERIODS[period].bars;
+          const bars = root.querySelector('.rr-bars');
+          while (bars.children.length < n) {
+            const bar = document.createElement('i');
+            bar.className = 'rr-bar';
+            bar.append(Object.assign(document.createElement('span'), { className: 'rr-sr' }));
+            bars.append(bar);
+          }
+          while (bars.children.length > n) bars.lastElementChild.remove();
+          root.style.setProperty('--rr-n', String(n));
+          return root;
+        },
+
+        /** The labels under the bars, as [text, bars spanned]: each quarter's start; every 6 hours; each day's short name. `at(b)` is bar b's start. */
+        labels(period, at) {
+          if (period === 'day') return [0, 6, 12, 18].map((b) => [b === 0 ? 'Now' : at(b).slice(11, 16), 6]);
+          if (period === 'week') return Array.from({ length: 7 }, (_, b) => [b === 0 ? 'Today' : Radar.weekday(at(b), 'short'), 1]);
+          return Array.from({ length: 4 }, (_, b) => [b === 0 ? 'Now' : at(b).slice(11, 16), 1]);
+        },
+
+        /** The strip and its line for now; the placeholders when the answer doesn't reach the whole period past now. */
+        draw(place, data, now = Date.now()) {
+          const period = place.period;
+          const P = Radar.PERIODS[period];
+          const root = Radar.shape(period);
+          const q = Radar.slots(data, period, now);
+          root.querySelector('.rr-period').textContent = P.title;
+          root.querySelector('.rr-place').textContent = place.name || ' ';
+          root.querySelector('.rr-sum').title = q ? Radar.line(q, period) : '';
+          root.querySelector('.rr-sum').textContent = q ? Radar.line(q, period) : ' ';
+          // The bars are the slots after the one just gone, where there is one (lead 1); a day's are its own.
+          const bars = q ? q.slice(P.lead) : [];
+          const at = (b) => q?.[b].time ?? '';
+          const first = (b) => (b === 0 ? (period === 'week' ? 'Today' : 'Now') : period === 'week' ? Radar.weekday(at(b)) : at(b).slice(11, 16));
+          root
+            .querySelector('.rr-times')
+            .replaceChildren(
+              ...Radar.labels(period, at).map(([t, span]) =>
+                Object.assign(document.createElement('span'), { textContent: q ? t : ' ', style: `grid-column: span ${span}` }),
+              ),
+            );
+          const barEls = root.querySelectorAll('.rr-bar');
+          for (let b = 0; b < P.bars; b++) {
+            const x = bars[b];
+            const bar = barEls[b];
+            const start = x ? first(b) : ' ';
+            bar.style.height = `${x ? [0, 10, 20, 31][x.level] : 0}px`;
+            bar.classList.toggle('rr-snow', x?.kind === 'snow');
+            bar.classList.toggle('rr-mixed', x?.kind === 'mixed' || x?.kind === 'freezing');
+            bar.classList.toggle('rr-hail', x?.kind === 'hail');
+            const end = period === 'week' ? '' : ` to ${x?.time.slice(11, 16)}`;
+            const text = x ? `${start}${end}: ${Radar.words(x, place.unit)}` : '';
+            bar.title = text;
+            bar.querySelector('.rr-sr').textContent = text;
+          }
+          return !!q;
+        },
+
+        /** The strip moved on when the period's next boundary comes (quarter, hour, day: in the place's time), while the widget shows: one timer, none while hidden. */
+        tick() {
+          clearTimeout(Radar.timer);
+          Radar.timer = 0;
+          if (document.hidden || !Radar.shown) return;
+          const { place, data } = Radar.shown;
+          const step = Radar.PERIODS[place.period].step;
+          Radar.timer = setTimeout(
+            () => {
+              Radar.timer = 0;
+              Radar.redraw();
+            },
+            step - ((Date.now() + data.utc_offset_seconds * 1000) % step) + 1000,
+          );
+        },
+
+        /** What's shown drawn for now; asked again when it no longer reaches an hour past now. */
+        redraw() {
+          const { place, data } = Radar.shown;
+          if (Radar.draw(place, data)) Radar.tick();
+          else Radar.run(null, true);
+        },
+
+        /** What was kept for this place and period: { key, at, data }, or null (one memory a period, so a switch finds its own). */
+        kept(key, period) {
+          return widget.storage.memory.get(`forecast-${period}`).then(
+            (k) => (k && k.key === key && Radar.valid(k.data, period) ? k : null),
+            () => null,
+          );
+        },
+
+        /**
+         * The period's slots: what was kept drawn at once, then, unless it's fresh (the period's refresh: 15 min, an
+         * hour, 3 hours) and still reaches the whole period past now (or `fresh`, a refresh asked for), asked again. A
+         * failure keeps what's shown (and what's kept), and says so only when there's nothing to show.
+         */
+        load(signal, fresh) {
+          const place = Radar.place();
+          if (!place) {
+            Radar.problem('Precipitation unavailable: no place to show.', true);
+            return Promise.resolve();
+          }
+          const key = `${place.lat},${place.lon}`;
+          // The refresh follows the period: every quarter hour for the hour, hourly for the day, every 3 hours for the week.
+          const minutes = Radar.PERIODS[place.period].fresh;
+          widget.setAutoRefresh(minutes);
+          return Radar.kept(key, place.period).then((kept) => {
+            if (signal.aborted) return;
+            const drawn = kept ? Radar.draw(place, kept.data) : false;
+            if (drawn) {
+              Radar.shown = { place, data: kept.data };
+              Radar.tick();
+              Radar.problem('');
+            } else if (Radar.shown?.place.period !== place.period) {
+              // Another period with nothing kept: its empty strip, not the last period's bars under its name.
+              Radar.shown = null;
+              Radar.draw(place, null);
+            }
+            if (drawn && !fresh && Date.now() - kept.at < minutes * 60000) return;
+            return fetch(Radar.forecastUrl(place), { signal })
+              .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+              .then((data) => {
+                if (!Radar.valid(data, place.period)) throw new Error('no forecast in the answer');
+                if (signal.aborted) return;
+                if (!Radar.draw(place, data)) throw new Error(`no forecast for the ${Radar.PERIODS[place.period].title.toLowerCase()}`);
+                Radar.shown = { place, data };
+                Radar.tick();
+                Radar.problem('');
+                return widget.storage.memory.set(`forecast-${place.period}`, { key, at: Date.now(), data }).catch(() => {});
+              })
+              .catch((e) => {
+                if (e.name === 'AbortError' || signal.aborted || drawn) return;
+                Radar.problem(`Precipitation unavailable: ${e.message || 'no answer'}.`);
+              });
+          });
+        },
+
+        /**
+         * The city typed (in the settings, a link, saved data) when it isn't the one its coordinates are for (`at`):
+         * looked up, and kept if found; none found, the city before comes back. A search stopped or failed leaves it to
+         * look up at the next load. Resolves with what to say, if anything.
+         */
+        resolve(signal) {
+          const typed = String(widget.settings.get('city') ?? '').trim();
+          const at = String(widget.settings.get('at') ?? '');
+          if (typed === at) return Promise.resolve('');
+          if (!typed) {
+            if (at) widget.settings.set('city', at);
+            return Promise.resolve('');
+          }
+          const say = (text) => (widget.body.querySelector('.rr-status').textContent = text);
+          return Radar.geocode(typed, signal).then(
+            (p) => {
+              if (signal.aborted) return '';
+              if (p) {
+                Radar.keep(p);
+                say(`Precipitation for ${p.name}, ${p.country ?? ''}`.replace(/, $/, ''));
+                return '';
+              }
+              if (at) widget.settings.set('city', at);
+              say(`No city named “${typed}”.`);
+              return `No city named “${typed}”.`;
+            },
+            (e) => (e.name === 'AbortError' || signal.aborted ? '' : 'The city search failed: it will be tried again.'),
+          );
+        },
+
+        /** Everything a load does, in order: a city typed, the quarters, then what to say. */
+        update(signal, fresh) {
+          return Radar.resolve(signal).then((said) => {
+            if (signal.aborted) return;
+            return Radar.load(signal, fresh).then(() => said && !signal.aborted && Radar.problem(said, true));
+          });
+        },
+
+        /** A new load: the last one's requests stopped, and this one's when its event's signal says so. */
+        run(outer, fresh) {
+          Radar.controller?.abort();
+          const controller = new AbortController();
+          Radar.controller = controller;
+          if (outer) {
+            if (outer.aborted) controller.abort();
+            else outer.addEventListener('abort', () => controller.abort(), { once: true });
+          }
+          return Radar.update(controller.signal, fresh);
+        },
+      };
+
+      widget.addEventListener('load', (event) => event.waitUntil(Radar.run(event.signal, false)));
+      // The automatic refresh, the button: asked again, what's shown kept if it fails.
+      widget.addEventListener('refresh', (event) => event.waitUntil(Radar.run(event.signal, true)));
+      // A setting changed (here, or in another copy of the page): a new city looked up, then drawn in place.
+      widget.addEventListener('settingschange', (event) => {
+        event.preventDefault();
+        Radar.run(null, false);
+      });
+      // Hidden, no timer; shown again, the strip for now and the timer back.
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden || !Radar.shown) return Radar.tick();
+        Radar.redraw();
+      });
+    </script>
+  </body>
+</html>
