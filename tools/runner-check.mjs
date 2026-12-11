@@ -79,6 +79,42 @@ try {
   await page.waitForFunction((n) => window.studio.messages.filter((m) => m.direction === 'load').length > n, before, { timeout: 5000 }).catch(() => {});
   check((await loads()) > before, 'the widget reloads when its file changes');
 
+  // Clear: asks first, Cancel keeps, Clear empties the page and its keys, the files stay in Add content.
+  const keys = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('studio:memory:') || k.startsWith('studio:read:')));
+  await page.evaluate(() => {
+    const [w] = JSON.parse(localStorage.getItem('studio:page')).widgets;
+    localStorage.setItem(`studio:memory:${w.id}`, '{"a":1}');
+    localStorage.setItem(`studio:read:${w.id}`, '["x"]');
+  });
+  check((await page.getAttribute('#clear', 'aria-disabled')) === 'false', 'Clear is enabled with a widget on the page');
+  await page.click('#clear');
+  const dialog = page.locator('#clear-dialog');
+  check(await dialog.evaluate((d) => d.open && d.getAttribute('role') === 'alertdialog'), 'Clear asks first, in an alert dialog');
+  check(/Remove every widget from this page\? Their files stay in the sandbox\./.test(await dialog.innerText()), 'the question is worded as briefed');
+  check(await page.evaluate(() => document.activeElement?.id === 'clear-cancel'), 'the focus starts on Cancel');
+  await page.keyboard.press('Escape');
+  check(!(await dialog.evaluate((d) => d.open)) && (await page.locator('.widget').count()) === 1, 'Esc cancels and keeps the widget');
+  check(await page.evaluate(() => document.activeElement?.id === 'clear'), 'the focus is back on Clear');
+  await page.click('#clear');
+  await page.click('#clear-cancel');
+  check((await page.locator('.widget').count()) === 1 && (await keys()).length === 2, 'Cancel keeps the widget and its keys');
+  await page.click('#clear');
+  await page.click('#clear-confirm');
+  check((await page.locator('.widget').count()) === 0 && (await page.locator('iframe').count()) === 0, 'Clear removes every widget and its frame');
+  check(
+    (await keys()).length === 0 && (await page.evaluate(() => JSON.parse(localStorage.getItem('studio:page')).widgets.length)) === 0,
+    'the page’s keys are gone',
+  );
+  check((await page.locator('#log li').count()) === 0 && (await page.evaluate(() => window.studio.messages.length)) === 0, 'the message log is emptied');
+  check((await page.getAttribute('#clear', 'aria-disabled')) === 'true', 'Clear is disabled on an empty page');
+  check(await page.evaluate(() => document.activeElement?.id === 'clear'), 'the focus is back on Clear');
+  await page.click('#clear', { force: true });
+  check(!(await dialog.evaluate((d) => d.open)), 'Clear on an empty page asks nothing');
+  check((await page.locator('#catalog-list button[title$="local/zz-runner-check.swa.html"]').count()) === 1, 'the files stay in Add content');
+
+  // The picture below needs a widget again.
+  await page.locator('#catalog-list button[title$="local/zz-runner-check.swa.html"]').click();
+  await page.waitForFunction(() => window.studio.ready(), null, { timeout: 15000 });
   for (const mode of ['light', 'dark']) {
     await page.selectOption('#mode', mode);
     await page.waitForTimeout(500);

@@ -255,6 +255,7 @@ function drawTargets() {
     targetSelect.value = target.id;
   }
   drawPanel();
+  drawClear();
 }
 targetSelect.addEventListener('change', () => {
   target = mounted.get(targetSelect.value) ?? null;
@@ -305,6 +306,33 @@ function remove(id) {
   }
   drawTargets();
 }
+
+// Clear: every widget removed as its own Remove does, the log and the held requests emptied; the sandbox's files stay.
+const clearButton = document.getElementById('clear');
+const clearDialog = document.getElementById('clear-dialog');
+function drawClear() {
+  // aria-disabled, not disabled: the focus can still come back to it after the last widget goes.
+  clearButton.setAttribute('aria-disabled', String(mounted.size === 0));
+}
+clearButton.addEventListener('click', () => {
+  if (mounted.size) {
+    clearDialog.showModal();
+  }
+});
+document.getElementById('clear-cancel').addEventListener('click', () => clearDialog.close());
+// Esc closes the dialog itself; either way the focus goes back to Clear.
+clearDialog.addEventListener('close', () => clearButton.focus());
+document.getElementById('clear-confirm').addEventListener('click', () => {
+  for (const id of [...mounted.keys()]) {
+    remove(id);
+  }
+  while (requests.held().length) {
+    requests.release(0, true);
+  }
+  logList.replaceChildren();
+  messages.length = 0;
+  clearDialog.close();
+});
 
 function add(file, col) {
   const counts = columns.slice(0, count).map((c) => c.children.length);

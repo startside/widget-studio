@@ -38,9 +38,17 @@
           <option value="light">Light</option>
           <option value="dark">Dark</option>
         </select>
+        <button type="button" id="clear" title="Remove every widget from this page">Clear</button>
         <button type="button" id="panel-toggle" aria-expanded="true" aria-controls="panel">Host panel</button>
       </div>
     </header>
+    <dialog id="clear-dialog" role="alertdialog" aria-labelledby="clear-title">
+      <p id="clear-title">Remove every widget from this page? Their files stay in the sandbox.</p>
+      <div class="dialog-buttons">
+        <button type="button" id="clear-cancel" autofocus>Cancel</button>
+        <button type="button" id="clear-confirm">Clear</button>
+      </div>
+    </dialog>
     <div class="page">
       <aside id="catalog" aria-label="Add content" hidden>
         <div id="catalog-list"></div>

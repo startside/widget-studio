@@ -84,6 +84,40 @@ body {
   color: var(--muted);
 }
 
+/* The Clear question: an alert dialog over the page, Cancel first. */
+#clear-dialog {
+  max-width: 340px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+}
+
+#clear-dialog::backdrop {
+  background: rgb(0 0 0 / 0.4);
+}
+
+#clear-dialog p {
+  margin: 0 0 14px;
+}
+
+#clear-dialog .dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+#clear-dialog button,
+#clear {
+  font: inherit;
+}
+
+#clear[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* Add content: a green plus, as Netvibes' own, and a sidebar pushing the columns aside. */
 #add-toggle {
   justify-self: start;
