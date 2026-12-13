@@ -10,6 +10,8 @@
 //   --check    say what would change, write nothing
 // Then, by hand: npx prettier --write <widget.swa.html>, and npm run check -- <widget.swa.html>.
 // An unknown option is refused (exit 2; lib/args.mjs since November 21, 2026).
+import './lib/need-node.mjs';
+
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 

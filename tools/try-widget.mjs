@@ -59,6 +59,8 @@
 // Examples:
 //   npm run try -- sandbox/camille/day-log.swa.html --hash=mode=dark shot:dark
 //   npm run try -- sandbox/camille/carnet.swa.html --people=me:francois,from:camille shot:received
+import './lib/need-node.mjs';
+
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';

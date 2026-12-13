@@ -8,6 +8,8 @@
 // Nothing sits loose in sandbox/ itself. In sandbox/<folder>/ (a person's or an initiative's), a loose file is a widget
 // file (*.swa.html, *.rwa.html, *.xhtml, *.widget.zip) or Markdown notes; anything else (data, a picture, a script)
 // belongs in that widget's own folder. Prints each file as it goes, then a count; exits 1 on any error.
+import './lib/need-node.mjs';
+
 import { readdirSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, relative, resolve } from 'node:path';
