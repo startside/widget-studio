@@ -1,27 +1,36 @@
 # Widget studio
 
-This is where new Startside widgets are made. You write a widget as a single HTML file, open it in the studio's
-runner (a small dashboard, like Startside), watch it work, and see everything it says to the page around it. When it's
-good, it goes on to Startside.
+This is where new Startside widgets are made. You write a widget as a single HTML file, open it on its own in the
+studio's runner, watch it work, and see everything it says to the page around it. When it's good, it goes on to
+Startside.
 
 Agents working here: read [`AGENTS.md`](AGENTS.md) first.
 
 ## Getting started
 
-You need Node 26 (`.nvmrc` has it), then:
+You need Node 26 (`.nvmrc` has it; the studio stops on an older one and says so), then:
 
 ```sh
 npm install
 npm start
 ```
 
-Then open http://localhost:5197/ (if that port is taken, the studio picks another and tells you which). Click **Add
-content** to pick a widget and put it on the page. Edit its file and it reloads by itself.
+Then open http://localhost:5197/ (if that port is taken, the studio picks another and tells you which). It opens on the
+studio's widgets: its folders (`essentials`, `sandbox` with everyone's folder in it, `drafts`, `local`) and the widgets
+in each. Click a widget to open it on its own for testing; its address opens it again, after a reload or from a link.
+Edit its file and it reloads by itself. The trail at the top left (Widgets › sandbox › you) takes you back.
 
-The bar at the top sets the columns' width and light or dark mode. The panel on the right plays the host: buttons to
-do what Startside would (reload the widget, hide it as a tab switch does, maximize it, open its settings…), a switch to
-hold the widget's requests so you can answer or refuse each by hand, and a log of every message between the widget and
-the page.
+To try widget files kept anywhere else (Startside's own, a project of yours, someone else's) as they are, link their
+folder: `npm start -- --link=../widget/public/xwa`. They show as a folder named after it (`xwa`), read from there and
+reloaded as you edit them; `--link=<name>=<folder>` names it otherwise, and the option can be given several times. When
+the linked folder sits in a site's `public/` (Startside's does), the scripts its widgets load from the site's root
+(`/vendor/…`) come from there. `npm run test-widget` takes the same option:
+`npm run test-widget -- --link=../widget/public/xwa xwa/clock.swa.html`.
+
+With a widget open, the bar at the top sets its width and light or dark mode, and **Reset** starts it afresh (its
+settings, memory and storage forgotten). The panel on the right plays the host: buttons to do what Startside would
+(reload the widget, hide it as a tab switch does, maximize it, open its settings…), a switch to hold the widget's
+requests so you can answer or refuse each by hand, and a log of every message between the widget and the page.
 
 ## Where things go
 
@@ -29,7 +38,7 @@ the page.
   and so do bigger initiatives (`sandbox/simon/`, Simon Willison's tools as widgets). A widget is one file in that
   folder; once it needs more than one file (data, pictures), it gets a folder of its own, named after it.
 - **`drafts/`**: widgets with a draft pull request open in Startside, kept here at the PR's latest version until it's
-  merged or closed.
+  merged or closed (`npm run draft -- <PR number>` copies it).
 - **`essentials/`**: the essential widgets, as Startside has them today (Weather, for one), to start from or compare
   with.
 - **`local/`**: your own corner, never committed. Put a widget from elsewhere here to try it.
