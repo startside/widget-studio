@@ -8,6 +8,8 @@
     "try": "node tools/try-widget.mjs",
     "start": "node runner/server.mjs",
     "test-widget": "node tools/test-widget.mjs",
+    "fixture": "node tools/fixture.mjs",
+    "draft": "node tools/draft.mjs",
     "prepare": "git config core.hooksPath .githooks",
     "commit-message": "node tools/commit-message.mjs",
     "format": "prettier --write .",

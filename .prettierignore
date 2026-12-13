@@ -3,3 +3,5 @@ package-lock.json
 shots/
 # UWA widget files are XHTML, which Prettier doesn't read
 *.xhtml
+# A widget's fixtures are kept as the site answered them (npm run fixture)
+**/fixtures/
