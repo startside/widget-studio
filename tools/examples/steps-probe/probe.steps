@@ -1,0 +1,27 @@
+# test-widget's own steps on a probe widget, run by tools/runner-check.mjs (which copies probe.swa.html to
+# local/zz-steps-probe.swa.html first): every step widget-studio#1 to #7 added or fixed.
+local/zz-steps-probe.swa.html
+--stub=stub.json
+# #5: a selector with its own "=".
+expect:.p[data-state=idle]
+# #1: the frame's own picture answered by --stub's file, from before the widget loads.
+expect-requests:probe.example/pic.svg=1
+expect:img.pic.loaded
+# #4: the widget's own field, though the hidden settings form has one of the same name before it.
+type:input[name=a]:typed here
+expect:.typed=typed here
+# #6 and #2: two settings at once, one request for both, counted from the mark.
+mark
+settings:{"a":"x","b":"y"}
+wait:800
+expect:.p[data-state=done]
+expect:.typed=answered
+expect-requests:probe.example/ask=1
+expect-requests:a=x&b=y=1
+expect-message:fetch
+# #7: a request the proxy can't make (a 502), handled by the widget: listed apart, not a console error.
+mark
+setting:b=unreachable
+wait:1500
+expect:.p[data-state=failed]
+expect-requests:probe.invalid=1

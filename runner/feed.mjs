@@ -74,23 +74,26 @@ async function fromXml(xml, feedUrl) {
   };
 }
 
+/** The feed at `url` as the page gives it to a widget: JSON Feed 1.1, 99 items at most (tools/fixture.mjs --feed too). */
+export async function feedOf(url, { dispatcher } = {}) {
+  const { type, body } = await fetchUpstream(url, { dispatcher });
+  const text = body.toString('utf8');
+  let feed;
+  if (/json/i.test(type) || text.trimStart().startsWith('{')) {
+    feed = JSON.parse(text);
+    if (!/jsonfeed\.org\/version\/1/.test(feed?.version) || !Array.isArray(feed.items)) {
+      throw new Error('Not a feed: JSON, but not a JSON Feed');
+    }
+  } else {
+    feed = await fromXml(text, url.href);
+  }
+  return { ...feed, items: feed.items.slice(0, MAX_ITEMS) };
+}
+
 export async function handleFeed(req, res, dispatcher) {
   try {
-    const url = askedUrl(req);
-    const { type, body } = await fetchUpstream(url, { dispatcher });
-    const text = body.toString('utf8');
-    let feed;
-    if (/json/i.test(type) || text.trimStart().startsWith('{')) {
-      feed = JSON.parse(text);
-      if (!/jsonfeed\.org\/version\/1/.test(feed?.version) || !Array.isArray(feed.items)) {
-        throw new Error('Not a feed: JSON, but not a JSON Feed');
-      }
-    } else {
-      feed = await fromXml(text, url.href);
-    }
-    send(res, 200, 'application/json; charset=utf-8', JSON.stringify({ ...feed, items: feed.items.slice(0, MAX_ITEMS) }), {
-      'Cache-Control': FEED_CACHE,
-    });
+    const feed = await feedOf(askedUrl(req), { dispatcher });
+    send(res, 200, 'application/json; charset=utf-8', JSON.stringify(feed), { 'Cache-Control': FEED_CACHE });
   } catch (e) {
     refusal(res, e);
   }

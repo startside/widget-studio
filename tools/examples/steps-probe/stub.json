@@ -1,0 +1,7 @@
+{
+  "deny": ["denied.example"],
+  "routes": [
+    { "match": "probe.example/pic.svg", "file": "pic.svg" },
+    { "match": "probe.example/ask", "body": "answered" }
+  ]
+}

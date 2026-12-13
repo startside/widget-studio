@@ -22,12 +22,18 @@ async function answerOf(res) {
   throw new Error(body.error || `HTTP ${res.status}`);
 }
 
-/** The body given for a request of that kind: a feed's JSON read, a picture's address as it is. */
-function given(kind, body, url) {
+/**
+ * What a rule gives a request of that kind: a feed's JSON read; for a picture, the rule's `image` (a data: address, from
+ * a picture file), else its body as an address, else the picture's own address (as the proxy-less host does).
+ */
+function given(kind, rule, url) {
   if (kind === 'jsonfeed') {
-    return JSON.parse(body);
+    return JSON.parse(rule.body);
   }
-  return kind === 'image' && !body ? url.href : body;
+  if (kind === 'image') {
+    return rule.image || rule.body || url.href;
+  }
+  return rule.body;
 }
 
 /**
@@ -59,9 +65,9 @@ export function createRequests({ offline = false, changed = () => {}, note = () 
       note(`refused ${short(url.href, 60)}: ${rule.error}`);
       return Promise.reject(Object.assign(new Error(rule.error), { name: rule.name }));
     }
-    if (rule.body !== undefined) {
-      note(`answered ${short(url.href, 60)} with ${short(rule.body, 40)}`);
-      return Promise.resolve(given(kind, rule.body, url));
+    if (rule.body !== undefined || rule.image !== undefined) {
+      note(`answered ${short(url.href, 60)} with ${short(rule.label ?? rule.body, 40)}`);
+      return Promise.resolve(given(kind, rule, url));
     }
     return viaProxy(kind, url);
   }
@@ -93,7 +99,8 @@ export function createRequests({ offline = false, changed = () => {}, note = () 
       return offline ? Promise.reject(new Error('Offline: no rule answers this request (test-widget --offline)')) : viaProxy(kind, url);
     },
     /**
-     * A rule, newest first: `{ match, act: 'answer', body? }` (no body: through the proxy), `{ match, act: 'refuse',
+     * A rule, newest first: `{ match, act: 'answer', body?, image?, label? }` (no body: through the proxy; `image` a
+     * picture's data: address for fetchImage, `label` what the log says it answered with), `{ match, act: 'refuse',
      * error, name? }`, `{ match, act: 'hold' }`. An answer or a refusal releases the held requests it matches.
      */
     add(rule) {

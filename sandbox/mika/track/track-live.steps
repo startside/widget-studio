@@ -1,0 +1,22 @@
+# Track against the real MusicBrainz and Cover Art Archive, through the runner's proxy: two lookups, a few seconds
+# apart, each for both settings at once. Run sparingly (MusicBrainz: one request a second from an address).
+#   npm run test-widget -- --steps=sandbox/mika/track/track-live.steps
+track.swa.html
+--width=400
+settings:{"artist":"Daft Punk","track":"One More Time"}
+wait:20000
+expect:.tr[data-state=found]
+text:.tr-text
+expect-eval:JSON.parse(widget.settings.get('found')).groups.join(' ')
+wait:4000
+expect:.tr-pic img.tr-in
+shot:track-live-daft-punk
+mark
+settings:{"artist":"Nina Simone","track":"Feeling Good"}
+wait:20000
+expect:.tr[data-state=found]
+expect-requests:Daft=0
+text:.tr-text
+wait:4000
+expect:.tr-pic img.tr-in
+shot:track-live-nina-simone

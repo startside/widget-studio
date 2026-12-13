@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>Steps probe</title>
+    <meta name="description" content="test-widget's own probe, for tools/runner-check.mjs: not a widget for a page." />
+    <meta name="apiVersion" content="1.0" />
+    <!--
+      What test-widget's steps must reach (widget-studio#1 to #7): a picture the frame loads itself
+      (https://probe.example/pic.svg), a field of its own named as a setting is (`a`), a state in an attribute
+      (data-state), one request through the host for two settings (https://probe.example/ask?a=…&b=…), and a request
+      that fails through the proxy (b = "unreachable": https://probe.invalid/), handled.
+    -->
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <label>A <input type="text" name="a" value="" /></label>
+      <label>B <input type="text" name="b" value="" /></label>
+    </form>
+    <div class="p" data-state="idle">
+      <label>Typed <input name="a" type="text" autocomplete="off" /></label>
+      <output class="typed"></output>
+      <img class="pic" alt="" width="16" height="16" src="https://probe.example/pic.svg" />
+    </div>
+    <script>
+      widget.addEventListener('load', (event) => {
+        const p = widget.body.querySelector('.p');
+        const field = p.querySelector('input');
+        const out = p.querySelector('.typed');
+        const pic = p.querySelector('.pic');
+        if (pic.complete && pic.naturalWidth) pic.classList.add('loaded');
+        pic.onload = () => pic.classList.add('loaded');
+        field.oninput = () => (out.textContent = field.value);
+        const a = widget.settings.get('a');
+        const b = widget.settings.get('b');
+        if (!a && !b) return;
+        p.dataset.state = 'asking';
+        const url = b === 'unreachable' ? 'https://probe.invalid/' : 'https://probe.example/ask?' + new URLSearchParams({ a: a, b: b });
+        event.waitUntil(
+          widget
+            .fetch(url, { signal: event.signal })
+            .then((r) => (r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status))))
+            .then(
+              (text) => {
+                p.dataset.state = 'done';
+                out.textContent = text;
+              },
+              () => (p.dataset.state = 'failed'),
+            ),
+        );
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,579 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>Track</title>
+    <meta name="author" content="Startside team" />
+    <meta name="description" content="A piece of music kept as a card: its artist and title, found on MusicBrainz, with its album’s cover." />
+    <meta name="version" content="0.1" />
+    <meta name="category" content="From the lab" />
+    <meta name="apiVersion" content="1.0" />
+    <!-- The cover edge to edge (7.3.2): the frame puts no padding round the body, the text keeps its own. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='1' y='1' width='14' height='14' rx='2' fill='%23293543'/%3E%3Ccircle cx='8' cy='8' r='5' fill='%23111'/%3E%3Ccircle cx='8' cy='8' r='3.4' fill='none' stroke='%23444' stroke-width='.6'/%3E%3Ccircle cx='8' cy='8' r='1.6' fill='%23e8a33d'/%3E%3C/svg%3E"
+    />
+    <style>
+      .tr {
+        --tr-text: var(--text, light-dark(#1f2328, #eef0f2));
+        --tr-muted: var(--muted, light-dark(#5b6470, #a9b1bb));
+        --tr-tint: light-dark(#e8ebef, #2c333b);
+        container-type: inline-size;
+        color: var(--tr-text);
+        font: 12px/1.4 var(--font-body, system-ui, -apple-system, 'Segoe UI', sans-serif);
+      }
+
+      /* The card: the cover on the left edge, top to bottom, the text beside it (Link's side picture). */
+      .tr .tr-card {
+        display: grid;
+        grid-template-columns: 96px minmax(0, 1fr);
+        color: inherit;
+        text-decoration: none;
+      }
+      .tr .tr-card[href] {
+        cursor: pointer;
+      }
+      .tr .tr-card:focus-visible {
+        outline: 2px solid var(--accent-ink, #1e5bb8);
+        outline-offset: -2px;
+      }
+      :root[data-color-scheme='dark'] .tr .tr-card:focus-visible {
+        outline-color: var(--accent-glow, #8ab4f8);
+      }
+      .tr .tr-card[href]:hover .tr-title,
+      .tr .tr-card[href]:focus-visible .tr-title {
+        text-decoration: underline;
+      }
+
+      /* The cover's box, there from the first draw: a record's label under it, so a cover that never comes leaves a
+         box, not a hole. The cover fades in once loaded. */
+      .tr .tr-pic {
+        position: relative;
+        overflow: hidden;
+        min-height: 96px;
+        background: var(--tr-tint);
+        display: grid;
+        place-items: center;
+      }
+      .tr .tr-disc {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        background: radial-gradient(circle, light-dark(#c9ced5, #4a535e) 0 18%, light-dark(#b4bbc4, #3a424c) 19% 100%);
+      }
+      .tr .tr-pic img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        opacity: 0;
+        transition: opacity 0.25s ease-out;
+      }
+      .tr .tr-pic img.tr-in {
+        opacity: 1;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .tr .tr-pic img {
+          transition: none;
+        }
+      }
+      /* While MusicBrainz is asked: the box pulses. */
+      .tr[data-state='looking'] .tr-pic {
+        animation: tr-pulse 1.4s ease-in-out infinite;
+      }
+      @keyframes tr-pulse {
+        50% {
+          opacity: 0.55;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .tr[data-state='looking'] .tr-pic {
+          animation: none;
+        }
+      }
+
+      .tr .tr-text {
+        display: grid;
+        gap: 3px;
+        align-content: start;
+        min-width: 0;
+        padding: 9px 11px 11px;
+      }
+      .tr .tr-source {
+        display: flex;
+        gap: 6px;
+        min-width: 0;
+        color: var(--tr-muted);
+        font-size: 11px;
+      }
+      .tr .tr-source-name {
+        flex: 1;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+      .tr .tr-length {
+        flex: none;
+        margin-left: auto;
+        font-variant-numeric: tabular-nums;
+      }
+      .tr .tr-title {
+        margin: 1px 0 0;
+        font-size: 14px;
+        line-height: 1.25;
+        font-weight: 700;
+        overflow-wrap: anywhere;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        overflow: hidden;
+      }
+      .tr .tr-artist {
+        margin: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+      .tr .tr-release {
+        margin: 0;
+        color: var(--tr-muted);
+        font-size: 11px;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+      /* Nothing found, or MusicBrainz out of reach: ours, not MusicBrainz's, so muted, and never cut. */
+      .tr .tr-note {
+        margin: 2px 0 0;
+        color: var(--tr-muted);
+        font-size: 11px;
+      }
+
+      /* Nothing found: no cover, a thin accent bar on the left, as Link's text-only card. */
+      .tr .tr-card.tr-plain {
+        grid-template-columns: minmax(0, 1fr);
+        border-left: 3px solid var(--accent, #4a7bd0);
+      }
+      .tr .tr-plain .tr-pic {
+        display: none;
+      }
+      /* As tall as a card with a cover, so a track found later, or another one, keeps the widget's height. */
+      .tr .tr-plain .tr-text {
+        box-sizing: border-box;
+        min-height: 96px;
+      }
+
+      @container (max-width: 260px) {
+        .tr .tr-card {
+          grid-template-columns: 72px minmax(0, 1fr);
+        }
+        .tr .tr-pic,
+        .tr .tr-plain .tr-text {
+          min-height: 72px;
+        }
+        .tr .tr-disc {
+          width: 34px;
+          height: 34px;
+        }
+      }
+      :root.uwa-full-size .tr .tr-title {
+        font-size: 18px;
+      }
+
+      /* No artist or title yet: two fields to fill in. */
+      .tr .tr-empty {
+        display: grid;
+        gap: 6px;
+        padding: 12px;
+      }
+      .tr .tr-empty p {
+        margin: 0 0 2px;
+        font-weight: 700;
+        font-size: 13px;
+      }
+      .tr .tr-empty label {
+        display: grid;
+        grid-template-columns: 4em minmax(0, 1fr);
+        align-items: center;
+        gap: 6px;
+      }
+      .tr .tr-empty input {
+        min-width: 0;
+        font: inherit;
+        padding: 5px 7px;
+        border: 1px solid light-dark(#767f8a, #8c96a1);
+        border-radius: 4px;
+        background: light-dark(#fff, #1b2026);
+        color: var(--tr-text);
+      }
+      .tr .tr-empty button {
+        justify-self: end;
+        font: inherit;
+        padding: 5px 12px;
+        border: 1px solid light-dark(#767f8a, #8c96a1);
+        border-radius: 4px;
+        background: light-dark(#f3f5f7, #2a3139);
+        color: var(--tr-text);
+        cursor: pointer;
+      }
+      .tr .tr-empty input:focus-visible,
+      .tr .tr-empty button:focus-visible {
+        outline: 2px solid var(--accent-ink, #1e5bb8);
+        outline-offset: 1px;
+      }
+      :root[data-color-scheme='dark'] .tr .tr-empty input:focus-visible,
+      :root[data-color-scheme='dark'] .tr .tr-empty button:focus-visible {
+        outline-color: var(--accent-glow, #8ab4f8);
+      }
+      .tr .tr-sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      /* Last, so that no rule giving a part a display shows it while it's hidden. */
+      .tr [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <label>Artist <input type="text" name="artist" value="" maxlength="300" /></label>
+      <!-- Not `title`: a setting of that name is the widget's own title (SWA 7.5). -->
+      <label>Title <input type="text" name="track" value="" maxlength="300" /></label>
+      <!-- What MusicBrainz answered for that artist and title, as JSON: the recording's MBID, its names, the release
+           and the release groups whose covers are tried. It goes with a copy sent, so the copy never asks again. -->
+      <input type="hidden" name="found" value="" data-send />
+    </form>
+    <div class="tr" data-state="empty">
+      <form class="tr-empty" novalidate hidden>
+        <p>Which track?</p>
+        <label>Artist <input name="artist" type="text" autocomplete="off" maxlength="300" /></label>
+        <label>Title <input name="track" type="text" autocomplete="off" maxlength="300" /></label>
+        <button type="submit">Find</button>
+      </form>
+      <a class="tr-card" target="_blank" rel="noopener noreferrer" hidden>
+        <div class="tr-pic"><span class="tr-disc" aria-hidden="true"></span></div>
+        <div class="tr-text">
+          <div class="tr-source"><span class="tr-source-name">MusicBrainz</span><span class="tr-length"></span></div>
+          <p class="tr-title"></p>
+          <p class="tr-artist"></p>
+          <p class="tr-release"></p>
+          <p class="tr-note" id="tr-note"></p>
+        </div>
+      </a>
+      <p class="tr-sr" role="status"></p>
+    </div>
+    <script>
+      /*
+      - 0.1 : a track as a card (#536, December 13, 2026; François: "a Track widget behaving a bit like Link widget,
+              setup with Artist and Title, and ideally fetching and carrying music brainz id and using its artwork").
+              The recording is looked up once on MusicBrainz for an artist and a title, through the host's fetch; what
+              it found (the MBID among it) is kept in the hidden `found` setting, which goes with a copy sent, so a
+              reload, a tab switch or a received copy asks nothing. The cover is the Cover Art Archive's, for the
+              release group of the release chosen. Nothing found: the card with the artist and title, no cover.
+      */
+      const Tr = {
+        API: 'https://musicbrainz.org/ws/2/recording/',
+        CAA: 'https://coverartarchive.org/release-group/',
+        // MusicBrainz asks for one request a second at most (https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting):
+        // this widget's requests go 1.1 s apart. A 503 (over the limit, or "currently busy", which this Mac met on one
+        // request in two on December 13, 2026) waits 2, 4, then 8 s and tries again; a fourth 503 gives up until the
+        // next load.
+        GAP: 1100,
+        TRIES: 4,
+        LIMIT: 100,
+        // How far below the best match a recording may score and still be chosen (the original scored 99 under
+        // compilation copies at 100; a remaster 80).
+        NEAR: 10,
+        // A track not found is asked again after a week (it may have been added since), or when its settings change.
+        AGAIN: 7 * 24 * 60 * 60 * 1000,
+        last: 0,
+
+        part(sel) {
+          return widget.body.querySelector('.tr ' + sel);
+        },
+        say(text) {
+          Tr.part('[role="status"]').textContent = text;
+        },
+        state(name) {
+          widget.body.querySelector('.tr').dataset.state = name;
+        },
+        str(v) {
+          return typeof v === 'string' && v.trim() ? v.trim().replace(/\s+/g, ' ') : '';
+        },
+        // The settings, as asked: { artist, track }, each '' when unset (saved values outlive the code: read
+        // defensively).
+        asked() {
+          return { artist: Tr.str(widget.settings.get('artist')), track: Tr.str(widget.settings.get('track')) };
+        },
+        same(a, b) {
+          return a.artist.toLowerCase() === b.artist.toLowerCase() && a.track.toLowerCase() === b.track.toLowerCase();
+        },
+        MBID: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+
+        // What's kept in `found`, every field checked: { artist, track, at, mbid, title?, credit?, release?, year?,
+        // length?, groups? } (mbid null: nothing found), or null.
+        kept() {
+          let k;
+          try {
+            k = JSON.parse(String(widget.settings.get('found') || ''));
+          } catch {
+            return null;
+          }
+          if (!k || typeof k !== 'object' || typeof k.artist !== 'string' || typeof k.track !== 'string' || typeof k.at !== 'number') return null;
+          const mbid = typeof k.mbid === 'string' && Tr.MBID.test(k.mbid) ? k.mbid : null;
+          return {
+            artist: k.artist,
+            track: k.track,
+            at: k.at,
+            mbid,
+            title: Tr.str(k.title),
+            credit: Tr.str(k.credit),
+            release: Tr.str(k.release),
+            year: typeof k.year === 'string' && /^\d{4}$/.test(k.year) ? k.year : '',
+            length: typeof k.length === 'number' && k.length > 0 && isFinite(k.length) ? k.length : 0,
+            groups: Array.isArray(k.groups) ? k.groups.filter((g) => typeof g === 'string' && Tr.MBID.test(g)).slice(0, 3) : [],
+          };
+        },
+        keep(entry) {
+          widget.settings.set('found', JSON.stringify(entry));
+        },
+
+        // The search: the recording and the artist as phrases, official releases only (bootlegs out).
+        phrase(text) {
+          return '"' + text.replace(/[\\"]/g, '\\$&') + '"';
+        },
+        query(asked) {
+          return 'recording:' + Tr.phrase(asked.track) + ' AND artist:' + Tr.phrase(asked.artist) + ' AND status:official';
+        },
+        wait(ms, signal) {
+          return new Promise((resolve, reject) => {
+            if (signal && signal.aborted) return reject(signal.reason);
+            const t = setTimeout(resolve, ms);
+            if (signal) signal.addEventListener('abort', () => (clearTimeout(t), reject(signal.reason)), { once: true });
+          });
+        },
+        // One request, at least GAP after the last; a 503 (over MusicBrainz's limit) waited out and asked again.
+        ask(asked, signal, tries = 0) {
+          const due = Tr.last + Tr.GAP - Date.now();
+          return Tr.wait(Math.max(0, due), signal).then(() => {
+            Tr.last = Date.now();
+            // A hundred: a well-known track is entered again for many compilations, each of those copies matching as
+            // well as the original, which can come 50th (Daft Punk's One More Time, measured December 13, 2026).
+            const url = Tr.API + '?' + new URLSearchParams({ query: Tr.query(asked), fmt: 'json', limit: String(Tr.LIMIT) });
+            return widget.fetch(url, { signal, headers: { Accept: 'application/json' } }).then((r) => {
+              if (r.status === 503 && tries + 1 < Tr.TRIES) return Tr.wait(2000 * 2 ** tries, signal).then(() => Tr.ask(asked, signal, tries + 1));
+              if (!r.ok) throw new Error('HTTP ' + r.status);
+              return r.json();
+            });
+          });
+        },
+
+        // A release's place: an official one first; one with no secondary type (compilation, live, soundtrack…); an
+        // album, then a single or an EP, then anything else; then the earliest.
+        rank(rel) {
+          const g = rel['release-group'] || {};
+          const official = rel.status === 'Official' ? 0 : 1;
+          const kind = { Album: 0, Single: 1, EP: 1 }[g['primary-type']] ?? 2;
+          const extra = Array.isArray(g['secondary-types']) && g['secondary-types'].length ? 1 : 0;
+          return [official, extra, kind, typeof rel.date === 'string' && rel.date ? rel.date : '9999'];
+        },
+        before(a, b) {
+          for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1;
+          return 0;
+        },
+        // The answer read into what's kept. Among the recordings matching best, the one on the most releases (the
+        // original, not a live take or a remix that shares its title), a disambiguation ("live, 2001…", "demo") last;
+        // its releases ranked, the first one shown, the release groups of the first three tried for a cover.
+        pick(answer, asked) {
+          const all = (answer && Array.isArray(answer.recordings) ? answer.recordings : []).filter((r) => r && typeof r.id === 'string' && Tr.MBID.test(r.id));
+          if (!all.length) return { ...asked, at: Date.now(), mbid: null };
+          const top = Math.max(...all.map((r) => (typeof r.score === 'number' ? r.score : 0)));
+          const near = all.filter((r) => (typeof r.score === 'number' ? r.score : 0) >= top - Tr.NEAR);
+          const count = (r) => (Array.isArray(r.releases) ? r.releases.length : 0);
+          near.sort((a, b) => (a.disambiguation ? 1 : 0) - (b.disambiguation ? 1 : 0) || count(b) - count(a));
+          const rec = near[0];
+          const releases = (Array.isArray(rec.releases) ? rec.releases : []).filter((rel) => rel && typeof rel === 'object');
+          releases.sort((a, b) => Tr.before(Tr.rank(a), Tr.rank(b)));
+          const groups = [];
+          for (const rel of releases) {
+            const id = rel['release-group'] && rel['release-group'].id;
+            if (typeof id === 'string' && Tr.MBID.test(id) && !groups.includes(id)) groups.push(id);
+            if (groups.length === 3) break;
+          }
+          const first = releases[0];
+          const credit = Array.isArray(rec['artist-credit'])
+            ? rec['artist-credit']
+                .map((c) => (c && typeof c.name === 'string' ? c.name : '') + (c && typeof c.joinphrase === 'string' ? c.joinphrase : ''))
+                .join('')
+            : '';
+          const date = (first && first.date) || rec['first-release-date'] || '';
+          return {
+            ...asked,
+            at: Date.now(),
+            mbid: rec.id,
+            title: Tr.str(rec.title),
+            credit: Tr.str(credit),
+            release: first ? Tr.str(first.title) : '',
+            year: typeof date === 'string' && /^\d{4}/.test(date) ? date.slice(0, 4) : '',
+            length: typeof rec.length === 'number' && rec.length > 0 ? rec.length : 0,
+            groups,
+          };
+        },
+
+        time(ms) {
+          const s = Math.round(ms / 1000);
+          return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+        },
+        show(which) {
+          Tr.part('.tr-empty').hidden = which !== 'empty';
+          Tr.part('.tr-card').hidden = which !== 'card';
+        },
+
+        // The card for what's asked: what MusicBrainz found over it when there's an entry (`entry`), the settings'
+        // words alone while it's asked (`looking`) or when it couldn't be (`note`).
+        draw(asked, entry, note) {
+          const card = Tr.part('.tr-card');
+          const found = entry && entry.mbid ? entry : null;
+          const title = (found && found.title) || asked.track;
+          const artist = (found && found.credit) || asked.artist;
+          const plain = !!entry && !found;
+          card.classList.toggle('tr-plain', plain);
+          if (found) card.href = 'https://musicbrainz.org/recording/' + found.mbid;
+          else card.removeAttribute('href');
+          card.querySelector('.tr-title').textContent = title;
+          card.querySelector('.tr-artist').textContent = artist;
+          const release = card.querySelector('.tr-release');
+          release.textContent = found ? [found.release, found.year].filter(Boolean).join(' · ') : '';
+          release.hidden = !release.textContent;
+          const length = card.querySelector('.tr-length');
+          length.textContent = found && found.length ? Tr.time(found.length) : '';
+          const noteText = note || (plain ? 'Not found on MusicBrainz.' : '');
+          const noteLine = card.querySelector('.tr-note');
+          noteLine.textContent = noteText;
+          noteLine.hidden = !noteText;
+          // A link (found) is named by its title and artist; otherwise the card is text, read as it is.
+          if (found) {
+            const said = [title, artist, release.textContent, found.length ? Tr.time(found.length) : ''].filter(Boolean);
+            card.setAttribute('aria-label', said.join(', ') + ', on MusicBrainz');
+          } else card.removeAttribute('aria-label');
+          Tr.cover(found ? found.groups : []);
+          Tr.show('card');
+        },
+
+        // The cover: the first release group's front from the Cover Art Archive, the next one's if it has none. One
+        // already shown stays as it is (a redraw, a tab switch's first draw from what's kept, never flickers).
+        cover(groups) {
+          const pic = Tr.part('.tr-pic');
+          const old = pic.querySelector('img');
+          const key = groups.join(',');
+          if (old && old.dataset.groups === key) return;
+          if (old) old.remove();
+          if (!groups.length) return;
+          const img = document.createElement('img');
+          img.alt = '';
+          img.decoding = 'async';
+          img.referrerPolicy = 'no-referrer';
+          img.dataset.groups = key;
+          let i = 0;
+          let viaHost = false;
+          const src = () => Tr.CAA + groups[i] + '/front-250';
+          img.onload = () => img.classList.add('tr-in');
+          // Not served to a frame: once through the host; no cover for that group (a 404): the next group.
+          img.onerror = () => {
+            if (!viaHost) {
+              viaHost = true;
+              return void widget.fetchImage(src()).then(
+                (address) => (img.src = address),
+                () => img.onerror(),
+              );
+            }
+            i++;
+            viaHost = false;
+            if (i < groups.length) img.src = src();
+            else img.remove();
+          };
+          img.src = src();
+          pic.append(img);
+        },
+
+        // Drawn at once from what's kept for these settings; asked only when nothing is kept for them (or a "not
+        // found" is a week old).
+        load(signal) {
+          const asked = Tr.asked();
+          if (!asked.artist || !asked.track) {
+            const form = Tr.part('.tr-empty');
+            form.elements.artist.value = asked.artist;
+            form.elements.track.value = asked.track;
+            Tr.state('empty');
+            Tr.show('empty');
+            return Promise.resolve();
+          }
+          const kept = Tr.kept();
+          if (kept && Tr.same(kept, asked) && (kept.mbid || Date.now() - kept.at < Tr.AGAIN)) {
+            Tr.state(kept.mbid ? 'found' : 'missing');
+            Tr.draw(asked, kept);
+            return Promise.resolve();
+          }
+          Tr.state('looking');
+          Tr.draw(asked, null);
+          return Tr.ask(asked, signal).then(
+            (answer) => {
+              if (!Tr.same(Tr.asked(), asked)) return;
+              const entry = Tr.pick(answer, asked);
+              Tr.keep(entry);
+              Tr.state(entry.mbid ? 'found' : 'missing');
+              Tr.draw(asked, entry);
+              if (Tr.typed) Tr.say(entry.mbid ? 'Found on MusicBrainz.' : 'Not found on MusicBrainz.');
+            },
+            (error) => {
+              if ((error && error.name === 'AbortError') || (signal && signal.aborted) || !Tr.same(Tr.asked(), asked)) return;
+              // Not kept: asked again at the next load.
+              Tr.state('failed');
+              Tr.draw(asked, null, 'MusicBrainz couldn’t be reached. Refresh to try again.');
+            },
+          );
+        },
+      };
+
+      widget.addEventListener('load', (event) => {
+        Tr.part('.tr-card').addEventListener('click', (e) => {
+          if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+          const href = e.currentTarget.getAttribute('href');
+          e.preventDefault();
+          if (href) widget.openURL(href);
+        });
+        Tr.part('.tr-empty').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const form = e.currentTarget;
+          const artist = Tr.str(form.elements.artist.value);
+          const track = Tr.str(form.elements.track.value);
+          const missing = !artist ? form.elements.artist : !track ? form.elements.track : null;
+          if (missing) {
+            missing.setAttribute('aria-invalid', 'true');
+            missing.focus();
+            return Tr.say(!artist ? 'Type the artist.' : 'Type the title.');
+          }
+          form.elements.artist.removeAttribute('aria-invalid');
+          form.elements.track.removeAttribute('aria-invalid');
+          widget.settings.set('artist', artist);
+          widget.settings.set('track', track);
+          Tr.typed = true;
+          Tr.load(null).then(() => {
+            const card = Tr.part('.tr-card');
+            if (!card.hidden && card.hasAttribute('href')) card.focus();
+          });
+        });
+        event.waitUntil(Tr.load(event.signal));
+      });
+      widget.addEventListener('refresh', (event) => event.waitUntil(Tr.load(event.signal)));
+    </script>
+  </body>
+</html>

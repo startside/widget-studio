@@ -124,7 +124,8 @@ function filesOp(id, op, m) {
 
 /**
  * A widget's box on the page. `ctx`: { store, look, requests, log(direction, msg, box), test, features(), people(),
- * onRemove(id), onAdd(file), onFocus(box), onActions(box), onFull(box) }. `look`: { vars, mode, css, origin }.
+ * onRemove(id), onAdd(file), onFocus(box), onActions(box), onFull(box), onRead(box) (its file read, `box.doc` set) }.
+ * `look`: { vars, mode, css, origin }.
  */
 export function mountWidget(widget, ctx) {
   const { store, look } = ctx;
@@ -410,8 +411,16 @@ export function mountWidget(widget, ctx) {
 
   /** A setting changed by the host (its form, a test): saved, and the widget told. */
   function setSetting(name, value) {
-    store.setValue(id, name, value);
-    post({ type: 'settingsChanged', settings: { [name]: prefValues(doc, current().values)[name] } });
+    setSettings({ [name]: value });
+  }
+
+  /** Several settings changed together, as a settings dialog saved at once does: saved, and the widget told once. */
+  function setSettings(values) {
+    for (const [name, value] of Object.entries(values)) {
+      store.setValue(id, name, value);
+    }
+    const now = prefValues(doc, current().values);
+    post({ type: 'settingsChanged', settings: Object.fromEntries(Object.keys(values).map((name) => [name, now[name]])) });
   }
 
   function paint(chrome, background) {
@@ -685,6 +694,7 @@ export function mountWidget(widget, ctx) {
     if (!w.title) {
       title.textContent = doc.title;
     }
+    ctx.onRead?.(box);
     bar.querySelector('.icon')?.remove();
     bar.prepend(widgetIcon(doc));
     paintFromFile();
@@ -754,6 +764,7 @@ export function mountWidget(widget, ctx) {
     reload: load,
     post,
     setSetting,
+    setSettings,
     sendAction,
     /** The page's mode changed: told in place (host.md, "Look"); a frame not up yet is made again in it. */
     setLook(modeVars, accentVars) {

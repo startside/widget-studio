@@ -10,7 +10,9 @@ import { sendJson } from './send.mjs';
 
 const TIMEOUT_MS = 10_000;
 const MAX_BYTES = 5 * 1024 * 1024;
-const USER_AGENT = 'startside/0.1';
+// The app and a contact, in the form MusicBrainz asks for (https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting):
+// sites that want a contact find it, and a widget can't set this header itself (widget-studio#8).
+export const USER_AGENT = 'startside/0.1 ( contact@startside.app )';
 
 /** A refused request, with the status it's answered with. */
 export class Refused extends Error {

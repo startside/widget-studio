@@ -1,0 +1,58 @@
+# Track's conversation with its host (#536): the lookup asked once for an artist and a title, kept in the `found`
+# setting; a reload and a tab switch ask MusicBrainz nothing; both settings changed at once ask once; nothing found
+# draws the card with no cover. MusicBrainz and the Cover Art Archive answered from fixtures, offline: the lookup goes
+# through the host (widget.fetch), the cover is the frame's own <img>, and the rules reach both.
+#   npm run test-widget -- --steps=sandbox/mika/track/track.steps
+track.swa.html
+--offline
+--width=400
+answer:musicbrainz.org/ws/2/recording/=@fixtures/mb-karma-police.json
+answer:coverartarchive.org=@fixtures/cover.jpg
+# Empty: the two fields, nothing asked.
+expect:.tr[data-state=empty]
+expect:.tr-empty
+expect-requests:=0
+# Typed in the widget's own fields (the hidden settings form has fields of the same names).
+type:.tr-empty input[name=artist]:Radiohead
+type:input[name=track]:Karma Police
+key:input[name=track]:Enter
+wait:2500
+expect:.tr[data-state=found]
+expect:.tr-title=Karma Police
+expect:.tr-artist=Radiohead
+expect:.tr-release=OK Computer
+expect-stored:found
+expect-eval:JSON.parse(widget.settings.get('found')).mbid === '9e2ad5bc-c6f9-40d2-a36f-3122ee2072a3'
+expect-eval:widget.body.querySelector('.tr-card').href === 'https://musicbrainz.org/recording/9e2ad5bc-c6f9-40d2-a36f-3122ee2072a3'
+expect:.tr-pic img.tr-in
+expect-requests:musicbrainz.org=1
+expect-requests:coverartarchive.org
+shot:track-found
+# What's kept is drawn again without asking.
+mark
+reload
+expect:.tr[data-state=found]
+expect:.tr-pic img
+tab-switch
+expect:.tr[data-state=found]
+expect-requests:musicbrainz.org=0
+expect-no-message:fetch
+# Both settings at once, as the settings dialog saves them: one lookup, for the new pair (held, so it's seen looking).
+mark
+hold:musicbrainz.org
+settings:{"artist":"Portishead","track":"Roads"}
+wait:500
+expect:.tr[data-state=looking]
+answer:musicbrainz.org/ws/2/recording/=@fixtures/mb-none.json
+wait:1500
+expect:.tr[data-state=missing]
+expect:.tr-title=Roads
+expect:.tr-artist=Portishead
+expect:.tr-note=Not found on MusicBrainz.
+expect-eval:!widget.body.querySelector('.tr-pic img') && !widget.body.querySelector('.tr-card').hasAttribute('href')
+expect-requests:musicbrainz.org=1
+expect-requests:Portishead=1
+expect-no-request
+shot:track-missing
+mode:dark
+shot:track-missing-dark

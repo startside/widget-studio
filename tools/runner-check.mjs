@@ -1,11 +1,17 @@
-// Check the runner's page as a person uses it (npm start), headless: Add content lists the studio's widgets by folder,
-// a click adds one in a column, the host panel's buttons reach it, and the widget reloads when its file changes. A
-// picture of the page in light and dark. For changes to runner/ itself; a widget's own test is test-widget.mjs.
-// Mika, December 11, 2026.
+// Check the runner's page as a person uses it (npm start), headless: it opens on the browser of the studio's folders
+// and widgets, a folder opens by its link (the address following, Back too), a widget opens alone on the bench with the
+// host panel, the address reopens it, the panel's buttons reach it, it reloads when its file changes, Reset starts it
+// afresh, and the trail leads back. Pictures of the browser and of a widget open, in light and dark. For changes to
+// runner/ itself; a widget's own test is test-widget.mjs.
+// Mika, December 11, 2026; the browser and one widget at a time since December 12.
 //
 //   node tools/runner-check.mjs [--out=<dir>]     pictures in shots/runner/ by default
 //
-// The file-change check writes local/zz-runner-check.swa.html (a copy of a sandbox widget), touches it, and removes it.
+// The widget checks write local/zz-runner-check.swa.html (a copy of a sandbox widget), touch it, and remove it. Then
+// test-widget's own steps on a probe (tools/examples/steps-probe/, copied to local/zz-steps-probe.swa.html, removed).
+import './lib/need-node.mjs';
+
+import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, rmSync, utimesSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
@@ -19,6 +25,7 @@ const outArg = process.argv.find((a) => a.startsWith('--out='));
 const out = resolve(outArg ? outArg.slice(6) : join(here, 'shots', 'runner'));
 mkdirSync(out, { recursive: true });
 const copy = join(here, 'local', 'zz-runner-check.swa.html');
+const COPY = 'local/zz-runner-check.swa.html';
 
 let failures = 0;
 const check = (ok, text) => {
@@ -34,7 +41,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  // A widget's icon missing (Add content shows its monogram instead) is the widget's to fix, said apart.
+  // A widget's icon missing (the browser shows its monogram instead) is the widget's to fix, said apart.
   const missing = new Set();
   page.on('console', (m) => {
     const url = m.location()?.url ?? '';
@@ -48,45 +55,90 @@ try {
     }
   });
   copyFileSync(join(here, 'sandbox', 'camille', 'day-log.swa.html'), copy);
-  await page.goto(`http://localhost:${port}/`);
-  console.log(`runner-check: http://localhost:${port}/`);
+  const origin = `http://localhost:${port}`;
+  await page.goto(`${origin}/`);
+  console.log(`runner-check: ${origin}/`);
 
-  await page.click('#add-toggle');
-  await page.waitForSelector('#catalog-list summary');
-  const folders = await page.locator('#catalog-list summary').evaluateAll((l) => l.map((s) => s.dataset.folder));
-  const entries = await page.locator('#catalog-list button').count();
-  console.log(`  Add content: ${entries} widgets in ${folders.join(', ')}`);
+  // --- The browser.
+  const rows = () => page.locator('#entries a').evaluateAll((l) => l.map((a) => a.dataset.path));
+  const crumbs = () => page.locator('#crumbs li').allInnerTexts();
+  const search = () => page.evaluate(() => location.search);
+  const visible = (sel) => page.locator(sel).isVisible();
+  await page.waitForSelector('#entries a');
+  check((await visible('#browser')) && !(await visible('#bench')) && !(await visible('#panel')), 'it opens on the browser, no bench, no host panel');
+  check((await page.locator('.widget, iframe, #add-toggle, .column').count()) === 0, 'no widget, no column, no Add content');
   check(
-    ['camille', 'francois', 'simon', 'local'].every((f) => folders.includes(f)),
-    'Add content lists camille, francois, simon and local',
+    (await page.locator('h1').innerText()) === 'Widget studio' && (await crumbs()).join('/') === 'Widgets',
+    'the header says Widget studio, the trail Widgets',
   );
-  // Collapsed at the start; a folder opens and closes by its summary, with the keyboard too.
-  const open = () => page.locator('#catalog-list details[open]').count();
-  const shown = () => page.locator('#catalog-list button:visible').count();
-  check((await open()) === 0 && (await shown()) === 0, 'every folder starts collapsed');
-  const camille = page.locator('#catalog-list summary[data-folder=camille]');
-  check(/^camille\s*\d+$/i.test((await camille.innerText()).trim()), 'a folder shows its name and widget count');
-  await camille.click();
-  check((await open()) === 1 && (await shown()) > 0, 'a click opens a folder');
-  await camille.click();
-  check((await open()) === 0 && (await shown()) === 0, 'a second click closes it');
-  await camille.focus();
+  check((await rows()).join(',') === 'essentials,sandbox,drafts,local', 'the top lists essentials, sandbox, drafts, local');
+  check(
+    (await page.locator('#entries .entry-folder a[data-path=sandbox] .detail').innerText()).match(/^\d+ widgets · /) !== null,
+    'a folder says how many widgets it holds',
+  );
+
+  await page.locator('#entries a[data-path=sandbox]').click();
+  await page.waitForFunction(() => location.search === '?folder=sandbox');
+  const people = await rows();
+  console.log(`  sandbox: ${people.join(', ')}`);
+  check(
+    ['camille', 'francois', 'simon'].every((p) => people.includes(`sandbox/${p}`)),
+    'a click opens sandbox: a folder each person',
+  );
+  check((await crumbs()).join('/') === 'Widgets/sandbox', 'the trail says Widgets › sandbox');
+  await page.locator('#entries a[data-path="sandbox/camille"]').click();
+  await page.waitForFunction(() => location.search === '?folder=sandbox%2Fcamille');
+  const camille = await rows();
+  check(camille.includes('sandbox/camille/day-log.swa.html'), 'a person’s folder lists their widgets');
+  check(camille.includes('sandbox/camille/poem-of-the-day/poem-of-the-day.swa.html'), 'a widget alone in a folder of its name is listed as the widget');
+  check(camille.includes('sandbox/camille/birdhouse-cam'), 'a folder holding more than one widget stays a folder');
+  check(/\d+ widgets?/.test(await page.locator('#entries a[data-path="sandbox/camille/birdhouse-cam"]').innerText()), 'that folder says its count');
+  await page.goBack();
+  await page.waitForFunction(() => location.search === '?folder=sandbox');
+  check((await rows()).includes('sandbox/camille'), 'Back goes back to sandbox');
+  await page.goForward();
+  await page.waitForFunction(() => location.search === '?folder=sandbox%2Fcamille');
+  check((await rows()).includes('sandbox/camille/day-log.swa.html'), 'Forward comes back to camille');
+  await page.reload();
+  await page.waitForSelector('#entries a');
+  check((await rows()).includes('sandbox/camille/day-log.swa.html'), 'a reload shows the same folder');
+  await page.locator('#crumbs a', { hasText: 'Widgets' }).click();
+  await page.waitForFunction(() => location.search === '');
+  check((await rows()).join(',') === 'essentials,sandbox,drafts,local', 'the trail’s Widgets leads back to the top');
+  // The keyboard alone: Tab to a row, Enter opens it.
+  await page.locator('#entries a[data-path=local]').focus();
   await page.keyboard.press('Enter');
-  check((await open()) === 1, 'Enter opens it');
-  await page.keyboard.press('Space');
-  check((await open()) === 0, 'Space closes it');
-  await camille.click();
-  check(await page.locator('#catalog-list button[title$="poem-of-the-day/poem-of-the-day.swa.html"]').isVisible(), 'a widget in its own folder is listed');
-  await camille.click();
-  await page.locator('#catalog-list summary[data-folder=local]').click();
-  await page.locator('#catalog-list button[title$="local/zz-runner-check.swa.html"]').click();
+  await page.waitForFunction(() => location.search === '?folder=local');
+  check((await rows()).includes(COPY), 'Enter on a row opens it; local lists the copy');
+  check(await page.evaluate(() => document.activeElement?.id === 'browser-title'), 'the focus starts again at the folder’s title');
+
+  // --- A widget open, alone.
+  await page.locator(`#entries a[data-path="${COPY}"]`).click();
   await page.waitForFunction(() => window.studio.ready(), null, { timeout: 15000 });
-  check((await page.locator('.widget').count()) === 1, 'a click adds the widget in a column');
+  check((await search()) === `?widget=${encodeURIComponent(COPY)}`, 'the address says which widget is open');
+  check(
+    (await page.locator('.widget').count()) === 1 && (await visible('#panel')) && !(await visible('#browser')),
+    'the widget alone, the host panel beside it',
+  );
+  check(!(await visible('.panel-target')), 'no widget to choose in the panel: there is one');
+  check((await crumbs()).join('/') === 'Widgets/local/Day Log', `the trail says Widgets › local › its title (${(await crumbs()).join(' › ')})`);
+  check(await visible('#width'), 'the width control is there');
+  const firstId = await page.evaluate(() => window.studio.box().id);
+  await page.evaluate((id) => localStorage.setItem(`studio:memory:${id}`, '{"a":1}'), firstId);
+  await page.reload();
+  await page.waitForFunction(() => window.studio?.ready(), null, { timeout: 15000 });
+  check((await page.evaluate(() => window.studio.box().id)) === firstId, 'a reload reopens the same widget, the same copy');
 
   await page.click('[data-event=tab]');
   await page.click('[data-event=tab]');
   const log = await page.locator('#log').innerText();
   check(/visibility hidden=true/.test(log) && /visibility hidden=false/.test(log), 'the panel’s Hidden button sends visibility both ways');
+
+  const width = () => page.evaluate(() => document.querySelector('.widget').offsetWidth);
+  await page.selectOption('#width', 'narrow');
+  check((await width()) === 300, `Width Narrow gives it 300px (${await width()})`);
+  await page.selectOption('#width', 'medium');
+  check((await width()) === 400, `Width Medium gives it 400px (${await width()})`);
 
   // Maximized as on Startside: the bar's button, Esc, a double-click on the bar, a click beside it, ▾'s item.
   const zoom = page.locator('.widget .bar > button.zoom');
@@ -134,48 +186,61 @@ try {
   await page.waitForFunction((n) => window.studio.messages.filter((m) => m.direction === 'load').length > n, before, { timeout: 5000 }).catch(() => {});
   check((await loads()) > before, 'the widget reloads when its file changes');
 
-  // Clear: asks first, Cancel keeps, Clear empties the page and its keys, the files stay in Add content.
-  const keys = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('studio:memory:') || k.startsWith('studio:read:')));
-  await page.evaluate(() => {
-    const [w] = JSON.parse(localStorage.getItem('studio:page')).widgets;
-    localStorage.setItem(`studio:memory:${w.id}`, '{"a":1}');
-    localStorage.setItem(`studio:read:${w.id}`, '["x"]');
-  });
-  check((await page.getAttribute('#clear', 'aria-disabled')) === 'false', 'Clear is enabled with a widget on the page');
-  await page.click('#clear');
-  const dialog = page.locator('#clear-dialog');
-  check(await dialog.evaluate((d) => d.open && d.getAttribute('role') === 'alertdialog'), 'Clear asks first, in an alert dialog');
-  check(/Remove every widget from this page\? Their files stay in the sandbox\./.test(await dialog.innerText()), 'the question is worded as briefed');
-  check(await page.evaluate(() => document.activeElement?.id === 'clear-cancel'), 'the focus starts on Cancel');
-  await page.keyboard.press('Escape');
-  check(!(await dialog.evaluate((d) => d.open)) && (await page.locator('.widget').count()) === 1, 'Esc cancels and keeps the widget');
-  check(await page.evaluate(() => document.activeElement?.id === 'clear'), 'the focus is back on Clear');
-  await page.click('#clear');
-  await page.click('#clear-cancel');
-  check((await page.locator('.widget').count()) === 1 && (await keys()).length === 2, 'Cancel keeps the widget and its keys');
-  await page.click('#clear');
-  await page.click('#clear-confirm');
-  check((await page.locator('.widget').count()) === 0 && (await page.locator('iframe').count()) === 0, 'Clear removes every widget and its frame');
+  // Back to the browser by the trail, and in again: the same copy, as it was left.
+  await page.locator('#crumbs a', { hasText: 'local' }).click();
+  await page.waitForFunction(() => location.search === '?folder=local');
   check(
-    (await keys()).length === 0 && (await page.evaluate(() => JSON.parse(localStorage.getItem('studio:page')).widgets.length)) === 0,
-    'the page’s keys are gone',
+    (await visible('#browser')) && (await page.locator('.widget, iframe').count()) === 0 && !(await visible('#panel')),
+    'the trail’s folder leads back to the browser, the widget off screen',
   );
-  check((await page.locator('#log li').count()) === 0 && (await page.evaluate(() => window.studio.messages.length)) === 0, 'the message log is emptied');
-  check((await page.getAttribute('#clear', 'aria-disabled')) === 'true', 'Clear is disabled on an empty page');
-  check(await page.evaluate(() => document.activeElement?.id === 'clear'), 'the focus is back on Clear');
-  await page.click('#clear', { force: true });
-  check(!(await dialog.evaluate((d) => d.open)), 'Clear on an empty page asks nothing');
-  check((await page.locator('#catalog-list button[title$="local/zz-runner-check.swa.html"]').count()) === 1, 'the files stay in Add content');
-
-  // The picture below needs a widget again.
-  await page.locator('#catalog-list button[title$="local/zz-runner-check.swa.html"]').click();
+  await page.locator(`#entries a[data-path="${COPY}"]`).click();
   await page.waitForFunction(() => window.studio.ready(), null, { timeout: 15000 });
+  check((await page.evaluate(() => window.studio.box().id)) === firstId, 'opened again, it is the same copy');
+
+  // Reset: asks first, Cancel keeps, Reset starts it afresh (a new copy, its keys gone).
+  const keys = (id) => page.evaluate((i) => Object.keys(localStorage).filter((k) => k.endsWith(i)), id);
+  check((await keys(firstId)).length === 1, 'its memory is kept until then');
+  await page.click('#reset');
+  const dialog = page.locator('#reset-dialog');
+  check(await dialog.evaluate((d) => d.open && d.getAttribute('role') === 'alertdialog'), 'Reset asks first, in an alert dialog');
+  check(await page.evaluate(() => document.activeElement?.id === 'reset-cancel'), 'the focus starts on Cancel');
+  await page.keyboard.press('Escape');
+  check(!(await dialog.evaluate((d) => d.open)) && (await page.evaluate(() => window.studio.box().id)) === firstId, 'Esc cancels and keeps the widget');
+  check(await page.evaluate(() => document.activeElement?.id === 'reset'), 'the focus is back on Reset');
+  await page.click('#reset');
+  await page.click('#reset-cancel');
+  check((await keys(firstId)).length === 1, 'Cancel keeps its keys');
+  await page.click('#reset');
+  await page.click('#reset-confirm');
+  await page.waitForFunction(() => window.studio.ready(), null, { timeout: 15000 });
+  const newId = await page.evaluate(() => window.studio.box().id);
+  check(newId !== firstId && (await keys(firstId)).length === 0 && (await page.locator('.widget').count()) === 1, 'Reset opens it afresh, its old keys gone');
+  check(!(await page.locator('#log').innerText()).includes('visibility hidden'), 'the message log starts again');
+
+  // ▾'s Remove: the copy forgotten, back to its folder.
+  await page.locator('.widget .bar > button[aria-label="Widget menu"]').click();
+  await page.locator('.widget .menu button', { hasText: 'Remove' }).click();
+  await page.waitForFunction(() => location.search === '?folder=local');
+  check(
+    (await page.locator('.widget').count()) === 0 &&
+      (await page.evaluate((f) => JSON.parse(localStorage.getItem('studio:page')).widgets.every((w) => w.file !== f), COPY)),
+    "▾'s Remove forgets the copy and goes back to its folder",
+  );
+
+  // The pictures: the browser (a person's folder) and a widget open, light and dark.
   for (const mode of ['light', 'dark']) {
+    await page.goto(`${origin}/?folder=sandbox%2Fcamille`);
     await page.selectOption('#mode', mode);
+    await page.waitForSelector('#entries a');
     await page.waitForTimeout(500);
-    const p = join(out, `runner-${mode}.png`);
-    await page.screenshot({ path: p });
-    console.log(`  picture: ${p}`);
+    const b = join(out, `browser-${mode}.png`);
+    await page.screenshot({ path: b });
+    await page.goto(`${origin}/?widget=${encodeURIComponent(COPY)}`);
+    await page.waitForFunction(() => window.studio?.ready(), null, { timeout: 15000 });
+    await page.waitForTimeout(500);
+    const w = join(out, `widget-${mode}.png`);
+    await page.screenshot({ path: w });
+    console.log(`  pictures: ${b}, ${w}`);
   }
   await page.selectOption('#mode', 'auto');
   if (missing.size) {
@@ -187,6 +252,55 @@ try {
   rmSync(copy, { force: true });
   server.closeAllConnections?.();
   server.close();
+}
+
+// --- test-widget's own steps, on a probe widget (tools/examples/steps-probe/), after the page's browser is closed: one
+// test browser at a time. Each run's exit code and the lines that prove it.
+console.log('test-widget on tools/examples/steps-probe/:');
+const probe = join(here, 'local', 'zz-steps-probe.swa.html');
+const run = (args) => {
+  const r = spawnSync(process.execPath, [join(here, 'tools', 'test-widget.mjs'), ...args], { cwd: here, encoding: 'utf8', timeout: 120_000 });
+  return { code: r.status, out: `${r.stdout}${r.stderr}` };
+};
+try {
+  copyFileSync(join(here, 'tools', 'examples', 'steps-probe', 'probe.swa.html'), probe);
+  const steps = run(['--steps=tools/examples/steps-probe/probe.steps']);
+  check(
+    steps.code === 0,
+    `probe.steps passes: --stub, a selector with "=", the widget's own field, settings together, a mark and counts${steps.code === 0 ? '' : `\n${steps.out}`}`,
+  );
+  check(
+    /requests that failed, the widget's to handle[\s\S]*api\/proxy\?url=https%3A%2F%2Fprobe\.invalid/.test(steps.out) &&
+      /✓ no error in the console/.test(steps.out),
+    'a request the proxy failed and the widget handled is listed apart, not an error (#7)',
+  );
+  const offline = run([
+    'local/zz-steps-probe.swa.html',
+    '--offline',
+    '--quiet',
+    'expect-requests:probe.example/pic.svg=1',
+    'expect-eval:!widget.body.querySelector(".pic.loaded")',
+    'expect-no-request',
+  ]);
+  check(
+    offline.code === 0,
+    `--offline stops the frame's own picture: asked once, never loaded, nothing past the proxy (#1)${offline.code === 0 ? '' : `\n${offline.out}`}`,
+  );
+  const early = run([
+    'local/zz-steps-probe.swa.html',
+    '--offline',
+    '--quiet',
+    'answer:probe.example/pic.svg=@tools/examples/steps-probe/pic.svg',
+    'expect:img.pic.loaded',
+  ]);
+  check(
+    early.code === 0 && /\(before the widget loads\)/.test(early.out),
+    `an answer: step first answers the frame's first request (#1)${early.code === 0 ? '' : `\n${early.out}`}`,
+  );
+  const wrong = run(['local/zz-steps-probe.swa.html', '--offline', '--quiet', 'expect-requests:probe.example/pic.svg=0']);
+  check(wrong.code === 1 && /✗ 1 request to "probe\.example\/pic\.svg", not 0/.test(wrong.out), 'a wrong count fails, naming the request (#2)');
+} finally {
+  rmSync(probe, { force: true });
 }
 console.log(failures ? `FAILED: ${failures}` : 'passed');
 process.exit(failures ? 1 : 0);
