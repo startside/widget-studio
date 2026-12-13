@@ -23,11 +23,11 @@
   </head>
   <body>
     <header class="top">
-      <button type="button" id="add-toggle" aria-expanded="false" aria-controls="catalog">✚ Add content</button>
+      <nav aria-label="Where you are"><ol id="crumbs"></ol></nav>
       <h1>Widget studio</h1>
       <div id="controls">
-        <label for="columns">Columns</label>
-        <select id="columns">
+        <label for="width" data-bench>Width</label>
+        <select id="width" data-bench>
           <option value="narrow">Narrow</option>
           <option value="medium">Medium</option>
           <option value="wide">Wide</option>
@@ -38,23 +38,29 @@
           <option value="light">Light</option>
           <option value="dark">Dark</option>
         </select>
-        <button type="button" id="clear" title="Remove every widget from this page">Clear</button>
-        <button type="button" id="panel-toggle" aria-expanded="true" aria-controls="panel">Host panel</button>
+        <button type="button" id="reset" data-bench title="The widget afresh: its settings, memory and storage forgotten">Reset</button>
+        <button type="button" id="panel-toggle" data-bench aria-expanded="true" aria-controls="panel">Host panel</button>
       </div>
     </header>
-    <dialog id="clear-dialog" role="alertdialog" aria-labelledby="clear-title">
-      <p id="clear-title">Remove every widget from this page? Their files stay in the sandbox.</p>
+    <dialog id="reset-dialog" role="alertdialog" aria-labelledby="reset-title">
+      <p id="reset-title">Start this widget afresh? Its settings, memory and storage are forgotten; its file stays.</p>
       <div class="dialog-buttons">
-        <button type="button" id="clear-cancel" autofocus>Cancel</button>
-        <button type="button" id="clear-confirm">Clear</button>
+        <button type="button" id="reset-cancel" autofocus>Cancel</button>
+        <button type="button" id="reset-confirm">Reset</button>
       </div>
     </dialog>
     <div class="page">
-      <aside id="catalog" aria-label="Add content" hidden>
-        <div id="catalog-list"></div>
-      </aside>
-      <main id="board" aria-label="Widgets"></main>
-      <aside id="panel" aria-label="Host panel">
+      <main id="main">
+        <!-- The browser: the studio's folders and the widgets in each (app.js, ?folder=<path>). -->
+        <section id="browser" aria-labelledby="browser-title">
+          <h2 id="browser-title"></h2>
+          <p id="browser-about"></p>
+          <ul id="entries"></ul>
+        </section>
+        <!-- The bench: the widgets on screen, one today (app.js, ?widget=<path>). -->
+        <section id="bench" aria-label="Widget under test" hidden></section>
+      </main>
+      <aside id="panel" aria-label="Host panel" hidden>
         <div class="panel-target">
           <label for="target">Widget</label>
           <select id="target"></select>

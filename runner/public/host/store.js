@@ -1,4 +1,5 @@
-// What the runner's page keeps, in localStorage: the widgets on it and what each widget keeps. From smallside's
+// What the runner's page keeps, in localStorage: every copy of a widget opened (its file, settings; `col` is from the
+// columns the page had before December 12, 2026, read and kept, unused) and what each keeps. From smallside's
 // public/host/store.js (December 11, 2026), less its files from disk and its export. Every read survives missing or
 // malformed data, every write a full or blocked storage. A test (tools/test-widget.mjs) keeps its own under another
 // prefix, in a browser of its own.
@@ -141,6 +142,8 @@ export function createStore(storage, prefix = 'studio:') {
     remember: (id, key, value) => keep(MEMORY + id, key, value),
     stored: (file) => objectAt(STORED + file),
     setStored: (file, key, value) => keep(STORED + file, key, value),
+    /** Everything a widget's file stored (storage.local), forgotten: a widget started afresh. */
+    forgetStored: (file) => set(STORED + file, undefined),
     read,
     setRead,
     /** The page's mode: 'light' or 'dark' as chosen, else 'auto' (the system's). */

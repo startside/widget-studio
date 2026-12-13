@@ -47,7 +47,7 @@ body {
 }
 
 .top {
-  /* Add content on the left, the title centered, the menus on the right. */
+  /* Where you are on the left, the title centered, the menus on the right. */
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
@@ -55,7 +55,7 @@ body {
   padding: 10px 16px;
 }
 
-/* A narrow window: the title on its own row, above Add content and the menus. */
+/* A narrow window: the title on its own row, above the trail and the menus. */
 @media (max-width: 600px) {
   .top {
     grid-template-columns: 1fr auto;
@@ -84,8 +84,12 @@ body {
   color: var(--muted);
 }
 
-/* The Clear question: an alert dialog over the page, Cancel first. */
-#clear-dialog {
+[hidden] {
+  display: none !important;
+}
+
+/* The Reset question: an alert dialog over the page, Cancel first. */
+#reset-dialog {
   max-width: 340px;
   padding: 16px;
   border: 1px solid var(--border);
@@ -94,43 +98,55 @@ body {
   color: var(--text);
 }
 
-#clear-dialog::backdrop {
+#reset-dialog::backdrop {
   background: rgb(0 0 0 / 0.4);
 }
 
-#clear-dialog p {
+#reset-dialog p {
   margin: 0 0 14px;
 }
 
-#clear-dialog .dialog-buttons {
+#reset-dialog .dialog-buttons {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
 }
 
-#clear-dialog button,
-#clear {
+#reset-dialog button,
+#reset {
   font: inherit;
 }
 
-#clear[aria-disabled='true'] {
+#reset[aria-disabled='true'] {
   opacity: 0.5;
   cursor: default;
 }
 
-/* Add content: a green plus, as Netvibes' own, and a sidebar pushing the columns aside. */
-#add-toggle {
-  justify-self: start;
-  border: 0;
-  background: none;
-  color: var(--text);
-  font: inherit;
+/* Where you are: Widgets › sandbox › camille › the widget, each a link back but the last. */
+#crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
   font-weight: 600;
-  cursor: pointer;
 }
 
-#add-toggle::first-letter {
-  color: #3a9d23;
+#crumbs li + li::before {
+  content: '›';
+  margin: 0 6px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+#crumbs a {
+  color: var(--link);
+  text-decoration: none;
+}
+
+#crumbs a:hover {
+  text-decoration: underline;
 }
 
 .page {
@@ -138,118 +154,132 @@ body {
   align-items: flex-start;
 }
 
-.page #board {
+.page #main {
   flex: 1;
   min-width: 0;
 }
 
-#catalog {
-  flex: none;
-  width: 200px;
-  margin-left: 16px;
-  padding: 4px 0 16px;
+/* The browser: a folder's folders, then its widgets, one row each, as a finder lists them. */
+#browser {
+  max-width: 760px;
+  margin: 8px auto 0;
+  padding: 0 16px 32px;
 }
 
-/* A folder: a disclosure, its arrow turning as it opens. */
-#catalog-list summary {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 8px 0 2px;
-  padding: 3px 6px;
-  border-radius: 4px;
+#browser h2 {
+  margin: 0 0 2px;
+  font-size: 15px;
+}
+
+#browser h2:focus {
+  outline: none;
+}
+
+#browser-about {
+  margin: 0 0 12px;
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  list-style: none;
-  cursor: pointer;
 }
 
-#catalog-list summary::-webkit-details-marker {
+#browser-about:empty {
   display: none;
 }
 
-#catalog-list summary::before {
-  content: '▸';
-  display: inline-block;
-  transition: transform 0.15s;
+#entries {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  overflow: hidden;
 }
 
-#catalog-list details[open] > summary::before {
-  transform: rotate(90deg);
+#entries li + li {
+  border-top: 1px solid var(--border);
 }
 
-#catalog-list summary:hover {
+#entries a {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 0;
+  padding: 7px 12px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+#entries a:hover {
   background: var(--hover);
 }
 
-#catalog-list .count {
-  margin-left: auto;
-  font-weight: 400;
+#entries a:focus-visible {
+  outline-offset: -2px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  #catalog-list summary::before {
-    transition: none;
-  }
+#entries .name {
+  align-self: center;
+  font-weight: 600;
 }
 
-#catalog-list button {
-  display: block;
-  width: 100%;
-  padding: 3px 6px;
-  border: 0;
-  border-radius: 4px;
-  background: none;
+#entries .entry-widget .name {
   color: var(--link);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  /* One line each: a long title is cut. */
+}
+
+#entries .detail {
+  grid-column: 2;
+  color: var(--muted);
+  font-size: 12px;
+  /* One line each: a long description is cut. */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  min-width: 0;
 }
 
-#catalog-list button:hover {
-  background: var(--hover);
+#entries .icon {
+  grid-row: span 2;
+  align-self: start;
+  margin: 1px 10px 0 0;
 }
 
-#catalog-list p {
-  margin: 0;
+#entries .empty {
+  padding: 10px 12px;
   color: var(--muted);
 }
 
-/* From a file…: the first thing in Add content, as a button. */
-#from-file,
-#export,
-#import {
-  padding: 3px 10px;
-  font: inherit;
-  cursor: pointer;
+/* A folder: a tab and a body, in the text's color. */
+.icon.folder {
+  position: relative;
+  width: 16px;
+  height: 12px;
+  margin-top: 3px;
+  border-radius: 1px 3px 3px 3px;
+  background: var(--muted);
 }
 
-/* What went wrong with files from disk, one line each. */
-#catalog-notice {
-  margin: 8px 0 0;
-  color: var(--text);
-  white-space: pre-line;
+.icon.folder::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  left: 0;
+  width: 7px;
+  height: 4px;
+  border-radius: 2px 2px 0 0;
+  background: var(--muted);
 }
 
-#catalog-notice:empty {
-  display: none;
-}
-
-/* A file from disk: its entry, and × to forget it. */
-.local-file {
+/* The bench: the widgets on screen (one today), each at the width chosen, side by side when there are more. */
+#bench {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 16px 32px;
 }
 
-#catalog-list .local-file button:last-child {
-  width: auto;
-  color: var(--muted);
+/* Not maximized: its own width then (.widget.full below). */
+#bench > .widget:not(.full) {
+  flex: none;
+  width: var(--column-width, 400px);
 }
 
 /* A widget's icon, or its monogram (frame.js, widgetIcon). */
@@ -281,28 +311,6 @@ body {
 .widget.tinted .bar .icon.monogram {
   background: color-mix(in srgb, var(--chrome-ink) 22%, transparent);
   color: var(--chrome-ink);
-}
-
-#board {
-  display: grid;
-  /* --columns: as many as fit at the column width (app.js). */
-  grid-template-columns: repeat(var(--columns, 3), minmax(0, 1fr));
-  gap: 12px;
-  padding: 0 16px 16px;
-  /* Every column as tall as the page's tallest, at least the window's: a widget can be dropped below a short one. */
-  align-items: stretch;
-  min-height: calc(100vh - 60px);
-}
-
-.column[hidden] {
-  display: none;
-}
-
-.column {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-height: 80px;
 }
 
 .widget {
@@ -340,29 +348,12 @@ body {
   opacity: 1;
 }
 
-.widget.dragging {
-  opacity: 0.5;
-}
-
-#board.moving iframe,
-#board.dropping iframe {
-  pointer-events: none;
-}
-
-/* Widget files dragged over the page: the board takes them (app.js). */
-#board.dropping {
-  outline: 2px dashed var(--accent);
-  outline-offset: -6px;
-  border-radius: 8px;
-}
-
 .bar {
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 4px 6px 4px 10px;
   border-bottom: 1px solid var(--border);
-  cursor: grab;
 }
 
 .bar h2 {
@@ -487,24 +478,6 @@ body {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* Add content fades and slides in from the left, and out the same way: `display` waits for the way out to end. */
-  #catalog {
-    transition:
-      opacity 0.15s,
-      translate 0.15s,
-      display 0.15s allow-discrete;
-
-    @starting-style {
-      opacity: 0;
-      translate: -12px 0;
-    }
-  }
-
-  #catalog[hidden] {
-    opacity: 0;
-    translate: -12px 0;
-  }
-
   .bar > button {
     transition: background-color 0.1s;
   }
@@ -742,7 +715,7 @@ body.widget-full-size {
   display: none;
 }
 
-/* A test's page: its columns exactly the width asked, so a picture is the widget at that size. */
-.testing #board {
-  grid-template-columns: repeat(var(--columns, 1), var(--column-width, 400px));
+/* A test's page: the widget exactly the width asked, at the left, so a picture is the widget at that size. */
+.testing #bench {
+  justify-content: flex-start;
 }

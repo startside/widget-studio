@@ -1,24 +1,31 @@
-// The runner's page: columns of widgets (smallside's), Add content listing the studio's widgets by folder, a widget
-// reloading when its file changes, and the host panel: a button per host event, held requests, and every message
-// between the page and the widgets. `window.studio` is the same, for tools/test-widget.mjs.
+// The runner's page, about widgets: a browser of the studio's folders and the widgets in each, and a widget opened alone
+// on the bench for testing, reloading when its file changes, beside the host panel: a button per host event, held
+// requests, and every message between the page and the widget. `window.studio` is the same, for tools/test-widget.mjs.
+// Mika, December 11, 2026; the browser and the bench since December 12 (François: "about widgets and not a dashboard
+// replacement").
 //
-// Test mode (the page's address): ?test=<path> puts that widget alone on a page of its own (kept under another prefix),
-// with &features=all|none|<a,b>, &people=me:x,from:y, &width=<px>, &offline=1, &mode=light|dark.
-
-import Sortable from '/vendor/sortable/sortable.esm.js';
+// Its addresses: / the browser's top, ?folder=<path> a folder (sandbox/camille), ?widget=<path> that widget open
+// (sandbox/camille/day-log.swa.html). A reload or a shared link opens the same.
+//
+// The bench is a list of widgets on screen, holding one today: room for a second copy of it (or another widget) later,
+// to test duplicate, clone or send between copies. Each widget's settings and memory are kept per copy (store.js), so a
+// widget opened again comes back as it was left.
+//
+// Test mode (the page's address): ?test=<path> opens that widget alone on a bench of its own (kept under another
+// prefix, started afresh), with &features=all|none|<a,b>, &people=me:x,from:y, &width=<px>, &offline=1,
+// &mode=light|dark.
 
 import { gist } from './host/gist.js';
 import { createRequests } from './host/requests.js';
-import { createStore, MAX_COLUMNS } from './host/store.js';
+import { createStore } from './host/store.js';
 import { FEATURES, mountWidget, readWidgetFile, widgetIcon } from './host/widget.js';
 import { parseWidget } from '@startside/rwa/rwa/1.0/host.js';
 
 const params = new URLSearchParams(location.search);
 const test = params.get('test');
 const store = createStore(localStorage, test ? 'studio-test:' : 'studio:');
-const board = document.getElementById('board');
-const catalog = document.getElementById('catalog');
-const catalogList = document.getElementById('catalog-list');
+const benchEl = document.getElementById('bench');
+const browserEl = document.getElementById('browser');
 const panel = document.getElementById('panel');
 const logList = document.getElementById('log');
 const dark = matchMedia('(prefers-color-scheme: dark)');
@@ -60,6 +67,10 @@ function log(direction, msg, box) {
   }
   logList.scrollTop = logList.scrollHeight;
 }
+function clearLog() {
+  logList.replaceChildren();
+  messages.length = 0;
+}
 document.getElementById('log-clear').addEventListener('click', () => logList.replaceChildren());
 
 // --- Requests: through the proxies, or held, answered or refused (the panel, a test's steps).
@@ -70,6 +81,10 @@ const requests = createRequests({
   note: (text) => log('note', { type: text }),
   changed: drawHeld,
 });
+// A test's rules in place before the widget loads (test-widget's --stub and leading answer:, refuse:, hold: steps).
+for (const rule of globalThis.__studioRules ?? []) {
+  requests.add(rule);
+}
 function drawHeld() {
   heldList.replaceChildren(
     ...requests.held().map((href, i) => {
@@ -84,7 +99,8 @@ function drawHeld() {
     }),
   );
 }
-document.getElementById('hold').addEventListener('change', (e) => {
+const holdBox = document.getElementById('hold');
+holdBox.addEventListener('change', (e) => {
   requests.clear();
   if (e.target.checked) {
     requests.add({ match: '', act: 'hold' });
@@ -96,89 +112,15 @@ document.getElementById('hold').addEventListener('change', (e) => {
   }
 });
 
-// --- Columns: as many as fit at the column width (smallside's).
+// --- The width a widget is given: Startside's column widths, or a test's own.
 
 const WIDTHS = { narrow: 300, medium: 400, wide: 520 };
-const GAP = 12;
-const PADDING = 32;
-const columns = [];
-let count = 0;
 let fixedWidth = Number(params.get('width')) || 0;
 const columnWidth = () => fixedWidth || WIDTHS[store.columnWidth()];
 
-const keepsFrames = 'moveBefore' in Element.prototype;
-function moveInto(col, node, before) {
-  if (keepsFrames && node.isConnected && col.isConnected) {
-    try {
-      return col.moveBefore(node, before);
-    } catch {
-      // moved the usual way below, reloaded
-    }
-  }
-  Node.prototype.insertBefore.call(col, node, before);
-}
-
-function column(i) {
-  while (columns.length <= i) {
-    const el = document.createElement('div');
-    el.className = 'column';
-    el.dataset.col = String(columns.length);
-    el.setAttribute('aria-label', `Column ${columns.length + 1}`);
-    el.setAttribute('role', 'region');
-    board.append(el);
-    columns.push(el);
-    el.insertBefore = (node, before) => (moveInto(el, node, before ?? null), node);
-    el.appendChild = (node) => (moveInto(el, node, null), node);
-    Sortable.create(el, {
-      group: 'widgets',
-      handle: '.bar',
-      // Not a maximized widget's bar: it's a window over the page then, not a card to move.
-      filter: '.bar > button, .menu, .widget.full > .bar',
-      preventOnFilter: false,
-      fallbackTolerance: 5,
-      ghostClass: 'dragging',
-      animation: 150,
-      forceFallback: true,
-      onStart: () => {
-        board.classList.add('moving');
-        document.querySelectorAll('.sortable-fallback iframe').forEach((f) => f.remove());
-      },
-      onEnd: (e) => {
-        board.classList.remove('moving');
-        store.move(e.item.dataset.id, Number(e.to.dataset.col), e.item.nextElementSibling?.dataset.id ?? null);
-      },
-    });
-  }
-  return columns[i];
-}
-
-const shownColumn = (col) => column(Math.min(col, count - 1));
-
-/** The columns shown for the board's width; a widget moves only when its column changes. */
-function layout() {
-  const width = columnWidth();
-  board.style.setProperty('--column-width', `${width}px`);
-  const fit = Math.floor((board.clientWidth - PADDING + GAP) / (width + GAP));
-  const n = Math.max(1, Math.min(MAX_COLUMNS, fit));
-  if (n !== count) {
-    count = n;
-    board.style.setProperty('--columns', String(n));
-    for (let i = 0; i < Math.max(n, columns.length); i++) {
-      column(i).hidden = i >= n;
-    }
-    for (const w of store.page().widgets) {
-      const box = mounted.get(w.id);
-      const to = shownColumn(w.col);
-      if (box && box.el.parentElement !== to) {
-        moveInto(to, box.el, null);
-      }
-    }
-  }
-}
-
-/** The width changed (the Columns menu, a test's resize): every widget told (host.md's `resize`). */
+/** The width changed (the Width menu, a test's resize): every widget told (host.md's `resize`). */
 function resized() {
-  layout();
+  benchEl.style.setProperty('--column-width', `${columnWidth()}px`);
   requestAnimationFrame(() => mounted.forEach((box) => box.post({ type: 'resize' })));
 }
 
@@ -244,26 +186,36 @@ function setAccent(name) {
 }
 accentSelect.addEventListener('change', () => setAccent(accentSelect.value));
 
-// --- The widgets on the page.
+// --- The bench: the widgets on screen (one today), each kept in the store with its settings and memory.
 
+/** The ids on the bench, in order: the store's copies shown now. */
+let bench = [];
 const mounted = new Map();
 let target = null;
 const targetSelect = document.getElementById('target');
 
 function drawTargets() {
   targetSelect.replaceChildren(...[...mounted.values()].map((b) => new Option(b.doc?.title ?? b.file, b.id)));
+  // Chosen only when there's a choice: one widget on the bench is the one.
+  targetSelect.closest('.panel-target').hidden = mounted.size < 2;
   if (target && mounted.has(target.id)) {
     targetSelect.value = target.id;
   }
+  // The trail and the tab say the widget's title once its file is read.
+  const title = target?.doc?.title;
+  if (title && !benchEl.hidden) {
+    crumbsEl.querySelector('[aria-current]').textContent = title;
+    document.title = `${title} · Widget studio`;
+  }
   drawPanel();
-  drawClear();
+  drawReset();
 }
 targetSelect.addEventListener('change', () => {
   target = mounted.get(targetSelect.value) ?? null;
   drawPanel();
 });
 
-function mount(widget, first = false) {
+function mount(widget) {
   const box = mountWidget(widget, {
     store,
     look,
@@ -281,137 +233,294 @@ function mount(widget, first = false) {
     },
     onActions: (b) => b === target && drawPanel(),
     onFull: (b) => b === target && drawPanel(),
-    // addWidget: a widget of the studio (its path, or its name beside the asking one) added; another, said only.
-    onAdd: (spec, from) => {
-      const file = String(spec?.file ?? '');
-      const near = from.file.split('/').slice(0, -1).concat(file).join('/');
-      const path = [file, near].find((p) => /^(sandbox|local)\//.test(p));
-      if (path && !test) {
-        add(path);
-      }
-    },
+    // Its title, once its file is read: the panel's choice, the trail and the tab.
+    onRead: () => drawTargets(),
+    // addWidget: one widget at a time, so what it asked is said, not done.
+    onAdd: (spec) => log('note', { type: `addWidget asked for ${String(spec?.file ?? '(no file)')}: the bench shows one widget at a time` }),
   });
   mounted.set(widget.id, box);
-  shownColumn(widget.col)[first ? 'prepend' : 'append'](box.el);
+  benchEl.append(box.el);
   target = box;
-  // Its title once read.
-  setTimeout(drawTargets, 300);
   return box;
 }
 
-function remove(id) {
+/** Off the bench without forgetting it: its copy stays in the store, as it was left. */
+function unmount(id) {
   mounted.get(id)?.destroy();
   mounted.delete(id);
-  store.remove(id);
+  bench = bench.filter((x) => x !== id);
   if (target?.id === id) {
     target = mounted.values().next().value ?? null;
   }
+}
+
+/** ▾'s Remove: the copy forgotten (settings, memory); the bench empty, back to the widget's folder. */
+function remove(id) {
+  const file = mounted.get(id)?.file;
+  unmount(id);
+  store.remove(id);
+  drawTargets();
+  if (!bench.length && !test && file) {
+    go(folderHref(parentOf(file)));
+  }
+}
+
+/** The bench holding `file`: its first copy in the store, or a new one. */
+function openWidget(file) {
+  closeBench();
+  const copy = store.page().widgets.find((w) => w.file === file) ?? store.add(file, 0);
+  bench = [copy.id];
+  benchEl.style.setProperty('--column-width', `${columnWidth()}px`);
+  for (const id of bench) {
+    mount(store.page().widgets.find((w) => w.id === id));
+  }
   drawTargets();
 }
 
-// Clear: every widget removed as its own Remove does, the log and the held requests emptied; the sandbox's files stay.
-const clearButton = document.getElementById('clear');
-const clearDialog = document.getElementById('clear-dialog');
-function drawClear() {
-  // aria-disabled, not disabled: the focus can still come back to it after the last widget goes.
-  clearButton.setAttribute('aria-disabled', String(mounted.size === 0));
-}
-clearButton.addEventListener('click', () => {
-  if (mounted.size) {
-    clearDialog.showModal();
-  }
-});
-document.getElementById('clear-cancel').addEventListener('click', () => clearDialog.close());
-// Esc closes the dialog itself; either way the focus goes back to Clear.
-clearDialog.addEventListener('close', () => clearButton.focus());
-document.getElementById('clear-confirm').addEventListener('click', () => {
-  for (const id of [...mounted.keys()]) {
-    remove(id);
-  }
+/** Every widget off the bench (the browser shown, another widget opened), their copies kept. */
+function closeBench() {
+  [...mounted.keys()].forEach(unmount);
+  bench = [];
   while (requests.held().length) {
     requests.release(0, true);
   }
-  logList.replaceChildren();
-  messages.length = 0;
-  clearDialog.close();
-});
-
-function add(file, col) {
-  const counts = columns.slice(0, count).map((c) => c.children.length);
-  const box = mount(store.add(file, col ?? counts.indexOf(Math.min(...counts))), true);
-  box.el.focus();
-  drawTargets();
-  return box;
+  clearLog();
 }
 
-// --- Add content: the studio's widgets by folder (camille, francois, simon…, local), each by its title.
-
-const addToggle = document.getElementById('add-toggle');
-function showCatalog(open) {
-  catalog.hidden = !open;
-  addToggle.setAttribute('aria-expanded', String(open));
+// Reset: the widgets on the bench afresh, their copies, memory and storage forgotten; asked first.
+const resetButton = document.getElementById('reset');
+const resetDialog = document.getElementById('reset-dialog');
+function drawReset() {
+  // aria-disabled, not disabled: the focus can stay on it.
+  resetButton.setAttribute('aria-disabled', String(mounted.size === 0));
 }
-addToggle.addEventListener('click', () => showCatalog(catalog.hidden));
-catalog.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') {
-    showCatalog(false);
-    addToggle.focus();
+resetButton.addEventListener('click', () => {
+  if (mounted.size) {
+    resetDialog.showModal();
   }
 });
+document.getElementById('reset-cancel').addEventListener('click', () => resetDialog.close());
+// Esc closes the dialog itself; either way the focus goes back to Reset.
+resetDialog.addEventListener('close', () => resetButton.focus());
+document.getElementById('reset-confirm').addEventListener('click', () => {
+  const files = [...new Set([...mounted.values()].map((b) => b.file))];
+  for (const id of [...mounted.keys()]) {
+    unmount(id);
+    store.remove(id);
+  }
+  files.forEach((f) => store.forgetStored(f));
+  resetDialog.close();
+  files.forEach((f) => openWidget(f));
+});
 
-async function describe({ path, folder }) {
+// --- The browser: the studio's folders and widgets, from /api/widgets. A widget alone in a folder of its own name
+// (sandbox/camille/poem-of-the-day/poem-of-the-day.swa.html) is listed as that widget in the folder above.
+
+const ROOTS = [
+  { name: 'essentials', about: 'The essential widgets, as Startside has them today.' },
+  { name: 'sandbox', about: 'Where a widget starts: a folder for each person or initiative.' },
+  { name: 'drafts', about: 'Widgets with a draft pull request open in Startside.' },
+  { name: 'local', about: 'This machine’s own corner, never committed.' },
+];
+// And the folders linked from elsewhere (`npm start -- --link=<dir>`): the first part of a listed path that isn't one of
+// the studio's.
+const shownRoots = () => [
+  ...ROOTS,
+  ...[...new Set((files ?? []).map((f) => f.path.split('/')[0]))]
+    .filter((name) => !ROOTS.some((r) => r.name === name))
+    .sort()
+    .map((name) => ({ name, about: 'Linked from another folder with --link, read from there as it is.' })),
+];
+const crumbsEl = document.getElementById('crumbs');
+const entriesEl = document.getElementById('entries');
+let files = null;
+
+const parentOf = (path) => path.split('/').slice(0, -1).join('/');
+const folderHref = (folder) => (folder ? `?folder=${encodeURIComponent(folder)}` : './');
+const widgetHref = (path) => `?widget=${encodeURIComponent(path)}`;
+
+/** The folder a widget is shown in: the one above its own folder when it's alone there and named after it. */
+function shownIn(path, all) {
+  const dir = parentOf(path);
+  const name = path
+    .split('/')
+    .pop()
+    .replace(/\.(swa|rwa)\.html$/i, '');
+  // Never a root, nor a person's folder in the sandbox (sandbox/simon/simon.swa.html stays in simon).
+  const depth = dir.split('/').length;
+  const own = dir.split('/').pop() === name && depth > (dir.startsWith('sandbox/') ? 2 : 1);
+  return own && all.filter((f) => f.path.startsWith(`${dir}/`)).length === 1 ? parentOf(dir) : dir;
+}
+
+async function describe(path) {
   try {
-    const { text, url } = await readWidgetFile(path);
-    const doc = parseWidget(text, url);
-    return { path, folder, title: doc.title, hint: `${doc.metas.description || ''}\n${path}`.trim(), doc };
+    const read = await readWidgetFile(path);
+    const doc = read ? parseWidget(read.text, read.url) : { title: path.split('/').pop() };
+    return { path, title: doc.title || path.split('/').pop(), about: doc.metas?.description ?? '', doc };
   } catch (e) {
-    return { path, folder, title: path.split('/').pop(), hint: `${path}: ${e instanceof Error ? e.message : e}`, doc: { title: path } };
+    return { path, title: path.split('/').pop(), about: e instanceof Error ? e.message : String(e), doc: { title: path } };
   }
 }
 
-const openFolders = new Set();
-
+/** Every widget file, described (title, icon, description); read again when a file changes. */
 async function listFiles() {
-  let entries = [];
-  let problem = '';
   try {
     const r = await fetch('/api/widgets');
-    entries = await Promise.all((await r.json()).map(describe));
+    files = await Promise.all((await r.json()).map(({ path }) => describe(path)));
   } catch (e) {
-    problem = `The widget files could not be listed: ${e instanceof Error ? e.message : e}`;
+    files = [];
+    files.problem = `The widget files could not be listed: ${e instanceof Error ? e.message : e}`;
   }
-  const groups = Map.groupBy(
-    entries.sort((a, b) => (a.folder === 'local') - (b.folder === 'local') || a.folder.localeCompare(b.folder) || a.title.localeCompare(b.title)),
-    (e) => e.folder,
-  );
-  // A folder is a disclosure, collapsed when the page opens; a rebuild (a file changed) keeps what was opened.
-  const folderBox = (folder, list) => {
-    const box = document.createElement('details');
-    box.open = openFolders.has(folder);
-    box.addEventListener('toggle', () => (box.open ? openFolders.add(folder) : openFolders.delete(folder)));
-    const summary = document.createElement('summary');
-    summary.dataset.folder = folder;
-    summary.append(folder, Object.assign(document.createElement('span'), { className: 'count', textContent: String(list.length) }));
-    box.append(
-      summary,
-      ...list.map((e) => {
-        const b = Object.assign(document.createElement('button'), { type: 'button', title: e.hint });
-        b.append(widgetIcon(e.doc), e.title);
-        b.addEventListener('click', () => add(e.path));
-        return b;
-      }),
-    );
-    return box;
-  };
-  catalogList.replaceChildren(
-    ...(problem ? [Object.assign(document.createElement('p'), { textContent: problem })] : []),
-    ...[...groups].map(([folder, list]) => folderBox(folder, list)),
+}
+
+/** The address's trail: Widgets › sandbox › camille (› the widget open), each a link but the last. */
+function drawCrumbs(folder, widget) {
+  const parts = folder ? folder.split('/') : [];
+  const trail = [{ label: 'Widgets', href: folderHref('') }, ...parts.map((p, i) => ({ label: p, href: folderHref(parts.slice(0, i + 1).join('/')) }))];
+  if (widget) {
+    trail.push({ label: widget });
+  }
+  crumbsEl.replaceChildren(
+    ...trail.map((c, i) => {
+      const li = document.createElement('li');
+      const last = i === trail.length - 1;
+      const el = Object.assign(document.createElement(last ? 'span' : 'a'), { textContent: c.label });
+      if (last) {
+        el.setAttribute('aria-current', 'page');
+      } else {
+        el.href = c.href;
+      }
+      li.append(el);
+      return li;
+    }),
   );
 }
 
+function entry({ href, icon, name, detail, kind, path }) {
+  const li = document.createElement('li');
+  li.className = `entry-${kind}`;
+  const a = Object.assign(document.createElement('a'), { href });
+  if (path) {
+    a.dataset.path = path;
+  }
+  const label = Object.assign(document.createElement('span'), { className: 'name', textContent: name });
+  a.append(icon, label);
+  if (detail) {
+    a.append(Object.assign(document.createElement('span'), { className: 'detail', textContent: detail }));
+  }
+  li.append(a);
+  return li;
+}
+
+const folderIcon = () => Object.assign(document.createElement('span'), { className: 'icon folder', ariaHidden: 'true' });
+const plural = (n) => `${n} widget${n === 1 ? '' : 's'}`;
+
+function drawBrowser(folder) {
+  const all = files ?? [];
+  const title = document.getElementById('browser-title');
+  const about = document.getElementById('browser-about');
+  const root = shownRoots().find((r) => r.name === folder);
+  title.textContent = folder || 'Widgets';
+  about.textContent =
+    all.problem ?? (folder ? (root?.about ?? '') : 'The studio’s folders, and the widgets in each. Pick a widget to open it alone for testing.');
+  document.title = `${folder ? `${folder} · ` : ''}Widget studio`;
+  const inside = (dir) => all.filter((f) => f.path.startsWith(`${dir}/`));
+  // The folders here: the roots at the top, else the next part of each widget's folder below this one.
+  const subfolders = folder
+    ? [
+        ...new Set(
+          inside(folder)
+            .map((f) => shownIn(f.path, all))
+            .filter((d) => d !== folder)
+            .map((d) => d.slice(folder.length + 1).split('/')[0]),
+        ),
+      ]
+    : shownRoots().map((r) => r.name);
+  const widgets = folder ? inside(folder).filter((f) => shownIn(f.path, all) === folder) : [];
+  const rows = [
+    ...subfolders
+      .sort((a, b) => (folder ? a.localeCompare(b) : 0))
+      .map((name) => {
+        const dir = folder ? `${folder}/${name}` : name;
+        const n = inside(dir).length;
+        return entry({
+          kind: 'folder',
+          href: folderHref(dir),
+          icon: folderIcon(),
+          name,
+          detail: folder ? plural(n) : `${plural(n)} · ${shownRoots().find((r) => r.name === name).about}`,
+          path: dir,
+        });
+      }),
+    ...widgets
+      .sort((a, b) => a.title.localeCompare(b.title))
+      .map((f) =>
+        entry({
+          kind: 'widget',
+          href: widgetHref(f.path),
+          icon: widgetIcon(f.doc),
+          name: f.title,
+          detail: [f.about, f.path.slice(folder.length + 1)].filter(Boolean).join(' · '),
+          path: f.path,
+        }),
+      ),
+  ];
+  if (!rows.length && files && !all.problem) {
+    rows.push(Object.assign(document.createElement('li'), { className: 'empty', textContent: 'No widget here.' }));
+  }
+  entriesEl.replaceChildren(...rows);
+}
+
+// --- Where the page is: the address says the folder or the widget; links inside the page change it in place.
+
+function route() {
+  const at = new URLSearchParams(location.search);
+  const widget = test ?? at.get('widget');
+  const showBench = !!widget;
+  browserEl.hidden = showBench;
+  benchEl.hidden = !showBench;
+  panel.hidden = !showBench || panelClosed;
+  document.querySelectorAll('[data-bench]').forEach((el) => (el.hidden = !showBench));
+  if (showBench) {
+    drawCrumbs(parentOf(widget), widget.split('/').pop());
+    document.title = `${widget.split('/').pop()} · Widget studio`;
+    if (bench.length !== 1 || mounted.get(bench[0])?.file !== widget) {
+      openWidget(widget);
+    }
+  } else {
+    closeBench();
+    drawTargets();
+    const folder = (at.get('folder') ?? '').replace(/^\/+|\/+$/g, '');
+    drawCrumbs(folder);
+    drawBrowser(folder);
+  }
+}
+
+function go(href) {
+  history.pushState(null, '', href);
+  route();
+  // The keyboard starts again at the top of what's shown: the page's title, or the widget.
+  (benchEl.hidden ? document.getElementById('browser-title') : mounted.values().next().value?.el)?.focus({ preventScroll: true });
+  scrollTo(0, 0);
+}
+document.getElementById('browser-title').tabIndex = -1;
+document.addEventListener('click', (e) => {
+  const a = e.target.closest?.('a[href]');
+  if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || test) {
+    return;
+  }
+  const url = new URL(a.href, location.href);
+  if (url.origin === location.origin && url.pathname === '/' && !a.closest('.widget')) {
+    e.preventDefault();
+    go(url.search || './');
+  }
+});
+addEventListener('popstate', route);
+
 // A file changed: its widgets reload; a script, stylesheet or data file beside widgets reloads those of its folder.
+// The browser reads the list again.
 const events = new EventSource('/api/events');
-events.addEventListener('message', (e) => {
+events.addEventListener('message', async (e) => {
   const { file } = JSON.parse(e.data);
   const dir = file.split('/').slice(0, -1).join('/');
   const shared = !/\.(swa|rwa)\.html$/i.test(file);
@@ -422,15 +531,20 @@ events.addEventListener('message', (e) => {
     }
   }
   if (!shared && !test) {
-    listFiles();
+    await listFiles();
+    if (!browserEl.hidden) {
+      drawBrowser(new URLSearchParams(location.search).get('folder') ?? '');
+    }
   }
 });
 
 // --- The host panel: a button per host event, for the widget chosen (the last one used).
 
+let panelClosed = false;
 const panelToggle = document.getElementById('panel-toggle');
 panelToggle.addEventListener('click', () => {
-  panel.hidden = !panel.hidden;
+  panelClosed = !panelClosed;
+  panel.hidden = panelClosed;
   panelToggle.setAttribute('aria-expanded', String(!panel.hidden));
 });
 
@@ -505,6 +619,16 @@ const studio = {
   setting(name, value) {
     event('setting', `${name}=${value}`);
     target.setSetting(name, value);
+  },
+  /** Several settings at once (`{ name: value }`), one settingsChanged, as a settings dialog saved at once. */
+  settings(values) {
+    event(
+      'settings',
+      Object.entries(values)
+        .map(([n, v]) => `${n}=${v}`)
+        .join(', '),
+    );
+    target.setSettings(values);
   },
   mode(mode) {
     event('mode', mode);
@@ -599,17 +723,15 @@ panel.addEventListener('click', (e) => {
 
 // --- Start.
 
-const widthSelect = document.getElementById('columns');
+const widthSelect = document.getElementById('width');
 widthSelect.value = store.columnWidth();
 widthSelect.addEventListener('change', () => {
   store.setColumnWidth(widthSelect.value);
   fixedWidth = 0;
   resized();
 });
-new ResizeObserver(() => layout()).observe(board);
 
 applyMode();
-layout();
 try {
   const r = await fetch('/swa/1.0/frame.css');
   look.css = r.ok ? await r.text() : '';
@@ -619,11 +741,13 @@ try {
 if (test) {
   document.documentElement.classList.add('testing');
   store.page().widgets.forEach((w) => store.remove(w.id));
-  add(test, 0);
+  route();
 } else {
-  await listFiles();
-  for (const widget of store.page().widgets) {
-    mount(widget);
+  // The list first, so the browser draws whole; a widget open doesn't wait on it.
+  const listed = listFiles();
+  if (!new URLSearchParams(location.search).get('widget')) {
+    await listed;
   }
-  drawTargets();
+  route();
+  listed.then(() => !browserEl.hidden && drawBrowser(new URLSearchParams(location.search).get('folder') ?? ''));
 }
