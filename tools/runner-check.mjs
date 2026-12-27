@@ -7,13 +7,16 @@
 //
 //   node tools/runner-check.mjs [--out=<dir>]     pictures in shots/runner/ by default
 //
+// First, what the server serves (runner/inside.mjs), on a made-up studio in a temporary folder: a file inside its
+// folders, never one a link leads out to, and a file opened by its own address without the runner's origin.
 // The widget checks write local/zz-runner-check.swa.html (a copy of a sandbox widget), touch it, and remove it. Then
 // test-widget's own steps on a probe (tools/examples/steps-probe/, copied to local/zz-steps-probe.swa.html, removed).
 import './lib/need-node.mjs';
 
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, rmSync, utimesSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 
 import { createServer, listen } from '../runner/server.mjs';
 import { helpIfAsked } from './lib/args.mjs';
@@ -33,9 +36,111 @@ const check = (ok, text) => {
   failures += ok ? 0 : 1;
 };
 
+// --- Only files inside the folders, links followed: on a studio of its own, in a temporary folder.
+console.log('what the runner serves:');
+const tmp = mkdtempSync(join(tmpdir(), 'runner-check-'));
+const put = (path, text) => {
+  mkdirSync(dirname(join(tmp, path)), { recursive: true });
+  writeFileSync(join(tmp, path), text);
+};
+const link = (to, path) => symlinkSync(join(tmp, to), join(tmp, path));
+put('outside/secret.txt', 'SECRET');
+put('outside/tea.swa.html', 'SECRET');
+put('studio/drafts/.gitkeep', '');
+put('studio/essentials/.gitkeep', '');
+put('studio/sandbox/lou/tea.swa.html', '<p>tea</p>');
+put('studio/local/tea/tea.swa.html', '<p>tea</p>');
+put('studio/local/tea/index.html', '<p>index</p>');
+put('studio/local/tea/sound.mp3', '0123456789');
+put('studio/local/tea/.hidden', 'SECRET');
+put('studio/local/vendor/x.js', 'local');
+put('studio/local/app.js', 'LOCAL');
+put('site/public/xwa/clock.swa.html', '<p>clock</p>');
+put('site/public/vendor/y.js', 'site');
+link('outside/secret.txt', 'studio/local/tea/file.txt');
+link('outside/secret.txt', 'studio/local/tea/page.html');
+link('outside/tea.swa.html', 'studio/local/tea/linked.swa.html');
+link('outside', 'studio/local/tea/folder');
+link('studio/local/tea/folder', 'studio/local/tea/chain');
+link('studio/sandbox/lou', 'studio/local/tea/beside');
+link('studio/local/tea/tea.swa.html', 'studio/local/tea/same.swa.html');
+link('outside/secret.txt', 'studio/local/vendor/out.js');
+link('outside/secret.txt', 'site/public/vendor/out.js');
+link('outside/secret.txt', 'site/public/xwa/out.txt');
+link('site/public/xwa', 'by-a-link');
+const small = createServer({ home: join(tmp, 'studio'), links: { xwa: join(tmp, 'site/public/xwa'), theirs: join(tmp, 'by-a-link') } });
+let browser;
+try {
+  const at = `http://localhost:${await listen(small, 0)}`;
+  const ask = async (path, headers = {}) => {
+    const r = await fetch(at + path, { headers });
+    return { status: r.status, text: await r.text(), headers: r.headers };
+  };
+  for (const [what, path, text] of [
+    ['an ordinary widget', '/files/local/tea/tea.swa.html', '<p>tea</p>'],
+    ['a folder’s index', '/files/local/tea/', '<p>index</p>'],
+    ['a link to a file of the same folder', '/files/local/tea/same.swa.html', '<p>tea</p>'],
+    ['a root address found in local/', '/vendor/x.js', 'local'],
+    ['a --link folder', '/files/xwa/clock.swa.html', '<p>clock</p>'],
+    ['a --link folder given by a link', '/files/theirs/clock.swa.html', '<p>clock</p>'],
+    ['a --link folder’s site', '/vendor/y.js', 'site'],
+  ]) {
+    const r = await ask(path);
+    check(r.status === 200 && r.text === text, `${what} is served (${r.status})`);
+  }
+  for (const [what, path] of [
+    ['a linked file', '/files/local/tea/file.txt'],
+    ['a linked page, its .html left out', '/files/local/tea/page'],
+    ['a file in a linked folder', '/files/local/tea/folder/secret.txt'],
+    ['a chain of links', '/files/local/tea/chain/secret.txt'],
+    ['a link from one of the studio’s folders to another', '/files/local/tea/beside/tea.swa.html'],
+    ['a link out of a --link folder', '/files/xwa/out.txt'],
+    ['a path with an encoded ..', '/files/local/%2e%2e%2f%2e%2e%2foutside/secret.txt'],
+    ['a dotfile', '/files/local/tea/.hidden'],
+  ]) {
+    const r = await ask(path);
+    check(r.status === 404 && !r.text.includes('SECRET'), `${what} is not found (${r.status})`);
+  }
+  for (const path of ['/tea/file.txt', '/tea/folder/secret.txt', '/vendor/out.js']) {
+    const r = await ask(path);
+    check(!r.text.includes('SECRET'), `at the root address ${path} neither (${r.status})`);
+  }
+  const app = await ask('/app.js');
+  check(app.status === 200 && app.text !== 'LOCAL', 'the page’s own app.js is served, not one of local/');
+  const listed = (await (await fetch(`${at}/api/widgets`)).json()).map((w) => w.path);
+  check(
+    listed.join(' ') === 'local/tea/same.swa.html local/tea/tea.swa.html sandbox/lou/tea.swa.html theirs/clock.swa.html xwa/clock.swa.html',
+    `the list has the widgets inside only (${listed.join(', ')})`,
+  );
+  const part = await ask('/files/local/tea/sound.mp3', { Range: 'bytes=2-4' });
+  check(
+    part.status === 206 && part.text === '234' && part.headers.get('content-range') === 'bytes 2-4/10' && part.headers.get('content-type') === 'audio/mpeg',
+    `a part of a sound is served, its type said (${part.status}, ${part.text})`,
+  );
+  const past = await ask('/files/local/tea/sound.mp3', { Range: 'bytes=10-' });
+  check(past.status === 416, `a part past its end is refused (${past.status})`);
+
+  // A file opened by its own address: its scripts run, but not as the runner's page.
+  browser = await chromium().launch({ executablePath: testingChrome() });
+  put('studio/local/tea/own.html', '<script>document.title = `${origin} ${typeof document}`</script>');
+  put('studio/local/tea/own.svg', '<svg xmlns="http://www.w3.org/2000/svg"><script>document.documentElement.id = origin</script></svg>');
+  const own = await browser.newPage();
+  for (const path of ['/files/local/tea/own.html', '/tea/own.html']) {
+    await own.goto(at + path);
+    check((await own.title()) === 'null object', `${path} opened by itself has no origin (${await own.title()})`);
+  }
+  await own.goto(`${at}/files/local/tea/own.svg`);
+  const id = await own.evaluate(() => document.documentElement.id);
+  check(id === 'null', `an SVG neither (${id})`);
+} finally {
+  await browser?.close();
+  small.closeAllConnections?.();
+  small.close();
+  rmSync(tmp, { recursive: true, force: true });
+}
+
 const server = createServer();
 const port = await listen(server, 0);
-let browser;
 try {
   browser = await chromium().launch({ executablePath: testingChrome() });
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
@@ -258,6 +363,8 @@ try {
 // test browser at a time. Each run's exit code and the lines that prove it.
 console.log('test-widget on tools/examples/steps-probe/:');
 const probe = join(here, 'local', 'zz-steps-probe.swa.html');
+const linked = join(here, 'local', 'zz-steps-linked.swa.html');
+const outside = join(mkdtempSync(join(tmpdir(), 'runner-check-')), 'probe.swa.html');
 const run = (args) => {
   const r = spawnSync(process.execPath, [join(here, 'tools', 'test-widget.mjs'), ...args], { cwd: here, encoding: 'utf8', timeout: 120_000 });
   return { code: r.status, out: `${r.stdout}${r.stderr}` };
@@ -299,8 +406,17 @@ try {
   );
   const wrong = run(['local/zz-steps-probe.swa.html', '--offline', '--quiet', 'expect-requests:probe.example/pic.svg=0']);
   check(wrong.code === 1 && /✗ 1 request to "probe\.example\/pic\.svg", not 0/.test(wrong.out), 'a wrong count fails, naming the request (#2)');
+  // Links leading out of the folders: the widget itself, a step's file.
+  writeFileSync(outside, readFileSync(probe));
+  symlinkSync(outside, linked);
+  const out = run(['local/zz-steps-linked.swa.html', '--offline', '--quiet']);
+  check(out.code === 2 && /leads out of/.test(out.out), `a widget that is a link out of local/ is refused${out.code === 2 ? '' : ` (exit ${out.code})`}`);
+  const answered = run(['local/zz-steps-probe.swa.html', '--offline', '--quiet', 'answer:probe.example=@local/zz-steps-linked.swa.html']);
+  check(answered.code !== 0 && /leads out of/.test(answered.out), 'a step’s file that is a link out is refused');
 } finally {
   rmSync(probe, { force: true });
+  rmSync(linked, { force: true });
+  rmSync(dirname(outside), { recursive: true, force: true });
 }
 console.log(failures ? `FAILED: ${failures}` : 'passed');
 process.exit(failures ? 1 : 0);

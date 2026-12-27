@@ -101,6 +101,9 @@ dashboard: built from smallside, on the published `@startside/swa` and `@startsi
 `host.md`, `host.js`, `frame.js`), it opens one widget at a time in a sandboxed frame, as any host runs it, and logs
 every message between the page and the widget, both ways.
 
+**It serves only files inside the studio's folders and the `--link` ones, links followed** (`runner/inside.mjs`, the one
+helper for every read), and a file opened by its own address runs without the runner's origin.
+
 `npm run test-widget -- <file> [options] [steps…]` drives it headless. The file is under `sandbox/`, `drafts/` or
 `local/` (a widget from elsewhere: copy it to `local/`, with what it loads by root addresses: `/vendor/x.js` is looked
 for at `local/vendor/x.js`). Each step is printed as it runs, each message under it as one line (`←` from the widget,

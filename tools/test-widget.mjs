@@ -68,6 +68,7 @@ import './lib/need-node.mjs';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
+import { realInside } from '../runner/inside.mjs';
 import { STUDIO_ROOTS, inLink, linkedFolders, withoutLinks } from '../runner/links.mjs';
 import { createServer, listen } from '../runner/server.mjs';
 import { answerOf } from './lib/answers.mjs';
@@ -94,8 +95,17 @@ bases.push(here);
 // --link=[<name>=]<dir>: another folder's widget files linked in, as the runner's <name>/ folder (runner/links.mjs).
 const links = linkedFolders(given);
 const args = withoutLinks(given);
+// The folders files are read from: one that a link there leads out to is refused (runner/inside.mjs).
+const folders = [...Object.values(links), ...STUDIO_ROOTS.map((r) => join(here, r)), ...bases];
+function inside(file) {
+  const folder = folders.find((d) => file.startsWith(d + sep));
+  if (folder && existsSync(file) && !realInside(folder, file)) {
+    throw new Error(`${file} leads out of ${folder}`);
+  }
+  return file;
+}
 /** A path from a step: absolute as it is, else the first base where it exists (the studio's root when none). */
-const find = (p) => (isAbsolute(p) ? p : (bases.map((b) => resolve(b, p)).find((f) => existsSync(f)) ?? resolve(here, p)));
+const find = (p) => inside(isAbsolute(p) ? p : (bases.map((b) => resolve(b, p)).find((f) => existsSync(f)) ?? resolve(here, p)));
 
 const opt = (name, fallback) => {
   const a = args.find((x) => x.startsWith(`--${name}=`));
@@ -112,12 +122,19 @@ function widgetPath(arg) {
   // <name>/<file>: in the folder linked as <name>, unless the studio has that path itself.
   const [first, ...rest] = arg.split('/');
   if (links[first] && rest.length && !existsSync(join(here, arg))) {
-    return { rel: arg, file: join(links[first], ...rest) };
+    return { rel: arg, file: inside(join(links[first], ...rest)) };
   }
   const file = find(arg);
   return { rel: inLink(links, file)?.rel ?? relative(here, file).split(sep).join('/'), file };
 }
-const { rel, file: widgetFile } = widgetPath(fileArg);
+let widget;
+try {
+  widget = widgetPath(fileArg);
+} catch (e) {
+  console.error(`test-widget: ${e.message}`);
+  process.exit(2);
+}
+const { rel, file: widgetFile } = widget;
 const roots = [...STUDIO_ROOTS.filter((r) => r !== 'essentials'), ...Object.keys(links)];
 if (!roots.includes(rel.split('/')[0]) || !existsSync(widgetFile)) {
   console.error(`test-widget: ${fileArg}: not a file under ${roots.map((r) => `${r}/`).join(', ')} (link its folder with --link=<dir>, or copy it to local/)`);
@@ -178,7 +195,7 @@ function ruleOf(kind, arg) {
 /** --stub's file as rules: its routes answered (a status other than 200 refused), its deny words refused. */
 function stubRules(path) {
   const stub = JSON.parse(readFileSync(path, 'utf8'));
-  const beside = (p) => resolve(dirname(path), p);
+  const beside = (p) => inside(resolve(dirname(path), p));
   const rules = (stub.deny || []).map((word) => ({ match: String(word), act: 'refuse', error: 'Denied by the stub file' }));
   for (const r of stub.routes || []) {
     if (r.status && r.status !== 200) {

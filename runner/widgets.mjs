@@ -3,6 +3,8 @@
 import { readdirSync, statSync, watch } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
+import { realInside } from './inside.mjs';
+
 const WIDGET = /\.(swa|rwa)\.html$/i;
 const SKIP = new Set(['node_modules', 'shots', 'archive']);
 
@@ -10,7 +12,7 @@ const SKIP = new Set(['node_modules', 'shots', 'archive']);
  * Every SWA and RWA file under `roots` (`{ name: folder }`: the studio's own, and a linked one like `xwa`), sorted:
  * `{ path, folder }`, `path` from its root's name (sandbox/camille/day-log.swa.html, xwa/clock.swa.html), `folder` the
  * person's or initiative's (camille), or the root's name for the others (drafts, local, xwa). A widget in its own
- * folder (sandbox/camille/poem-of-the-day/poem-of-the-day.swa.html) is found too.
+ * folder (sandbox/camille/poem-of-the-day/poem-of-the-day.swa.html) is found too. What a link leads out to is not.
  */
 export function widgetFiles(roots) {
   const found = [];
@@ -26,13 +28,11 @@ export function widgetFiles(roots) {
         continue;
       }
       const path = join(dir, name);
-      let stat;
-      try {
-        stat = statSync(path);
-      } catch {
+      const real = realInside(top, path);
+      if (!real) {
         continue;
       }
-      if (stat.isDirectory()) {
+      if (statSync(real, { throwIfNoEntry: false })?.isDirectory()) {
         walk(path, root, top);
       } else if (WIDGET.test(name)) {
         const rel = `${root}/${relative(top, path).split(sep).join('/')}`;
