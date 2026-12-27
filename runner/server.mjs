@@ -15,7 +15,7 @@
 // Startside widget naming /vendor/… finds its scripts there.
 import '../tools/lib/need-node.mjs';
 
-import { existsSync, statSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { createServer as httpServer } from 'node:http';
 import { dirname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import sirv from 'sirv';
 
 import { handleFeed } from './feed.mjs';
+import { realInside, serveInside } from './inside.mjs';
 import { STUDIO_ROOTS as ROOTS, linkedFolders, siteOf } from './links.mjs';
 import { handleProxy, upstreamAgent } from './proxy.mjs';
 import { sendJson } from './send.mjs';
@@ -31,9 +32,12 @@ import { watchFolders, widgetFiles } from './widgets.mjs';
 /** The studio's root folder. */
 export const STUDIO_HOME = resolve(import.meta.dirname, '..');
 const DEFAULT_PORT = 5197;
+/** The runner's own page. */
+const PUBLIC = join(import.meta.dirname, 'public');
 
-// A folder's files, read from the disk at each request and never cached (sirv): nothing outside the folder.
-const folder = (dir, notFound) => sirv(dir, { dev: true, dotfiles: false, onNoMatch: notFound ?? ((_req, res) => sendJson(res, 404, { error: 'Not found' })) });
+// The runner's own files (its page, the packages), read from the disk at each request and never cached (sirv). Widgets'
+// folders go through serveInside (inside.mjs): what a link there leads out to is never served.
+const folder = (dir) => sirv(dir, { dev: true, dotfiles: false, onNoMatch: (_req, res) => sendJson(res, 404, { error: 'Not found' }) });
 const packaged = (file) => folder(dirname(fileURLToPath(import.meta.resolve(file))));
 
 // What the packages publish: the widget runtimes a frame loads.
@@ -52,16 +56,11 @@ const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
  */
 export function createServer({ home = STUDIO_HOME, allowLocal = false, links = {} } = {}) {
   const dispatcher = upstreamAgent({ allowLocal });
-  const page = folder(join(import.meta.dirname, 'public'));
-  const local = folder(join(home, 'local'));
+  const page = folder(PUBLIC);
   // Every root by name, the studio's then the linked ones, each served from its own folder.
   const roots = { ...Object.fromEntries(ROOTS.map((r) => [r, join(home, r)])), ...links };
-  const served = Object.fromEntries(Object.entries(roots).map(([r, dir]) => [r, folder(dir)]));
-  // A linked folder's site (Startside's public/), for the root addresses its widgets name (/vendor/…).
-  const sites = Object.values(links)
-    .map(siteOf)
-    .filter(Boolean)
-    .map((dir) => ({ dir, files: folder(dir) }));
+  // Where a root address is looked for: local/, then the linked folders' sites (Startside's public/, for /vendor/…).
+  const sites = [roots.local, ...Object.values(links).map(siteOf).filter(Boolean)];
   const listeners = new Set();
   let unwatch = null;
 
@@ -114,43 +113,31 @@ export function createServer({ home = STUDIO_HOME, allowLocal = false, links = {
       }
       return sendJson(res, 404, { error: 'Not found' });
     }
-    const from = (prefix, files) => {
-      req.url = req.url.slice(prefix.length - 1);
-      files(req, res);
-    };
     if (path.startsWith('/files/')) {
       // The roots only (sandbox/, drafts/, local/, a linked xwa/…): never the studio's tools, its node_modules or a
       // dotfile.
       const rel = normalize(path.slice('/files/'.length));
       const root = Object.keys(roots).find((r) => rel.startsWith(`${r}/`));
-      if (!root) {
-        return sendJson(res, 404, { error: 'Not found' });
-      }
+      // The file, else a page of that name, else the folder's.
+      const file = root && rel.slice(root.length + 1).replace(/\/$/, '');
       frameCors(req, res);
-      return from(`/files/${root}/`, served[root]);
+      return (root && serveInside(roots[root], [file, `${file}.html`, join(file, 'index.html')], req, res)) || sendJson(res, 404, { error: 'Not found' });
     }
     const prefix = /\.(js|css|mjs)$/.test(path) && Object.keys(PACKAGES).find((p) => path.startsWith(p));
     if (prefix) {
       // With CORS, which a frame's opaque origin needs.
       res.setHeader('Access-Control-Allow-Origin', '*');
-      return from(prefix, PACKAGES[prefix]);
+      req.url = req.url.slice(prefix.length - 1);
+      return PACKAGES[prefix](req, res);
     }
-    // The page's own files; else one of local/ by the same address (a copied widget's /vendor/…, /games/…).
-    const inLocal = join(home, 'local', normalize(path));
-    if (path !== '/' && inLocal.startsWith(join(home, 'local') + '/') && existsSync(inLocal) && statSync(inLocal).isFile()) {
+    // The page's own files; else a file of local/ by the same address (a copied widget's /vendor/…, /games/…), else of a
+    // linked folder's site (Startside's /vendor/…).
+    if (path !== '/' && !realInside(PUBLIC, `.${path}`)) {
       frameCors(req, res);
-      return local(req, res);
-    }
-    // Else a linked folder's site, by the same address (Startside's /vendor/…), its files only.
-    const site =
-      path !== '/' &&
-      sites.find((s) => {
-        const file = join(s.dir, normalize(path));
-        return file.startsWith(s.dir + '/') && existsSync(file) && statSync(file).isFile();
-      });
-    if (site) {
-      frameCors(req, res);
-      return site.files(req, res);
+      if (sites.some((dir) => serveInside(dir, [`.${path}`], req, res))) {
+        return;
+      }
+      res.removeHeader('Access-Control-Allow-Origin');
     }
     page(req, res);
   }
