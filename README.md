@@ -16,8 +16,8 @@ npm start
 ```
 
 Then open http://localhost:5197/ (if that port is taken, the studio picks another and tells you which). It opens on the
-studio's widgets: its folders (`essentials`, `sandbox` with everyone's folder in it, `drafts`, `local`) and the widgets
-in each. Click a widget to open it on its own for testing; its address opens it again, after a reload or from a link.
+studio's widgets: its folders (`essentials`, `community`, `sandbox` with everyone's folder in it, `drafts`, `local`) and
+the widgets in each. Click a widget to open it on its own for testing; its address opens it again, after a reload or from a link.
 Edit its file and it reloads by itself. The trail at the top left (Widgets › sandbox › you) takes you back.
 
 To try widget files kept anywhere else (Startside's own, a project of yours, someone else's) as they are, link their
@@ -37,6 +37,8 @@ requests so you can answer or refuse each by hand, and a log of every message be
 - **`sandbox/`**: where a widget starts. Everyone has a folder of their own (`sandbox/francois/`, `sandbox/camille/`),
   and so do bigger initiatives (`sandbox/simon/`, Simon Willison's tools as widgets). A widget is one file in that
   folder; once it needs more than one file (data, pictures), it gets a folder of its own, named after it.
+- **`community/`**: widgets their makers published on Startside, a folder for each maker: `community/maky/salon/` is
+  the one at `/community/maky/salon.rwa.html` there. A new version comes here by a pull request.
 - **`drafts/`**: widgets with a draft pull request open in Startside, kept here at the PR's latest version until it's
   merged or closed (`npm run draft -- <PR number>` copies it).
 - **`essentials/`**: the essential widgets, as Startside has them today (Weather, for one), to start from or compare

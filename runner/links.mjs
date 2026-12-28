@@ -12,7 +12,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, resolve, sep } from 'node:path';
 
 /** The studio's own folders: a link may not take their names. */
-export const STUDIO_ROOTS = ['essentials', 'sandbox', 'drafts', 'local'];
+export const STUDIO_ROOTS = ['essentials', 'community', 'sandbox', 'drafts', 'local'];
 
 const NAME = /^[a-z0-9][a-z0-9._-]*$/i;
 const isLink = (a) => a === '--link' || a.startsWith('--link=');

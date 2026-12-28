@@ -6,8 +6,8 @@
 //   npm run test-widget -- <widget file> [options] [steps…]
 //   npm run test-widget -- --steps=<file>   the widget file, options and steps from a file, one a line ("#" a comment)
 //
-// The widget file is under sandbox/, drafts/ or local/ (a widget from elsewhere: copy it to local/ first, with what it
-// loads). A path in a steps file (the widget, `@file`, eval-file:) is read beside the steps file first, then from the
+// The widget file is under community/, sandbox/, drafts/ or local/ (a widget from elsewhere: copy it to local/ first,
+// with what it loads). A path in a steps file (the widget, `@file`, eval-file:) is read beside the steps file first, then from the
 // studio's root: a widget's steps and fixtures sit in its own folder (sandbox/mika/track/track.steps).
 // Options:
 //   --features=all|none|<a,b>  what the page offers beyond the core (host.md: reader, audio, video, photo, maximize,
