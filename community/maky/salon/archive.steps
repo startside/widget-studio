@@ -1,0 +1,111 @@
+# The search through the archive, on a made-up one of the same size (fixtures/archive.js, answering in the page: no
+# request leaves, and `asked` counts them). Each title says its day and its place in it, so a wrong page shows.
+salon.rwa.html
+--offline
+hold:wp/v2/posts
+wait:900
+eval-file:fixtures/archive.js
+setting:count=20
+# A first load, of a day split over two pages: January 29, 1997, on pages 25887 and 25888. All of it, and no page more
+# than those, 25887 being one the widget knows from the start (Salon.PAGES).
+eval:Salon.thisDay = () => '1997-01-29'
+setting:years=10
+setting:years=30
+wait:2500
+eval:asked.join(' ')
+expect:.sa-date=Wednesday, January 29, 1997
+expect-eval:[...widget.body.querySelectorAll('.sa-title')].map((a) => a.textContent).join() === [1, 2, 3, 4, 5].map((n) => '1997-01-29, ' + n + ' of 5').join()
+expect-eval:asked.join() === '25887,25888'
+# The day before is on a page already read: nothing asked.
+eval:asked.length = 0
+click:[aria-label="Previous day"]
+wait:800
+expect-eval:widget.body.querySelectorAll('.sa-title').length === 3 && widget.body.querySelector('.sa-title').textContent === '1997-01-28, 1 of 3'
+expect-eval:asked.length === 0
+expect-eval:widget.body.querySelector('.sa-sr').textContent.endsWith(': 3 articles')
+# A day ending with its page: February 20, 1997, on page 25881. Only the page after it can say it ended.
+eval:Salon.thisDay = () => '1997-02-20'
+setting:years=10
+setting:years=30
+wait:3000
+eval:asked.join(' ')
+expect-eval:[...widget.body.querySelectorAll('.sa-title')].map((a) => a.textContent).join() === [1, 2, 3, 4].map((n) => '1997-02-20, ' + n + ' of 4').join()
+expect-eval:asked.length <= 4 && asked.includes(25881) && asked.includes(25882)
+# A day with nothing, between two pages.
+eval:Salon.thisDay = () => '1997-02-16'
+setting:years=10
+setting:years=30
+wait:2000
+expect:.sa-note=Salon published nothing on this day.
+# A day of 53 articles, on pages 7662 to 7667, far from any page known but those of Salon.PAGES: found in few requests,
+# read to the twentieth, on 7664, and no further. The day after, of 45, says so to a screen reader.
+eval:asked.length = 0
+eval:Salon.thisDay = () => '2017-05-18'
+setting:years=10
+wait:4500
+eval:asked.join(' ')
+expect-eval:asked.length <= 7
+expect-eval:asked.includes(7664) && !asked.includes(7666) && !asked.includes(7667)
+expect-eval:widget.body.querySelectorAll('.sa-title').length === 20 && widget.body.querySelectorAll('.sa-title')[19].textContent === '2017-05-18, 20 of 53'
+click:[aria-label="Next day"]
+wait:3000
+expect:.sa-date=Friday, May 19, 2017
+expect-eval:widget.body.querySelectorAll('.sa-title').length === 20 && widget.body.querySelectorAll('.sa-title')[19].textContent === '2017-05-19, 20 of 45'
+expect-eval:widget.body.querySelector('.sa-sr').textContent.endsWith(': 20 articles or more')
+# Salon doesn't answer, then does: the host's Refresh asks again for that day, once, and never for a day it has.
+eval:window.down = true
+eval:Salon.thisDay = () => '2007-04-05'
+setting:years=20
+wait:900
+expect:.sa-note=Couldn't reach Salon
+eval:asked.length = 0
+refresh
+wait:900
+expect:.sa-note=Couldn't reach Salon
+expect-eval:asked.length === 1
+# Another "Years ago" then asks for its own day only, not again for the one that failed.
+eval:asked.length = 0
+eval:Salon.thisDay = () => '1997-02-20'
+setting:years=30
+wait:900
+expect-eval:asked.length === 0 && widget.body.querySelectorAll('.sa-item').length === 4
+eval:Salon.thisDay = () => '2007-04-05'
+setting:years=20
+wait:900
+eval:window.down = false
+refresh
+wait:3500
+expect-eval:widget.body.querySelector('.sa-title').textContent === '2007-04-05, 1 of 26'
+eval:asked.length = 0
+refresh
+wait:900
+expect-eval:asked.length === 0
+# What version 2 kept is still read (its pages an object, by number): the day's page is known, and that the next page is
+# all older. A full memory then drops the page known longest, not the lowest numbers; Salon.PAGES is never in it.
+eval:widget.storage.memory.set('salon', { total: 25978, index: Object.fromEntries(Array.from({ length: 400 }, (_, i) => [25579 + i, [madeUp[(25578 + i) * 10].day, madeUp[Math.min((25579 + i) * 10, madeUp.length) - 1].day]])), found: { '1996-12-13': 25898 }, days: {}, shown: '1996-12-13', years: 20, up: true, on: Salon.localDay() })
+reload
+wait:300
+eval-file:fixtures/archive.js
+eval:Salon.thisDay = () => '1996-12-13'
+setting:years=30
+wait:1500
+eval:asked.join(' ')
+expect-eval:asked.join() === '25898' && widget.body.querySelectorAll('.sa-title').length === 3
+eval:Salon.thisDay = () => '2017-05-18'
+setting:years=10
+wait:4500
+expect-eval:widget.body.querySelector('.sa-title').textContent === '2017-05-18, 1 of 53'
+expect-eval:widget.storage.memory.get('salon').then((m) => m.index.length === 400 && m.index.some(([n]) => n === 7664) && !m.index.some(([n]) => n === 25579 || n === 6850) && m.index.some(([n]) => n === 25898))
+# The archive with another total, 40 pages more: Salon.PAGES is no longer trusted, and the day is found all the same.
+eval:widget.storage.memory.set('salon', null)
+reload
+wait:300
+eval-file:fixtures/archive.js
+eval:window.moved = 40
+eval:Salon.thisDay = () => '1997-01-29'
+setting:years=30
+setting:years=10
+wait:4500
+eval:asked.join(' ')
+expect-eval:[...widget.body.querySelectorAll('.sa-title')].map((a) => a.textContent).join() === [1, 2, 3, 4, 5].map((n) => '1997-01-29, ' + n + ' of 5').join()
+expect-eval:asked.includes(25927) && asked.includes(25928)

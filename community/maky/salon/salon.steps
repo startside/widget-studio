@@ -1,5 +1,5 @@
 # fixtures/page.json is made up: ten invented articles, shaped as a page of Salon's WordPress API (the fields the widget
-# reads). Every page the search asks for gets it: December 13, 12 and 11, 1996.
+# reads). Every page the search asks for gets it: December 13, 12 and 11, 1996. The search itself: archive.steps.
 salon.rwa.html
 --offline
 hold:wp/v2/posts
@@ -87,7 +87,8 @@ wait:200
 expect-eval:widget.body.querySelectorAll('.sa-item.xwa-read').length === 5
 # Salon doesn't answer: said, with Try again; what it kept links to the Wayback Machine.
 refuse:wp/v2/posts
-eval:Salon.thisDay = () => '2006-04-05'
+# (A day older than the fixture's: every page starting on December 13, 1996, a later day is known to hold nothing.)
+eval:Salon.thisDay = () => '1996-04-05'
 setting:years=20
 wait:900
 expect:.sa-note=Couldn't reach Salon
