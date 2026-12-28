@@ -20,9 +20,9 @@ and forgets a `nvm use` between commands: begin each command with `source ~/.nvm
   `version` metadata included. A new version comes by a pull request, and may be published before it merges. Its test
   data is made up, or under a licence that lets it be here; no file quotes the people who asked for it.
 - **`sandbox/`**: the first stage.
-- **`drafts/`**: a widget with a draft pull request in Startside, the PR branch's version (`drafts/salon.rwa.html`,
-  #114). The PR stays the reference: the copy here follows its latest version, and goes once the PR merges or closes.
-  One file as it is, a folder once it has more than one.
+- **`drafts/`**: a widget with a draft pull request in Startside, the PR branch's version
+  (`drafts/nin-live.rwa.html`). The PR stays the reference: the copy here follows its latest version, and goes once the
+  PR merges or closes. One file as it is, a folder once it has more than one.
 - **`local/`**: what stays on one machine: the folder is in the repository, what's in it never is (`.gitignore`). A
   widget from elsewhere is tried from here.
 - **Everything in the sandbox sits in a folder**, a person's (`sandbox/camille/`) or an initiative's (`sandbox/simon/`):
