@@ -37,7 +37,8 @@ and forgets a `nvm use` between commands: begin each command with `source ~/.nvm
 ## The format
 
 - **SWA is the reference format**: a new widget is SWA unless there's a reason. RWA for a widget that reads one feed.
-  Read `node_modules/@startside/swa/swa/1.0/agents.md` first (SWA in 60 lines), then `quickstart.md` beside it, then
+  Read `node_modules/@startside/swa/swa/1.0/quickstart.md` first (SWA in 60 lines), then `agents.md` beside it (the
+  quickstart again, the style guide, the craft of a good widget; long, read it in parts), then
   the specification, `spec.md` there or https://startside.app/swa/1.0/. RWA: `node_modules/@startside/rwa/rwa/1.0/spec.md`,
   or https://startside.app/rwa/1.0/. A widget's specs and docs never assume access to
   Startside's source code: the package's spec is the reference.
@@ -163,8 +164,8 @@ a widget's "once more through the host" can't be told from a second direct try h
 file gives a `data:` address instead); `sendTo` and `share` are logged; the reader and the photo window open the item's page in a tab (a
 test opens none); a widget maximizes as on Startside (the four corners in its title bar, ▾'s Maximize, a double-click
 on its bar, or its own `openFull`: over the page blurred, as wide as its `maximize` and `maximizeWidth` metadata say,
-600px without; Esc, the same control or a click beside it to come back); a preview is the `add` feature left out, as
-Startside's, since `@startside/swa` 1.0.10 has no `environment.preview`.
+600px without; Esc, the same control or a click beside it to come back); a preview is the `add` feature left out and
+`environment.preview` true, as Startside's.
 
 ## Git
 
