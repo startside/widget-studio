@@ -318,6 +318,7 @@ document.getElementById('reset-confirm').addEventListener('click', () => {
 
 const ROOTS = [
   { name: 'essentials', about: 'The essential widgets, as Startside has them today.' },
+  { name: 'community', about: 'Widgets their makers published on Startside: a folder for each maker.' },
   { name: 'sandbox', about: 'Where a widget starts: a folder for each person or initiative.' },
   { name: 'drafts', about: 'Widgets with a draft pull request open in Startside.' },
   { name: 'local', about: 'This machine’s own corner, never committed.' },

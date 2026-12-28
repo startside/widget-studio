@@ -15,6 +15,10 @@ and forgets a `nvm use` between commands: begin each command with `source ~/.nvm
 
 - **`essentials/`**: a top category, not a stage: the essential widgets as Startside's `main` has them
   (`essentials/weather/`). One file as it is, a folder of its own once it has more than one.
+- **`community/`**: widgets published on Startside by their makers, `community/<maker>/<widget>/`, as their address there
+  (`/community/maky/salon.rwa.html`); laid out as the sandbox is. It holds the published version, the file unchanged, its
+  `version` metadata included. A new version comes by a pull request, and may be published before it merges. Its test
+  data is made up, or under a licence that lets it be here; no file quotes the people who asked for it.
 - **`sandbox/`**: the first stage.
 - **`drafts/`**: a widget with a draft pull request in Startside, the PR branch's version (`drafts/salon.rwa.html`,
   #114). The PR stays the reference: the copy here follows its latest version, and goes once the PR merges or closes.
@@ -32,7 +36,7 @@ and forgets a `nvm use` between commands: begin each command with `source ~/.nvm
   `track.steps` and `fixtures/` (what `answer:` steps give it). A steps file names the widget and its fixtures from its
   own folder (`track.swa.html`, `@fixtures/cover.jpg`): `npm run test-widget -- --steps=sandbox/mika/track/track.steps`.
   Steps about the studio itself stay in `tools/examples/`.
-- The stages after the sandbox aren't set yet: don't invent one; ask.
+- No other stage after the sandbox is set yet: don't invent one; ask.
 
 ## The format
 
@@ -79,7 +83,7 @@ and forgets a `nvm use` between commands: begin each command with `source ~/.nvm
 
 ## Commands
 
-- `npm run check`: every widget under `sandbox/` validated by its format's own package (`@startside/swa`,
+- `npm run check`: every widget but `local/`'s validated by its format's own package (`@startside/swa`,
   `@startside/rwa`), and the layout rules above. `npm run check -- <file|folder>` for some only.
 - `npm run try -- <file> [options] [steps…]`: the widget opened on its own in a throwaway browser, acted on,
   pictured, its errors reported (`node tools/try-widget.mjs --help` lists every option and step). Pictures go to
@@ -105,8 +109,8 @@ every message between the page and the widget, both ways.
 **It serves only files inside the studio's folders and the `--link` ones, links followed** (`runner/inside.mjs`, the one
 helper for every read), and a file opened by its own address runs without the runner's origin.
 
-`npm run test-widget -- <file> [options] [steps…]` drives it headless. The file is under `sandbox/`, `drafts/` or
-`local/` (a widget from elsewhere: copy it to `local/`, with what it loads by root addresses: `/vendor/x.js` is looked
+`npm run test-widget -- <file> [options] [steps…]` drives it headless. The file is under `community/`, `sandbox/`,
+`drafts/` or `local/` (a widget from elsewhere: copy it to `local/`, with what it loads by root addresses: `/vendor/x.js` is looked
 for at `local/vendor/x.js`). Each step is printed as it runs, each message under it as one line (`←` from the widget,
 `→` to it, `⟳` a new frame); exit 0 when every assertion holds, 1 otherwise. `--steps=<file>` reads the file, options
 and steps from a file, one a line (a widget's own beside it, `sandbox/mika/track/track.steps`; the studio's in
@@ -145,7 +149,7 @@ npm run test-widget -- sandbox/camille/day-log.swa.html --offline mode:dark relo
 ```
 
 In the browser (`npm start`, http://localhost:5197/ or the free port it says): the page opens on a browser of the
-studio's folders (`essentials/`, `sandbox/` and each folder in it, `drafts/`, `local/`) and the widgets in each; a
+studio's folders (`essentials/`, `community/`, `sandbox/` and each folder in them, `drafts/`, `local/`) and the widgets in each; a
 widget alone in a folder named after it is listed as that widget. Its addresses: `/?folder=<path>` a folder,
 `/?widget=<path>` that widget open (a reload or a link reopens it), Back and Forward between them. A widget opens alone
 on the bench, beside the host panel: a button per host event, the requests held (Answer, Refuse), and the message log;

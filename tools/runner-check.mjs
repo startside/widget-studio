@@ -48,6 +48,7 @@ put('outside/secret.txt', 'SECRET');
 put('outside/tea.swa.html', 'SECRET');
 put('studio/drafts/.gitkeep', '');
 put('studio/essentials/.gitkeep', '');
+put('studio/community/.gitkeep', '');
 put('studio/sandbox/lou/tea.swa.html', '<p>tea</p>');
 put('studio/local/tea/tea.swa.html', '<p>tea</p>');
 put('studio/local/tea/index.html', '<p>index</p>');
@@ -176,7 +177,7 @@ try {
     (await page.locator('h1').innerText()) === 'Widget studio' && (await crumbs()).join('/') === 'Widgets',
     'the header says Widget studio, the trail Widgets',
   );
-  check((await rows()).join(',') === 'essentials,sandbox,drafts,local', 'the top lists essentials, sandbox, drafts, local');
+  check((await rows()).join(',') === 'essentials,community,sandbox,drafts,local', 'the top lists essentials, community, sandbox, drafts, local');
   check(
     (await page.locator('#entries .entry-folder a[data-path=sandbox] .detail').innerText()).match(/^\d+ widgets · /) !== null,
     'a folder says how many widgets it holds',
@@ -209,7 +210,7 @@ try {
   check((await rows()).includes('sandbox/camille/day-log.swa.html'), 'a reload shows the same folder');
   await page.locator('#crumbs a', { hasText: 'Widgets' }).click();
   await page.waitForFunction(() => location.search === '');
-  check((await rows()).join(',') === 'essentials,sandbox,drafts,local', 'the trail’s Widgets leads back to the top');
+  check((await rows()).join(',') === 'essentials,community,sandbox,drafts,local', 'the trail’s Widgets leads back to the top');
   // The keyboard alone: Tab to a row, Enter opens it.
   await page.locator('#entries a[data-path=local]').focus();
   await page.keyboard.press('Enter');
