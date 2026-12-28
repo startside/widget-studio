@@ -1,0 +1,100 @@
+# fixtures/page.json is made up: ten invented articles, shaped as a page of Salon's WordPress API (the fields the widget
+# reads). Every page the search asks for gets it: December 13, 12 and 11, 1996.
+salon.rwa.html
+--offline
+hold:wp/v2/posts
+wait:900
+# Looking for the day: six empty rows hold the place, and it is said. Nothing counted as unread.
+expect:.sa-ago=30 YEARS AGO TODAY
+expect:.sa-row:nth-of-type(1) .sa-by=Looking through
+expect-eval:!widget.body.querySelector('.sa-foot')
+expect-eval:widget.body.querySelectorAll('.sa-row').length === 6 && !widget.body.querySelector('.sa-item')
+shot:looking
+# A fixed day in place of today's: 10 years then 30 again takes it there.
+eval:Salon.thisDay = () => '1996-12-13'
+answer:wp/v2/posts=@fixtures/page.json
+setting:years=10
+setting:years=30
+wait:12000
+expect:.sa-date=Friday, December 13, 1996
+expect-eval:widget.body.querySelectorAll('.sa-item').length === 5 && !widget.body.querySelector('.sa-row')
+expect:.sa-item:nth-of-type(1) .sa-title=The Lighthouse Keeper’s Modem
+expect:.sa-item:nth-of-type(1) .sa-by=Ada Example
+expect:.sa-item:nth-of-type(1) .sa-ex=“every letter”
+expect-eval:widget.body.querySelector('.sa-title').href === 'https://www.salon.com/1996/12/13/made_up_1/'
+# The punctuation the 1990s pages lost, put back; an article with no byline and no excerpt has neither line.
+expect-eval:widget.body.querySelectorAll('.sa-title')[3].textContent === 'Town Votes — Twice'
+expect-eval:widget.body.querySelectorAll('.sa-item')[3].querySelector('.sa-ex').textContent.startsWith('The first count was “fine”, says the clerk, who didn’t')
+expect-eval:!widget.body.querySelectorAll('.sa-item')[4].querySelector('.sa-by, .sa-ex')
+# No credit line (version 2).
+expect-eval:!widget.body.querySelector('.sa-foot') && !widget.body.textContent.includes('©')
+shot:first
+# The page stays shut here; the click reaches the headline, which is then read.
+eval:window.addEventListener('click', (e) => { const a = e.target.closest('.sa-title'); if (a) { e.preventDefault(); window.clicked = a.href; } })
+click:.sa-item:nth-of-type(2) .sa-title
+expect-eval:window.clicked === 'https://www.salon.com/1996/12/13/made_up_2/'
+wait:200
+expect-eval:widget.body.querySelectorAll('.sa-item.xwa-read').length === 1
+# The day before, by the button then back by the keyboard: asked once, then drawn from what it kept.
+click:[aria-label="Previous day"]
+wait:1500
+expect:.sa-date=Thursday, December 12, 1996
+expect-eval:widget.body.querySelectorAll('.sa-item').length === 4
+mark
+key:.sa:ArrowRight
+expect:.sa-date=Friday, December 13, 1996
+expect-eval:widget.body.querySelectorAll('.sa-item').length === 5
+expect-requests:wp/v2/posts=0
+setting:excerpts=false
+wait:200
+expect-eval:!widget.body.querySelector('.sa-ex')
+setting:excerpts=true
+setting:count=3
+wait:200
+expect-eval:widget.body.querySelectorAll('.sa-item').length === 3
+setting:count=6
+resize:300
+wait:300
+expect-eval:widget.body.scrollWidth <= widget.body.clientWidth
+shot:narrow
+# After a reload: the day stepped to, at once, nothing asked.
+mark
+reload
+wait:500
+expect:.sa-date=Friday, December 13, 1996
+expect-eval:widget.body.querySelectorAll('.sa-item').length === 5
+expect-requests:wp/v2/posts=0
+# Its tab left and shown again: the same day and articles, what was read still read, nothing asked.
+mark
+tab-switch
+wait:500
+expect:.sa-date=Friday, December 13, 1996
+expect-eval:widget.body.querySelectorAll('.sa-item').length === 5 && !widget.body.querySelector('.sa-row')
+expect-eval:widget.body.querySelectorAll('.sa-item.xwa-read').length === 1
+expect-requests:wp/v2/posts=0
+# As Add content shows it before it is added: the same.
+preview:on
+wait:500
+expect:.sa-date=Friday, December 13, 1996
+expect-eval:widget.body.querySelectorAll('.sa-item').length === 5
+shot:preview
+preview:off
+wait:500
+expect-eval:widget.body.querySelectorAll('.sa-item').length === 5
+# Read all, from the page.
+read-all
+wait:200
+expect-eval:widget.body.querySelectorAll('.sa-item.xwa-read').length === 5
+# Salon doesn't answer: said, with Try again; what it kept links to the Wayback Machine.
+refuse:wp/v2/posts
+eval:Salon.thisDay = () => '2006-04-05'
+setting:years=20
+wait:900
+expect:.sa-note=Couldn't reach Salon
+shot:refused
+eval:Salon.thisDay = () => '1996-12-13'
+setting:years=30
+wait:300
+expect:.sa-foot=Links go to the Wayback Machine
+shot:wayback
+expect-eval:widget.body.querySelector('.sa-title').href === 'https://web.archive.org/web/19961213/https://www.salon.com/1996/12/13/made_up_1/'
