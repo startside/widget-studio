@@ -708,8 +708,9 @@ export function mountWidget(widget, ctx) {
       local: store.stored(w.file),
       read: store.read(id),
       features: features(),
-      // Startside's extension (SWA 7.2, environment.people): the runtime reads it from the config.
+      // Startside's extensions (SWA 7.2, environment.people and .preview): the runtime reads them from the config.
       ...(p ? { people: p } : {}),
+      ...(opts.preview ? { preview: true } : {}),
     };
     setAutoRefresh(0);
     told.clear();

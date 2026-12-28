@@ -19,8 +19,8 @@
     "node": ">=26"
   },
   "dependencies": {
-    "@startside/rwa": "^1.0.10",
-    "@startside/swa": "^1.0.10",
+    "@startside/rwa": "^1.0.15",
+    "@startside/swa": "^1.0.15",
     "ipaddr.js": "2.5.0",
     "mrmime": "2.0.1",
     "rss-parser": "3.13.0",
