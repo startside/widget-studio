@@ -5,12 +5,11 @@ salon.rwa.html
 hold:wp/v2/posts
 wait:900
 eval-file:fixtures/archive.js
+eval-file:fixtures/today.js
 setting:count=20
 # A first load, of a day split over two pages: January 29, 1997, on pages 25887 and 25888. All of it, and no page more
 # than those, 25887 being one the widget knows from the start (Salon.PAGES).
-eval:Salon.thisDay = () => '1997-01-29'
-setting:years=10
-setting:years=30
+eval:today('2027-01-29')
 wait:2500
 eval:asked.join(' ')
 expect:.sa-date=Wednesday, January 29, 1997
@@ -24,23 +23,19 @@ expect-eval:widget.body.querySelectorAll('.sa-title').length === 3 && widget.bod
 expect-eval:asked.length === 0
 expect-eval:widget.body.querySelector('.sa-sr').textContent.endsWith(': 3 articles')
 # A day ending with its page: February 20, 1997, on page 25881. Only the page after it can say it ended.
-eval:Salon.thisDay = () => '1997-02-20'
-setting:years=10
-setting:years=30
+eval:today('2027-02-20')
 wait:3000
 eval:asked.join(' ')
 expect-eval:[...widget.body.querySelectorAll('.sa-title')].map((a) => a.textContent).join() === [1, 2, 3, 4].map((n) => '1997-02-20, ' + n + ' of 4').join()
 expect-eval:asked.length <= 4 && asked.includes(25881) && asked.includes(25882)
 # A day with nothing, between two pages.
-eval:Salon.thisDay = () => '1997-02-16'
-setting:years=10
-setting:years=30
+eval:today('2027-02-16')
 wait:2000
 expect:.sa-note=Salon published nothing on this day.
 # A day of 53 articles, on pages 7662 to 7667, far from any page known but those of Salon.PAGES: found in few requests,
 # read to the twentieth, on 7664, and no further. The day after, of 45, says so to a screen reader.
+eval:today('2027-05-18')
 eval:asked.length = 0
-eval:Salon.thisDay = () => '2017-05-18'
 setting:years=10
 wait:4500
 eval:asked.join(' ')
@@ -53,9 +48,9 @@ expect:.sa-date=Friday, May 19, 2017
 expect-eval:widget.body.querySelectorAll('.sa-title').length === 20 && widget.body.querySelectorAll('.sa-title')[19].textContent === '2017-05-19, 20 of 45'
 expect-eval:widget.body.querySelector('.sa-sr').textContent.endsWith(': 20 articles or more')
 # Salon doesn't answer, then does: the host's Refresh asks again for that day, once, and never for a day it has.
-eval:window.down = true
-eval:Salon.thisDay = () => '2007-04-05'
 setting:years=20
+eval:window.down = true
+eval:today('2027-04-05')
 wait:900
 expect:.sa-note=Couldn't reach Salon
 eval:asked.length = 0
@@ -63,13 +58,12 @@ refresh
 wait:900
 expect:.sa-note=Couldn't reach Salon
 expect-eval:asked.length === 1
-# Another "Years ago" then asks for its own day only, not again for the one that failed.
+# Another distance then asks for its own day only, not again for the one that failed.
 eval:asked.length = 0
-eval:Salon.thisDay = () => '1997-02-20'
 setting:years=30
 wait:900
-expect-eval:asked.length === 0 && widget.body.querySelectorAll('.sa-item').length === 4
-eval:Salon.thisDay = () => '2007-04-05'
+expect:.sa-date=Saturday, April 5, 1997
+expect-eval:asked.length === 1
 setting:years=20
 wait:900
 eval:window.down = false
@@ -86,13 +80,16 @@ eval:widget.storage.memory.set('salon', { total: 25978, index: Object.fromEntrie
 reload
 wait:300
 eval-file:fixtures/archive.js
-eval:Salon.thisDay = () => '1996-12-13'
+eval-file:fixtures/today.js
 setting:years=30
+wait:300
+eval:asked.length = 0
+eval:today('2026-12-13')
 wait:1500
 eval:asked.join(' ')
 expect-eval:asked.join() === '25898' && widget.body.querySelectorAll('.sa-title').length === 3
-eval:Salon.thisDay = () => '2017-05-18'
 setting:years=10
+eval:today('2027-05-18')
 wait:4500
 expect-eval:widget.body.querySelector('.sa-title').textContent === '2017-05-18, 1 of 53'
 expect-eval:widget.storage.memory.get('salon').then((m) => m.index.length === 400 && m.index.some(([n]) => n === 7664) && !m.index.some(([n]) => n === 25579 || n === 6850) && m.index.some(([n]) => n === 25898))
@@ -101,10 +98,10 @@ eval:widget.storage.memory.set('salon', null)
 reload
 wait:300
 eval-file:fixtures/archive.js
+eval-file:fixtures/today.js
 eval:window.moved = 40
-eval:Salon.thisDay = () => '1997-01-29'
 setting:years=30
-setting:years=10
+eval:today('2027-01-29')
 wait:4500
 eval:asked.join(' ')
 expect-eval:[...widget.body.querySelectorAll('.sa-title')].map((a) => a.textContent).join() === [1, 2, 3, 4, 5].map((n) => '1997-01-29, ' + n + ' of 5').join()

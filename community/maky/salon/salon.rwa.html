@@ -67,6 +67,32 @@
         text-transform: uppercase;
         color: var(--muted, #757575);
       }
+      /* 10 · 20 · 30: targets of 24px, in a line no taller than its text. The chosen one is bold and underlined. */
+      .sa-ago {
+        white-space: nowrap;
+      }
+      .sa .sa-years button {
+        min-width: 24px;
+        height: 24px;
+        margin: -6px 0;
+        padding: 0;
+        line-height: 24px;
+        letter-spacing: inherit;
+        border-radius: 4px;
+      }
+      .sa-years button:first-child {
+        margin-left: -5px;
+      }
+      .sa-years button:hover {
+        color: var(--text, #222);
+      }
+      .sa .sa-years button[aria-pressed='true'] {
+        font-weight: bold;
+        color: var(--text, #222);
+        text-decoration: underline;
+        text-decoration-thickness: 2px;
+        text-underline-offset: 3px;
+      }
       .sa-date {
         display: block;
         font-weight: bold;
@@ -112,6 +138,10 @@
       .sa button:focus-visible {
         outline: 2px solid var(--accent, #3a7bd5);
         outline-offset: 1px;
+      }
+      /* Inside the target: the lines above and below are close. */
+      .sa .sa-years button:focus-visible {
+        outline-offset: -2px;
       }
       .sa-list {
         position: relative;
@@ -196,14 +226,8 @@
   </head>
   <body>
     <form id="preferences" hidden>
-      <label>
-        Years ago
-        <select name="years">
-          <option value="10">10</option>
-          <option value="20">20</option>
-          <option value="30" selected>30</option>
-        </select>
-      </label>
+      <!-- Chosen in the widget, on the line above the date: 10, 20 or 30. -->
+      <input type="hidden" name="years" value="30" />
       <label><input type="checkbox" name="excerpts" checked /> Show excerpts</label>
       <label>Items <input type="range" name="count" min="3" max="20" step="1" value="6" /></label>
     </form>
@@ -216,7 +240,7 @@
         // Salon's launch, and its last day (it stopped publishing on November 5, 2026).
         FIRST: '1995-11-20',
         LAST: '2026-11-05',
-        // How far back: 10, 20 or 30 (the "Years ago" setting; the widget sets it as it draws).
+        // How far back: 10, 20 or 30 (the `years` setting; the widget sets it as it draws).
         CHOICES: [10, 20, 30],
         YEARS: 30,
         // The oldest post's day, on the archive's last page, before the launch (checked November 21, 2026).
@@ -272,13 +296,17 @@
           const [y, m, d] = date.split('-').map(Number);
           return new Date(Date.UTC(y, m - 1, d + by)).toISOString().slice(0, 10);
         },
-        // This day YEARS years ago, in the person's calendar (February 29 falls back to the 28th), within the archive.
-        thisDay() {
-          const n = new Date();
-          const y = n.getFullYear() - Salon.YEARS;
-          const last = new Date(Date.UTC(y, n.getMonth() + 1, 0)).getUTCDate();
-          const day = new Date(Date.UTC(y, n.getMonth(), Math.min(n.getDate(), last))).toISOString().slice(0, 10);
+        // A day moved by years (February 29 falls back to the 28th), within the archive.
+        move(date, years) {
+          const [y, m, d] = date.split('-').map(Number);
+          const last = new Date(Date.UTC(y + years, m, 0)).getUTCDate();
+          const day = new Date(Date.UTC(y + years, m - 1, Math.min(d, last))).toISOString().slice(0, 10);
           return day < Salon.FIRST ? Salon.FIRST : day > Salon.LAST ? Salon.LAST : day;
+        },
+        // This day some years ago, in the person's calendar.
+        thisDay(years = Salon.YEARS) {
+          const n = new Date();
+          return Salon.move(new Date(Date.UTC(n.getFullYear(), n.getMonth(), n.getDate())).toISOString().slice(0, 10), -years);
         },
         // The person's day, for "the day stepped to, until a new day begins".
         localDay() {
@@ -294,11 +322,6 @@
             month: 'long',
             day: 'numeric',
           });
-        },
-        ago(date) {
-          const years = new Date().getFullYear() - Number(date.slice(0, 4));
-          if (date === Salon.thisDay()) return years + ' years ago today';
-          return years <= 0 ? 'This year' : years === 1 ? 'A year ago' : years + ' years ago';
         },
         // Salon's fields are HTML: parsed inert (nothing runs or loads), read as text. Its 1990s pages lost the high bit of
         // Windows-1252's punctuation on the way into WordPress (an em dash, 0x97, is a control character 0x17 there; the
@@ -455,6 +478,23 @@
         );
       };
 
+      // 10 · 20 · 30 years ago: how far back, "today" only on this day.
+      const Years = ({ years, today, choose }) => (
+        <span class="sa-ago">
+          <span class="sa-years" role="group" aria-label="Years ago">
+            {Salon.CHOICES.map((n, i) => (
+              <>
+                {i ? <span aria-hidden="true">·</span> : null}
+                <button type="button" aria-label={n + ' years ago'} aria-pressed={n === years ? 'true' : 'false'} onClick={() => n !== years && choose(n)}>
+                  {n}
+                </button>
+              </>
+            ))}
+          </span>
+          {today ? ' years ago today' : ' years ago'}
+        </span>
+      );
+
       // Memory: what's kept between a tab switch, a reload and another day. Kept small: 400 pages known, 400 days found,
       // the articles of the last 10 days shown.
       const KEEP = { index: 400, found: 400, days: 10 };
@@ -466,7 +506,7 @@
         next[date] = list;
         return keepLast(next, KEEP.days);
       };
-      // The "Years ago" setting.
+      // How far back, the `years` setting.
       const yearsAgo = () => (Salon.CHOICES.includes(Number(pref('years'))) ? Number(pref('years')) : 30);
       const isPage = (n, total) => Number.isInteger(n) && n > 0 && n <= total;
 
@@ -545,7 +585,7 @@
         };
 
         // The host's Refresh asks again for a day that failed, and only then: the archive doesn't change. Each new setting
-        // refreshes too: another "Years ago" goes to its own day, below.
+        // refreshes too: another distance goes to its own day, below.
         useRefresh(() => {
           const s = now.current;
           if (s.error && yearsOn.current === yearsAgo()) return show(s.shown);
@@ -653,15 +693,22 @@
           return () => document.removeEventListener('keydown', key);
         }, []);
 
-        // The "Years ago" setting, read as it draws; a new one takes the widget to that distance's day.
+        // How far back, read as it draws. Another distance, chosen here or changed by the host, keeps the day: December 13,
+        // 1996 becomes December 13, 2006. This day stays this day.
         const years = yearsAgo();
         Salon.YEARS = years;
         const yearsOn = useRef(years);
         useEffect(() => {
-          if (yearsOn.current === years) return;
+          const from = yearsOn.current;
+          const day = now.current.shown;
+          if (from === years) return;
           yearsOn.current = years;
-          show(Salon.thisDay());
+          if (day) show(day === Salon.thisDay(from) ? Salon.thisDay() : Salon.move(day, from - years), true);
         }, [years]);
+        const choose = (n) => {
+          widget.settings.set('years', String(n));
+          widget.refresh();
+        };
 
         const date = st.shown;
         const list = date ? st.days[date] : null;
@@ -735,11 +782,11 @@
           <div class="sa" tabIndex={0} ref={root}>
             {date ? (
               <div class="sa-head">
-                <p class="sa-when">
+                <div class="sa-when">
                   <span class="sa-mark">Salon</span>
-                  <span class="sa-ago">{Salon.ago(date)}</span>
+                  <Years years={years} today={date === Salon.thisDay()} choose={choose} />
                   <span class="sa-date">{Salon.label(date)}</span>
-                </p>
+                </div>
                 <Nav date={date} go={go} />
               </div>
             ) : null}
