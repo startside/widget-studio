@@ -1,20 +1,20 @@
 # fixtures/page.json is made up: ten invented articles, shaped as a page of Salon's WordPress API (the fields the widget
-# reads). Every page the search asks for gets it: December 13, 12 and 11, 1996.
+# reads). Every page the search asks for gets it: December 13, 12 and 11, 1996. The search itself: archive.steps.
 salon.rwa.html
 --offline
 hold:wp/v2/posts
 wait:900
 # Looking for the day: six empty rows hold the place, and it is said. Nothing counted as unread.
-expect:.sa-ago=30 YEARS AGO TODAY
+expect:.sa-ago=YEARS AGO TODAY
+expect:.sa-years [aria-pressed="true"]=30
 expect:.sa-row:nth-of-type(1) .sa-by=Looking through
 expect-eval:!widget.body.querySelector('.sa-foot')
 expect-eval:widget.body.querySelectorAll('.sa-row').length === 6 && !widget.body.querySelector('.sa-item')
 shot:looking
-# A fixed day in place of today's: 10 years then 30 again takes it there.
-eval:Salon.thisDay = () => '1996-12-13'
+# A fixed day in place of today's.
+eval-file:fixtures/today.js
 answer:wp/v2/posts=@fixtures/page.json
-setting:years=10
-setting:years=30
+eval:today('2026-12-13')
 wait:12000
 expect:.sa-date=Friday, December 13, 1996
 expect-eval:widget.body.querySelectorAll('.sa-item').length === 5 && !widget.body.querySelector('.sa-row')
@@ -87,13 +87,13 @@ wait:200
 expect-eval:widget.body.querySelectorAll('.sa-item.xwa-read').length === 5
 # Salon doesn't answer: said, with Try again; what it kept links to the Wayback Machine.
 refuse:wp/v2/posts
-eval:Salon.thisDay = () => '2006-04-05'
-setting:years=20
+# (A day older than the fixture's: every page starting on December 13, 1996, a later day is known to hold nothing.)
+eval-file:fixtures/today.js
+eval:today('2026-04-05')
 wait:900
 expect:.sa-note=Couldn't reach Salon
 shot:refused
-eval:Salon.thisDay = () => '1996-12-13'
-setting:years=30
+eval:today('2026-12-13')
 wait:300
 expect:.sa-foot=Links go to the Wayback Machine
 shot:wayback

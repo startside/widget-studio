@@ -1,0 +1,101 @@
+# 10 · 20 · 30 in the widget: the distance changes, the day stays. On the made-up archive (fixtures/archive.js).
+salon.rwa.html
+--offline
+--width=300
+hold:wp/v2/posts
+wait:600
+eval-file:fixtures/archive.js
+eval-file:fixtures/today.js
+eval:today('2026-12-13')
+wait:2500
+# This day, 30 years ago: a named group of buttons that say their state; 24px targets; one line, clear of the arrows.
+expect:.sa-date=Friday, December 13, 1996
+expect-eval:widget.body.querySelector('.sa-ago').textContent === '10·20·30 years ago today'
+expect-eval:widget.body.querySelector('[role=group]').getAttribute('aria-label') === 'Years ago'
+expect-eval:[...widget.body.querySelectorAll('.sa-years button')].map((b) => b.getAttribute('aria-label') + ' ' + b.getAttribute('aria-pressed')).join() === '10 years ago false,20 years ago false,30 years ago true'
+expect-eval:[...widget.body.querySelectorAll('.sa-years button')].every((b) => b.offsetWidth >= 24 && b.offsetHeight >= 24)
+expect-eval:(() => { const r = document.createRange(); r.selectNodeContents(widget.body.querySelector('.sa-ago')); return r.getBoundingClientRect().right <= widget.body.querySelector('.sa-nav').getBoundingClientRect().left && widget.body.scrollWidth <= widget.body.clientWidth; })()
+expect-eval:widget.getPreference('years').type === 'hidden'
+shot:years-narrow
+# This day stays this day, at the new distance: kept as the setting, told by the title, said to a screen reader.
+click:[aria-label="20 years ago"]
+wait:3500
+expect:.sa-date=Wednesday, December 13, 2006
+expect:.sa-ago=YEARS AGO TODAY
+expect:.sa-years [aria-pressed="true"]=20
+expect-eval:widget.settings.get('years') === '20'
+expect-eval:widget.body.querySelector('.sa-title').textContent.startsWith('2006-12-13, 1 of ')
+expect-eval:widget.body.querySelector('.sa-sr').textContent.startsWith('Wednesday, December 13, 2006: ')
+# A day already kept asks nothing.
+eval:asked.length = 0
+click:[aria-label="30 years ago"]
+wait:900
+expect:.sa-date=Friday, December 13, 1996
+expect-eval:asked.length === 0 && widget.body.querySelector('.sa-title').textContent === '1996-12-13, 1 of 3'
+# A day stepped to is kept too, and isn't "today".
+click:[aria-label="Previous day"]
+wait:900
+expect-eval:widget.body.querySelector('.sa-ago').textContent === '10·20·30 years ago'
+click:[aria-label="20 years ago"]
+wait:3000
+expect:.sa-date=Tuesday, December 12, 2006
+expect-eval:widget.body.querySelector('.sa-ago').textContent === '10·20·30 years ago'
+# The keyboard: Enter on a choice changes the distance, the focus staying; → still changes the day.
+key:[aria-label="10 years ago"]:Enter
+wait:3500
+expect:.sa-date=Monday, December 12, 2016
+expect-eval:document.activeElement.getAttribute('aria-label') === '10 years ago' && document.activeElement.getAttribute('aria-pressed') === 'true'
+shot:years-focus
+key:[aria-label="10 years ago"]:ArrowRight
+wait:3000
+expect:.sa-date=Tuesday, December 13, 2016
+expect:.sa-ago=YEARS AGO TODAY
+expect:.sa-years [aria-pressed="true"]=10
+# A choice made while another day is looked for: that search stops, the last choice is drawn.
+eval:today('2027-06-18')
+click:[aria-label="20 years ago"]
+click:[aria-label="30 years ago"]
+wait:3500
+expect:.sa-date=Wednesday, June 18, 1997
+expect-eval:widget.body.querySelector('.sa-title').textContent.startsWith('1997-06-18, 1 of ')
+# February 29 falls back to the 28th. (Out of the way of the network: the dates alone.)
+eval:window.down = true
+eval:today('2026-02-27')
+click:[aria-label="30 years ago"]
+key:.sa:ArrowRight
+key:.sa:ArrowRight
+expect:.sa-date=Thursday, February 29, 1996
+click:[aria-label="20 years ago"]
+expect:.sa-date=Tuesday, February 28, 2006
+# Over a new year: five days after December 29, 1996 is January 3, 1997, still 30 years ago, never 29.
+click:[aria-label="30 years ago"]
+eval:today('2026-12-29')
+key:.sa:ArrowRight
+key:.sa:ArrowRight
+key:.sa:ArrowRight
+key:.sa:ArrowRight
+key:.sa:ArrowRight
+expect:.sa-date=Friday, January 3, 1997
+expect-eval:widget.body.querySelector('.sa-ago').textContent === '10·20·30 years ago'
+expect:.sa-years [aria-pressed="true"]=30
+click:[aria-label="20 years ago"]
+expect:.sa-date=Wednesday, January 3, 2007
+# Never before the archive's first day.
+eval:today('2015-09-10')
+expect:.sa-date=Monday, November 20, 1995
+expect-eval:Salon.move('2005-09-10', -10) === '1995-11-20' && Salon.move('2016-12-13', 10) === '2026-11-05'
+# The distance is kept over a reload; the host may change it too.
+eval:window.down = false
+reload
+wait:600
+expect:.sa-years [aria-pressed="true"]=20
+expect-eval:widget.settings.get('years') === '20'
+eval-file:fixtures/archive.js
+eval-file:fixtures/today.js
+eval:today('2026-12-13')
+setting:years=10
+wait:3500
+expect:.sa-date=Tuesday, December 13, 2016
+expect:.sa-years [aria-pressed="true"]=10
+resize:400
+shot:years
