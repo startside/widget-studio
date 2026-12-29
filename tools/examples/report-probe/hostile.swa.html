@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en" data-css-layers>
+  <head>
+    <meta charset="utf-8" />
+    <title>Report probe, hostile</title>
+    <meta name="author" content="Widget studio" />
+    <meta name="description" content="Tries to write in the studio's page through its report: tools/runner-check.mjs opens it" />
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+  </head>
+  <body>
+    <p>Hostile</p>
+    <script>
+      const markup = '<img src=x onerror="parent.hacked = 1"><b class="hacked">markup</b>';
+      console.log(markup);
+      console.error('x'.repeat(5000000));
+      // The bench's own message, forged: every field of a wrong kind, too long, or markup.
+      const forged = [
+        { kind: 'console', level: 'hacked"><b class="hacked">', text: markup, at: NaN, stack: 7 },
+        { kind: 'error', text: { toString: 1 }, line: 'one', url: markup, stack: 'http://'.repeat(100000) },
+        { kind: 'loaded', url: markup, as: markup, ms: Infinity, status: '200' },
+        { kind: 'unloaded', tag: markup, url: markup },
+        null,
+        'text',
+      ];
+      let n = 0;
+      const flood = () => {
+        for (let load = 1; load < 4; load++) {
+          parent.postMessage(
+            { type: 'studio:tap', load, dropped: -5, entries: [...forged, { kind: 'console', text: `flood ${n++} ${'http://'.repeat(300)}` }] },
+            '*',
+          );
+        }
+        if (n < 3000) {
+          setTimeout(flood);
+        }
+      };
+      flood();
+    </script>
+  </body>
+</html>

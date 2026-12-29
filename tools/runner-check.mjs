@@ -10,7 +10,8 @@
 // First, what the server serves (runner/inside.mjs), on a made-up studio in a temporary folder: a file inside its
 // folders, never one a link leads out to, and a file opened by its own address without the runner's origin.
 // The widget checks write local/zz-runner-check.swa.html (a copy of a sandbox widget), touch it, and remove it. Then
-// test-widget's own steps on a probe (tools/examples/steps-probe/, copied to local/zz-steps-probe.swa.html, removed).
+// what the bench reports of a widget (checks/report.mjs, on tools/examples/report-probe/), and test-widget's own steps on a
+// probe (tools/examples/steps-probe/, copied to local/zz-steps-probe.swa.html, removed).
 import './lib/need-node.mjs';
 
 import { spawnSync } from 'node:child_process';
@@ -19,6 +20,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 import { createServer, listen } from '../runner/server.mjs';
+import { checkReport } from './checks/report.mjs';
 import { helpIfAsked } from './lib/args.mjs';
 import { STUDIO_HOME as here, chromium, testingChrome } from './lib/browser.mjs';
 
@@ -171,7 +173,7 @@ try {
   const search = () => page.evaluate(() => location.search);
   const visible = (sel) => page.locator(sel).isVisible();
   await page.waitForSelector('#entries a');
-  check((await visible('#browser')) && !(await visible('#bench')) && !(await visible('#panel')), 'it opens on the browser, no bench, no host panel');
+  check((await visible('#browser')) && !(await visible('#bench')) && !(await visible('#side')), 'it opens on the browser, no bench, no report');
   check((await page.locator('.widget, iframe, #add-toggle, .column').count()) === 0, 'no widget, no column, no Add content');
   check(
     (await page.locator('h1').innerText()) === 'Widget studio' && (await crumbs()).join('/') === 'Widgets',
@@ -222,10 +224,7 @@ try {
   await page.locator(`#entries a[data-path="${COPY}"]`).click();
   await page.waitForFunction(() => window.studio.ready(), null, { timeout: 15000 });
   check((await search()) === `?widget=${encodeURIComponent(COPY)}`, 'the address says which widget is open');
-  check(
-    (await page.locator('.widget').count()) === 1 && (await visible('#panel')) && !(await visible('#browser')),
-    'the widget alone, the host panel beside it',
-  );
+  check((await page.locator('.widget').count()) === 1 && (await visible('#report')) && !(await visible('#browser')), 'the widget alone, what it did beside it');
   check(!(await visible('.panel-target')), 'no widget to choose in the panel: there is one');
   check((await crumbs()).join('/') === 'Widgets/local/Day Log', `the trail says Widgets › local › its title (${(await crumbs()).join(' › ')})`);
   check(await visible('#width'), 'the width control is there');
@@ -235,6 +234,9 @@ try {
   await page.waitForFunction(() => window.studio?.ready(), null, { timeout: 15000 });
   check((await page.evaluate(() => window.studio.box().id)) === firstId, 'a reload reopens the same widget, the same copy');
 
+  check(!(await visible('#panel')) && !(await visible('#log')), 'the host panel is folded and the messages closed at first');
+  await page.click('#panel-toggle');
+  await page.click('#messages summary');
   await page.click('[data-event=tab]');
   await page.click('[data-event=tab]');
   const log = await page.locator('#log').innerText();
@@ -296,7 +298,7 @@ try {
   await page.locator('#crumbs a', { hasText: 'local' }).click();
   await page.waitForFunction(() => location.search === '?folder=local');
   check(
-    (await visible('#browser')) && (await page.locator('.widget, iframe').count()) === 0 && !(await visible('#panel')),
+    (await visible('#browser')) && (await page.locator('.widget, iframe').count()) === 0 && !(await visible('#side')),
     'the trail’s folder leads back to the browser, the widget off screen',
   );
   await page.locator(`#entries a[data-path="${COPY}"]`).click();
@@ -358,6 +360,17 @@ try {
   rmSync(copy, { force: true });
   server.closeAllConnections?.();
   server.close();
+}
+
+// --- What the bench reports of a widget (tools/checks/report.mjs), and an error's place in its file's lines.
+console.log('the report:');
+const linesTest = spawnSync(process.execPath, ['--test', join(here, 'tools', 'checks', 'lines.test.mjs')], { encoding: 'utf8' });
+check(linesTest.status === 0, `an error's place is said in the file's lines${linesTest.status === 0 ? '' : `\n${linesTest.stdout}`}`);
+browser = await chromium().launch({ executablePath: testingChrome() });
+try {
+  await checkReport({ browser, check, home: here, out });
+} finally {
+  await browser.close();
 }
 
 // --- test-widget's own steps, on a probe widget (tools/examples/steps-probe/), after the page's browser is closed: one

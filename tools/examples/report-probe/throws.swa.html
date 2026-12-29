@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en" data-css-layers>
+  <head>
+    <meta charset="utf-8" />
+    <title>Report probe</title>
+    <meta name="author" content="Widget studio" />
+    <meta name="description" content="Fails in every way the bench reports: tools/runner-check.mjs opens it" />
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <script>
+      // The head's own script: its lines are found too.
+      console.info('from the head', { a: 1, list: [1, 2, 3] });
+    </script>
+  </head>
+  <body>
+    <button type="button" id="throw">Throw</button>
+    <button type="button" id="deep">Throw in a function</button>
+    <button type="button" id="ask">Ask</button>
+    <button type="button" id="many">Write a lot</button>
+    <button type="button" id="write">Send</button>
+    <p id="seen"></p>
+    <img src="https://probe.invalid/picture.png" alt="" width="1" height="1" />
+    <script>
+      const byId = (id) => document.getElementById(id);
+      // What a widget could see of the bench: nothing.
+      byId('seen').textContent = [
+        [...document.scripts].some((s) => s.textContent.includes(['studio', 'tap'].join(':'))) ? 'a script' : '',
+        String(console.log) === String(alert).replace('alert', 'log') || String(console.log).includes('[native code]') ? '' : 'the console',
+        console.log.name === 'log' ? '' : 'its name',
+        String(fetch).includes('[native code]') ? '' : 'fetch',
+        Object.keys(window).some((k) => /tap|studio/i.test(k)) ? 'a global' : '',
+      ].join('');
+      widget.addEventListener('load', () => {
+        console.warn('a warning');
+        missing.name = 'thrown on load';
+      });
+      byId('throw').addEventListener('click', () => {
+        throw new Error('pressed');
+      });
+      const inner = () => null.length;
+      byId('deep').addEventListener('click', () => {
+        inner();
+      });
+      byId('ask').addEventListener('click', async () => {
+        await widget.fetch('https://probe.invalid/data.json').catch((e) => console.log('no data:', e.message));
+        await fetch('https://probe.invalid/own.json').catch(() => {});
+      });
+      byId('many').addEventListener('click', () => {
+        for (let i = 0; i < 1000; i++) {
+          console.log(`line ${i}`);
+        }
+      });
+      byId('write').addEventListener('click', () => widget.fetch('https://probe.invalid/data.json', { method: 'POST', body: '{}' }).catch(() => {}));
+    </script>
+  </body>
+</html>

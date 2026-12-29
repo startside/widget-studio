@@ -97,7 +97,8 @@ and forgets a `nvm use` between commands: begin each command with `source ~/.nvm
   on the PR's branch (`gh` signed in; `<branch> <path>…` for a branch). Run again as the PR moves.
 - `node tools/inline-data.mjs <widget> <data.json|data.js>`: data put inside a widget file, so it travels with it.
 - `npm run format`, `npm run format:check`: Prettier (only your own files while another session works here).
-- `node tools/runner-check.mjs`: checks the runner page itself.
+- `node tools/runner-check.mjs`: checks the runner page itself, the report included (`tools/checks/report.mjs`, on
+  `tools/examples/report-probe/`; `tools/checks/lines.test.mjs`).
 
 ## The runner and `test-widget`
 
@@ -152,9 +153,25 @@ In the browser (`npm start`, http://localhost:5197/ or the free port it says): t
 studio's folders (`essentials/`, `community/`, `sandbox/` and each folder in them, `drafts/`, `local/`) and the widgets in each; a
 widget alone in a folder named after it is listed as that widget. Its addresses: `/?folder=<path>` a folder,
 `/?widget=<path>` that widget open (a reload or a link reopens it), Back and Forward between them. A widget opens alone
-on the bench, beside the host panel: a button per host event, the requests held (Answer, Refuse), and the message log;
-the bar sets its width and mode, Reset starts it afresh (asked first), ▾'s Remove forgets it and goes back to its
-folder; it reloads when its file, or a file beside it, changes. A widget's `addWidget` is logged, not done.
+on the bench, beside what it did (below) and the host panel, folded until asked for (a button per host event, the accent,
+the people, the features, holding requests); the bar sets its width and mode, Reset starts it afresh (asked first), ▾'s
+Remove forgets it and goes back to its folder; it reloads when its file, or a file beside it, changes. A widget's
+`addWidget` is logged, not done.
+
+**The report** (`runner/public/report.js`, `report.css`) says what the widget did since its last load: works or failed,
+the validator (`/api/validate`, `runner/validate.mjs`), the console, the requests; then the messages, closed at first. A
+held request shows there, never in the fold. `window.studio.report()` is the same as data.
+
+- **A failure** is: a file that could not be run, an error nobody caught or one the runtime caught (it writes `[XWA] …` or
+  `RWA: …` in the console, all a host is told), a script or stylesheet that did not load, an error of the validator's, a
+  widget not up after 15 s. A request that failed is not: it is the widget's to handle.
+- **`tap.js`** is the one thing in the frame that a host doesn't put there: a script that tells the page the console, the
+  errors and what the frame loads. It must not show from inside: keep it out of the document once run, wrap nothing but
+  the console's functions (in proxies), send the widget nothing. A test's page (`test-widget`) runs without it.
+- **`lines.js`** says a place of the frame's document as the widget file's own line. In RWA's JSX the line is right and the
+  browser's column is the compiled code's, so none is said. A place in a script beside the file has its line, not its text.
+- **Everything a widget says is anyone's**: only strings are read, cut and counted, drawn as text, within a share of the
+  page's time. Lists keep one height and add rows: nothing moves under a reader, nothing takes the focus.
 
 The bench is a list of widgets on screen holding one (`bench` in `runner/public/app.js`), and each copy of a widget is
 kept in the store with its own id, settings and memory: room for a second copy, or another widget, beside it later
