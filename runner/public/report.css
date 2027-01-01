@@ -1,0 +1,303 @@
+/* The bench's wide part: what the widget did (report.js), and the host panel unfolded above it. The widget keeps its own
+   width on the left; the rest is here. Each list has one height, whatever is in it: a line added moves nothing. */
+
+:root {
+  --failed: #b3261e;
+  --warned: #8a5a00;
+  --fine: #1e6b32;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-mode='dark'] {
+  --failed: #ff8a80;
+  --warned: #e3b341;
+  --fine: #7fcf8f;
+}
+
+.page:has(#side:not([hidden])) #main {
+  flex: none;
+}
+
+#side {
+  position: sticky;
+  top: 0;
+  flex: 1;
+  min-width: 0;
+  max-width: 1100px;
+  max-height: 100vh;
+  overflow: auto;
+  padding: 8px 16px 16px 0;
+}
+
+/* A test's page has the widget alone. */
+.testing #side {
+  display: none;
+}
+
+/* Too narrow for both: the widget first, the rest under it. */
+@media (max-width: 1023px) {
+  .page:has(#side:not([hidden])) {
+    display: block;
+  }
+
+  #side {
+    position: static;
+    max-width: none;
+    max-height: none;
+    padding: 0 16px 16px;
+  }
+
+  #bench {
+    padding-bottom: 16px;
+  }
+}
+
+#panel,
+#verdict,
+#holding,
+#report details {
+  margin: 0 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+/* The host panel, as few rows as its width allows: the events, then the accent and the people, then the features. */
+#panel .panel-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+#panel .panel-group > :is(.buttons, small, fieldset) {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+#panel .row {
+  margin: 0;
+}
+
+#people-form {
+  flex: 1 1 260px;
+}
+
+#actions:empty {
+  display: none;
+}
+
+#panel .check {
+  display: block;
+  margin-top: 8px;
+}
+
+#report h2 {
+  display: inline;
+  margin: 0;
+  font-size: 13px;
+}
+
+/* Works, or not: the first thing read. */
+#verdict {
+  padding: 8px 10px;
+}
+
+#report[data-state='failed'] #verdict {
+  border-color: var(--failed);
+}
+
+#verdict h2 {
+  font-size: 15px;
+}
+
+[data-state='failed'] #verdict h2 {
+  color: var(--failed);
+}
+
+[data-state='fine'] #verdict h2 {
+  color: var(--fine);
+}
+
+[data-state='failed'] #verdict h2::before {
+  content: '✕ ' / '';
+}
+
+[data-state='fine'] #verdict h2::before {
+  content: '✓ ' / '';
+}
+
+#failures {
+  max-height: 30vh;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+#failures li {
+  margin-top: 8px;
+}
+
+#failures .why {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+#failures .line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin-top: 3px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--page-bg);
+  font: 12px/1.45 var(--mono);
+}
+
+#failures .place {
+  font-weight: 700;
+}
+
+#failures code {
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+
+/* The held requests: a person's to answer. */
+#holding {
+  padding: 8px 10px;
+  border-color: var(--link);
+}
+
+#holding button {
+  font: inherit;
+}
+
+#held li {
+  margin-top: 4px;
+}
+
+#report summary {
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+#report .sum {
+  margin-left: 6px;
+  color: var(--muted);
+}
+
+#report ol {
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  border-top: 1px solid var(--border);
+  list-style: none;
+  font: 12px/1.45 var(--mono);
+}
+
+#report summary:focus-visible,
+#report ol:focus-visible {
+  outline-offset: -2px;
+}
+
+#validator ol {
+  max-height: 118px;
+}
+
+#validator ol:empty {
+  display: none;
+}
+
+#console ol {
+  height: clamp(110px, 27vh, 340px);
+}
+
+#requests ol {
+  height: clamp(80px, 17vh, 220px);
+}
+
+#messages #log {
+  height: clamp(110px, 27vh, 340px);
+  padding: 4px 10px;
+}
+
+#log-clear {
+  margin: 0 10px 6px;
+  font: inherit;
+}
+
+/* A line: when, its level or who asked, what, and where in the file (or how long). */
+#report details:not(#messages) li {
+  display: grid;
+  grid-template-columns: 52px 40px minmax(0, 1fr) auto;
+  gap: 0 10px;
+  padding: 2px 10px;
+}
+
+#report details#validator li {
+  grid-template-columns: 60px minmax(0, 1fr) auto;
+}
+
+#report ol:not(#log) li + li {
+  border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+}
+
+#report .at,
+#report li .place {
+  color: var(--muted);
+}
+
+#report .at {
+  text-align: right;
+}
+
+#report ol .place {
+  max-width: 16em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#failures .line .place {
+  color: var(--text);
+}
+
+#report .said {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+#report ol code {
+  display: block;
+  color: var(--muted);
+  font: inherit;
+}
+
+#report .error .level,
+#report .error .said,
+#report .error .outcome {
+  color: var(--failed);
+}
+
+#report .warn .level,
+#report .warn .said {
+  color: var(--warned);
+}
+
+#report .what {
+  color: var(--muted);
+}
+
+#report .outcome {
+  display: block;
+  color: var(--muted);
+}
+
+#report .times {
+  margin-left: 8px;
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  font-size: 11px;
+}

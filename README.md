@@ -28,9 +28,18 @@ the linked folder sits in a site's `public/` (Startside's does), the scripts its
 `npm run test-widget -- --link=../widget/public/xwa xwa/clock.swa.html`.
 
 With a widget open, the bar at the top sets its width and light or dark mode, and **Reset** starts it afresh (its
-settings, memory and storage forgotten). The panel on the right plays the host: buttons to do what Startside would
-(reload the widget, hide it as a tab switch does, maximize it, open its settings…), a switch to hold the widget's
-requests so you can answer or refuse each by hand, and a log of every message between the widget and the page.
+settings, memory and storage forgotten). Beside the widget is what it did since it last loaded, read again each time you
+save:
+
+- whether it works: **Nothing failed**, or each failure with the line of your file it comes from;
+- what its format's **validator** says;
+- its **console**, each line with its level and its place in your file;
+- its **requests**, how each ended and in how long;
+- every **message** between the widget and the page, closed until you open it.
+
+**Host panel**, in the bar, unfolds the host's side: buttons to do what Startside would (reload the widget, hide it as a
+tab switch does, maximize it, open its settings…), and a switch to hold the widget's requests. A held request waits
+beside the widget for you to answer or refuse it, the panel folded or not.
 
 ## Where things go
 

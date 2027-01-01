@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Report probe in RWA</title>
+    <meta name="author" content="Widget studio" />
+    <meta name="description" content="Its JSX throws as it draws: tools/runner-check.mjs opens it" />
+    <script src="https://startside.app/rwa/1.0/runtime.js"></script>
+  </head>
+  <body>
+    <script type="text/jsx">
+      const nobody = undefined;
+      function Name() {
+        return <b>{nobody.name}</b>;
+      }
+    </script>
+    <script type="text/jsx" data-template>
+      <div>
+        <p>Before</p>
+        <Name />
+      </div>;
+    </script>
+  </body>
+</html>

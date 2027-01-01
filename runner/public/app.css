@@ -485,28 +485,10 @@ body {
 
 /* --- The runner's own: the host panel, a widget's badge, maximized, a test's page. */
 
-.page #panel {
-  flex: none;
-  width: 340px;
-  max-height: calc(100vh - 56px);
-  position: sticky;
-  top: 0;
-  overflow: auto;
-  margin-right: 16px;
-  padding: 0 0 16px;
+/* Unfolded, over what the widget did (report.css). */
+#panel {
+  padding: 8px 10px;
   font-size: 12px;
-}
-
-#panel[hidden] {
-  display: none;
-}
-
-#panel h2 {
-  margin: 12px 0 6px;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
 }
 
 #panel button,
@@ -546,10 +528,10 @@ body {
 }
 
 #features {
-  display: grid;
-  grid-template-columns: repeat(3, auto);
-  gap: 2px 8px;
-  margin: 8px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 8px 0;
   padding: 4px 8px 6px;
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -583,17 +565,6 @@ body {
 }
 
 #log {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  /* Its own scroll, the newest line at the bottom (app.js): the panel's buttons stay in view. */
-  max-height: 45vh;
-  overflow: auto;
-  font:
-    11px/1.45 ui-monospace,
-    SFMono-Regular,
-    Menlo,
-    monospace;
   overflow-wrap: anywhere;
 }
 
@@ -608,11 +579,6 @@ body {
 
 #log li.event {
   font-weight: 700;
-}
-
-#log-clear {
-  float: right;
-  font-size: 11px;
 }
 
 /* A widget's preview mark and unread count, in its title bar. */

@@ -10,9 +10,9 @@
 //                              named after it; --link=<name>=<dir> to name it, several times for several (links.mjs)
 //
 // Routes: the page (runner/public/), the packages' runtimes (/swa/1.0/, /rwa/1.0/), the studio's widget files
-// (/files/sandbox/…, /files/local/…), their list (/api/widgets) and changes (/api/events), and two proxies for a
-// widget's requests (/api/proxy, /api/feed). A root address the page doesn't serve is looked for in local/: a copy of a
-// Startside widget naming /vendor/… finds its scripts there.
+// (/files/sandbox/…, /files/local/…), their list (/api/widgets) and changes (/api/events), a file's validation
+// (/api/validate), and two proxies for a widget's requests (/api/proxy, /api/feed). A root address the page doesn't
+// serve is looked for in local/: a copy of a Startside widget naming /vendor/… finds its scripts there.
 import '../tools/lib/need-node.mjs';
 
 import { existsSync } from 'node:fs';
@@ -27,6 +27,7 @@ import { realInside, serveInside } from './inside.mjs';
 import { STUDIO_ROOTS as ROOTS, linkedFolders, siteOf } from './links.mjs';
 import { handleProxy, upstreamAgent } from './proxy.mjs';
 import { sendJson } from './send.mjs';
+import { validate } from './validate.mjs';
 import { watchFolders, widgetFiles } from './widgets.mjs';
 
 /** The studio's root folder. */
@@ -80,6 +81,16 @@ export function createServer({ home = STUDIO_HOME, allowLocal = false, links = {
     });
   }
 
+  // GET /api/validate?widget=<path>: what the format's validator says of a widget file (validate.mjs), only for one inside
+  // the folders.
+  async function validated(req, res) {
+    const path = normalize(new URL(req.url, 'http://localhost').searchParams.get('widget') ?? '');
+    const format = /\.(swa|rwa)\.html$/i.exec(path)?.[1].toLowerCase();
+    const root = Object.keys(roots).find((r) => path.startsWith(`${r}/`));
+    const file = format && root && !/(^|\/)\./.test(path) && realInside(roots[root], path.slice(root.length + 1));
+    return file ? sendJson(res, 200, await validate(file, format)) : sendJson(res, 404, { ok: false, why: 'not a widget file of these folders' });
+  }
+
   // A widget's frame has an opaque origin ("null"): its scripts loaded with CORS, so their errors aren't muted.
   const frameCors = (req, res) => req.headers.origin === 'null' && res.setHeader('Access-Control-Allow-Origin', 'null');
 
@@ -107,6 +118,9 @@ export function createServer({ home = STUDIO_HOME, allowLocal = false, links = {
       }
       if (path === '/api/widgets') {
         return sendJson(res, 200, widgetFiles(roots));
+      }
+      if (path === '/api/validate') {
+        return validated(req, res);
       }
       if (path === '/api/events') {
         return events(req, res);

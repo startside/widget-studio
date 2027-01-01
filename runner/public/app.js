@@ -1,6 +1,7 @@
 // The runner's page, about widgets: a browser of the studio's folders and the widgets in each, and a widget opened alone
-// on the bench for testing, reloading when its file changes, beside the host panel: a button per host event, held
-// requests, and every message between the page and the widget. `window.studio` is the same, for tools/test-widget.mjs.
+// on the bench for testing, reloading when its file changes, beside what it did (report.js: works or failed, the
+// validator, the console, the requests; then every message between the page and the widget) and the host panel, folded
+// away: a button per host event. `window.studio` is the same, for tools/test-widget.mjs.
 // Mika, December 11, 2026; the browser and the bench since December 12 (François: "about widgets and not a dashboard
 // replacement").
 //
@@ -19,6 +20,7 @@ import { gist } from './host/gist.js';
 import { createRequests } from './host/requests.js';
 import { createStore } from './host/store.js';
 import { FEATURES, mountWidget, readWidgetFile, widgetIcon } from './host/widget.js';
+import { createReport } from './report.js';
 import { parseWidget } from '@startside/rwa/rwa/1.0/host.js';
 
 const params = new URLSearchParams(location.search);
@@ -26,6 +28,7 @@ const test = params.get('test');
 const store = createStore(localStorage, test ? 'studio-test:' : 'studio:');
 const benchEl = document.getElementById('bench');
 const browserEl = document.getElementById('browser');
+const side = document.getElementById('side');
 const panel = document.getElementById('panel');
 const logList = document.getElementById('log');
 const dark = matchMedia('(prefers-color-scheme: dark)');
@@ -51,6 +54,9 @@ const page = { features: featureList(params.get('features')), people: parsePeopl
 
 const messages = [];
 const MAX_LOG = 500;
+const MAX_LINE = 2000;
+const logSum = document.querySelector('#messages .sum');
+let logged = 0;
 /** `direction`: 'in' (widget → page), 'out' (page → widget), 'load', 'note', 'event'. */
 function log(direction, msg, box) {
   const arrow = { in: '←', out: '→', load: '⟳', note: '·', event: '⚑' }[direction] ?? ' ';
@@ -60,22 +66,45 @@ function log(direction, msg, box) {
   globalThis.__studioLog?.({ direction, line, widget: who });
   const li = document.createElement('li');
   li.className = direction;
-  li.textContent = mounted.size > 1 && who ? `${who}: ${line}` : line;
+  li.textContent = (mounted.size > 1 && who ? `${who}: ${line}` : line).slice(0, MAX_LINE);
+  // Its end followed only from its end: someone reading further up isn't moved. Closed, it has no height: at its end.
+  const atEnd = logList.scrollHeight - logList.scrollTop - logList.clientHeight < 4;
   logList.append(li);
   while (logList.children.length > MAX_LOG) {
     logList.firstElementChild.remove();
   }
-  logList.scrollTop = logList.scrollHeight;
+  if (atEnd) {
+    logList.scrollTop = logList.scrollHeight;
+  }
+  logCount(++logged);
+  report?.heard(direction, msg, box);
 }
+const logCount = (n) => {
+  logged = n;
+  logSum.textContent = n > MAX_LOG ? `${n} messages, the last ${MAX_LOG} shown` : `${n} message${n === 1 ? '' : 's'}`;
+};
 function clearLog() {
   logList.replaceChildren();
   messages.length = 0;
+  logCount(0);
 }
-document.getElementById('log-clear').addEventListener('click', () => logList.replaceChildren());
+document.getElementById('log-clear').addEventListener('click', () => {
+  logList.replaceChildren();
+  logCount(0);
+});
+// Opened, it shows its end, as it was following it.
+document.getElementById('messages').addEventListener('toggle', () => (logList.scrollTop = logList.scrollHeight));
+
+// --- The report: what the widget did (report.js). Not on a test's page, whose widget runs without it.
+
+const report = test ? null : createReport({ root: document.getElementById('report'), box: () => target });
 
 // --- Requests: through the proxies, or held, answered or refused (the panel, a test's steps).
 
 const heldList = document.getElementById('held');
+const holding = document.getElementById('holding');
+const holdingTitle = document.getElementById('holding-title');
+const holdBox = document.getElementById('hold');
 const requests = createRequests({
   offline: params.get('offline') === '1',
   note: (text) => log('note', { type: text }),
@@ -85,7 +114,18 @@ const requests = createRequests({
 for (const rule of globalThis.__studioRules ?? []) {
   requests.add(rule);
 }
+/** The held requests, each with its two answers: on the report, never in the host panel's fold. */
 function drawHeld() {
+  const n = requests.held().length;
+  holding.hidden = !n && !holdBox.checked;
+  holdingTitle.textContent = n
+    ? `${n} request${n === 1 ? '' : 's'} held, waiting for your answer`
+    : holdBox.checked
+      ? 'Requests are held: the next one waits here for your answer'
+      : '';
+  // The keyboard on one of these buttons stays there: the same place in the list, else on its title.
+  const buttons = () => [...heldList.querySelectorAll('button')];
+  const at = buttons().indexOf(document.activeElement);
   heldList.replaceChildren(
     ...requests.held().map((href, i) => {
       const li = document.createElement('li');
@@ -94,12 +134,17 @@ function drawHeld() {
       const no = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Refuse' });
       ok.addEventListener('click', () => requests.release(i, false));
       no.addEventListener('click', () => requests.release(i, true));
+      ok.setAttribute('aria-label', `Answer ${href}`);
+      no.setAttribute('aria-label', `Refuse ${href}`);
       li.append(text, ok, no);
       return li;
     }),
   );
+  if (at !== -1) {
+    const now = buttons();
+    (now[at] ?? now[now.length - 2 + (at % 2)] ?? (holding.hidden ? document.getElementById('panel-toggle') : holdingTitle)).focus({ preventScroll: true });
+  }
 }
-const holdBox = document.getElementById('hold');
 holdBox.addEventListener('change', (e) => {
   requests.clear();
   if (e.target.checked) {
@@ -110,6 +155,7 @@ holdBox.addEventListener('change', (e) => {
       requests.release(0, false);
     }
   }
+  drawHeld();
 });
 
 // --- The width a widget is given: Startside's column widths, or a test's own.
@@ -219,7 +265,9 @@ function mount(widget) {
   const box = mountWidget(widget, {
     store,
     look,
-    requests,
+    requests: report?.requests(requests) ?? requests,
+    document: report?.document,
+    onProblem: report?.problem,
     log,
     test: !!test,
     features: () => page.features,
@@ -285,6 +333,7 @@ function closeBench() {
     requests.release(0, true);
   }
   clearLog();
+  report?.close();
 }
 
 // Reset: the widgets on the bench afresh, their copies, memory and storage forgotten; asked first.
@@ -480,7 +529,7 @@ function route() {
   const showBench = !!widget;
   browserEl.hidden = showBench;
   benchEl.hidden = !showBench;
-  panel.hidden = !showBench || panelClosed;
+  side.hidden = !showBench;
   document.querySelectorAll('[data-bench]').forEach((el) => (el.hidden = !showBench));
   if (showBench) {
     drawCrumbs(parentOf(widget), widget.split('/').pop());
@@ -541,11 +590,10 @@ events.addEventListener('message', async (e) => {
 
 // --- The host panel: a button per host event, for the widget chosen (the last one used).
 
-let panelClosed = false;
+// Folded away at first: one press on the bar's Host panel, and another folds it again.
 const panelToggle = document.getElementById('panel-toggle');
 panelToggle.addEventListener('click', () => {
-  panelClosed = !panelClosed;
-  panel.hidden = panelClosed;
+  panel.hidden = !panel.hidden;
   panelToggle.setAttribute('aria-expanded', String(!panel.hidden));
 });
 
@@ -607,6 +655,8 @@ const event = (name, detail) => log('event', { type: name, ...(detail !== undefi
 /** The host events, on the widget chosen: the panel's buttons and test-widget.mjs's steps. */
 const studio = {
   messages,
+  /** What the widget did, as data (report.js); null on a test's page. */
+  report: () => report?.read() ?? null,
   box: () => target,
   ready: () => !!target?.ready,
   refresh() {

@@ -124,7 +124,9 @@ function filesOp(id, op, m) {
 
 /**
  * A widget's box on the page. `ctx`: { store, look, requests, log(direction, msg, box), test, features(), people(),
- * onRemove(id), onAdd(file), onFocus(box), onActions(box), onFull(box), onRead(box) (its file read, `box.doc` set) }.
+ * onRemove(id), onAdd(file), onFocus(box), onActions(box), onFull(box), onRead(box) (its file read, `box.doc` set),
+ * document(html, { text, url, doc }) (the frame's document as it is to be loaded, report.js), onProblem(text) (its file
+ * could not be run) }.
  * `look`: { vars, mode, css, origin }.
  */
 export function mountWidget(widget, ctx) {
@@ -388,6 +390,7 @@ export function mountWidget(widget, ctx) {
     p.textContent = text;
     content.replaceChildren(p);
     frame = null;
+    ctx.onProblem?.(text);
   }
 
   function showSettings(on) {
@@ -682,8 +685,9 @@ export function mountWidget(widget, ctx) {
 
   async function load() {
     const w = current();
+    let file;
     try {
-      const file = await readWidgetFile(w.file);
+      file = await readWidgetFile(w.file);
       if (!file) {
         return showMessage('widget file not found');
       }
@@ -733,7 +737,8 @@ export function mountWidget(widget, ctx) {
     frame.name = `widget-${id}`;
     frame.title = w.title || doc.title;
     const runtime = { src: `${look.origin}/${doc.format === 'rwa' ? 'rwa/1.0/frame.js' : 'swa/1.0/frame.js'}` };
-    frame.srcdoc = buildSrcdoc(doc, config, { ...look, runtime });
+    const html = buildSrcdoc(doc, config, { ...look, runtime });
+    frame.srcdoc = ctx.document?.(html, { text: file.text, url: file.url, doc }) ?? html;
     ctx.log('load', { type: 'load', file: w.file, format: doc.format, features: config.features.join(',') || 'none', people: p ?? null }, box);
     content.replaceChildren(frame);
     drawMenu();
